@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   CalendarClock,
   CheckCircle2,
+  ChevronRight,
   CircleDot,
   ClipboardList,
   Clock,
@@ -30,6 +31,7 @@ interface EmployeeDashboardProps {
   activeEmployee?: EmployeeRecord;
   todayIso: string;
   onNavigate: (routeId: string) => void;
+  onViewTask: (task: TaskRecord) => void;
 }
 
 export function EmployeeDashboard({
@@ -37,8 +39,9 @@ export function EmployeeDashboard({
   activeEmployee,
   todayIso,
   onNavigate,
+  onViewTask,
 }: EmployeeDashboardProps) {
-  const empId = activeEmployee?.id ?? 'emp-005';
+  const empId = activeEmployee?.id ?? '';
 
   const myTasks = useMemo(
     () =>
@@ -183,21 +186,33 @@ export function EmployeeDashboard({
           </div>
           <ul className="divide-y divide-dusad-warm-200/70">
             {returnedTasks.map((task) => (
-              <li key={task.id} className="px-5 py-3.5">
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <p className="text-sm font-medium text-sage-900">
-                    <span className="mr-2 font-mono text-xs text-sage-700">{task.id}</span>
-                    {task.title}
-                  </p>
-                  <span className="font-mono text-xs tabular-nums text-status-danger">
-                    Due {task.dueDate}
-                  </span>
-                </div>
-                {task.returnReason && (
-                  <p className="mt-1 text-xs text-[#7A3B08]">
-                    Reviewer note: {task.returnReason}
-                  </p>
-                )}
+              <li key={task.id}>
+                <button
+                  type="button"
+                  onClick={() => onViewTask(task)}
+                  className="group flex w-full items-center justify-between gap-3 px-5 py-3.5 text-left transition-colors hover:bg-brand-orange-soft/50"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                      <p className="text-sm font-medium text-sage-900 group-hover:text-[#7A3B08]">
+                        <span className="mr-2 font-mono text-xs text-sage-700">{task.id}</span>
+                        {task.title}
+                      </p>
+                      <span className="font-mono text-xs tabular-nums text-status-danger">
+                        Due {task.dueDate}
+                      </span>
+                    </div>
+                    {task.returnReason && (
+                      <p className="mt-1 text-xs text-[#7A3B08]">
+                        Reviewer note: {task.returnReason}
+                      </p>
+                    )}
+                  </div>
+                  <ChevronRight
+                    className="h-4 w-4 shrink-0 text-dusad-warm-700/70 transition-transform group-hover:translate-x-0.5 group-hover:text-dusad-warm-700"
+                    aria-hidden="true"
+                  />
+                </button>
               </li>
             ))}
           </ul>
@@ -226,7 +241,7 @@ export function EmployeeDashboard({
             todayIso={todayIso}
             emptyText="No open tasks are due today."
             getSubtitle={getSubtitle}
-            onSelectTask={() => onNavigate('tasks-details')}
+            onSelectTask={onViewTask}
           />
         </Surface>
 
@@ -250,7 +265,7 @@ export function EmployeeDashboard({
             todayIso={todayIso}
             emptyText="No upcoming deadlines within the next 7 days."
             getSubtitle={getSubtitle}
-            onSelectTask={() => onNavigate('tasks-details')}
+            onSelectTask={onViewTask}
           />
         </Surface>
       </div>

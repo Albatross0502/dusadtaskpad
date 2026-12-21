@@ -46,6 +46,7 @@ interface DirectorDashboardProps {
   dataset: DemoDataset;
   todayIso: string;
   onNavigate: (routeId: string) => void;
+  onViewTask: (task: TaskRecord) => void;
 }
 
 const DEFAULT_FILTERS: DashboardFilters = DEFAULT_DASHBOARD_FILTERS;
@@ -54,6 +55,7 @@ export function DirectorDashboard({
   dataset,
   todayIso,
   onNavigate,
+  onViewTask,
 }: DirectorDashboardProps) {
   const [filters, setFilters] = useState<DashboardFilters>(DEFAULT_FILTERS);
 
@@ -107,7 +109,7 @@ export function DirectorDashboard({
   const highPriorityTasks = useMemo(
     () =>
       filteredTasks
-        .filter((t) => t.priority === 'High' && t.status !== 'Completed')
+        .filter((t) => t.priority === 'High' && t.status !== 'Completed' && !t.closedIncomplete)
         .slice(0, 6),
     [filteredTasks]
   );
@@ -122,7 +124,7 @@ export function DirectorDashboard({
   );
 
   const pendingApprovals = useMemo(
-    () => filteredTasks.filter((t) => t.status === 'Under Review'),
+    () => filteredTasks.filter((t) => t.status === 'Under Review' && !t.closedIncomplete),
     [filteredTasks]
   );
 
@@ -450,7 +452,7 @@ export function DirectorDashboard({
             todayIso={todayIso}
             emptyText="No high-priority open tasks match the active filters."
             getSubtitle={getTaskSubtitle}
-            onSelectTask={() => onNavigate('tasks-details')}
+            onSelectTask={onViewTask}
           />
         </Surface>
 
@@ -474,7 +476,7 @@ export function DirectorDashboard({
             todayIso={todayIso}
             emptyText="No upcoming open tasks within 7 days for these filters."
             getSubtitle={getTaskSubtitle}
-            onSelectTask={() => onNavigate('tasks-details')}
+            onSelectTask={onViewTask}
           />
         </Surface>
       </div>
@@ -501,7 +503,7 @@ export function DirectorDashboard({
             todayIso={todayIso}
             emptyText="No tasks are currently awaiting approval for these filters."
             getSubtitle={getTaskSubtitle}
-            onSelectTask={() => onNavigate('approvals-pending')}
+            onSelectTask={onViewTask}
           />
         </Surface>
 

@@ -337,13 +337,21 @@ export default function App() {
     setActiveRouteId(routeId);
   }
 
+  function resetUserScopedState(nextRole?: DemoUser['role']) {
+    setSelectedTaskId(null);
+    setEditingTaskId(null);
+    setOrgDepartmentFilter('All');
+    setLastTaskListRoute(nextRole === 'employee' ? 'tasks-my' : 'tasks-all');
+    setViewingFoundation(false);
+    setFeedback(null);
+  }
+
   function handleLoginSuccess(user: DemoUser, rememberMe: boolean) {
     saveSession(user, rememberMe);
     setSessionExpired(false);
     setCurrentUser(user);
     setActiveRouteId(getDefaultRouteForRole(user.role));
-    setViewingFoundation(false);
-    setFeedback(null);
+    resetUserScopedState(user.role);
   }
 
   function handleSwitchUser(user: DemoUser) {
@@ -351,24 +359,21 @@ export default function App() {
     saveSession(user, remembered);
     setCurrentUser(user);
     setActiveRouteId(getDefaultRouteForRole(user.role));
-    setEditingTaskId(null);
-    setFeedback(null);
+    resetUserScopedState(user.role);
   }
 
   function handleSignOut() {
     clearSession();
     setSessionExpired(false);
     setCurrentUser(null);
-    setViewingFoundation(false);
-    setFeedback(null);
+    resetUserScopedState();
   }
 
   function handleSimulateSessionExpiry() {
     clearSession();
     setSessionExpired(true);
     setCurrentUser(null);
-    setViewingFoundation(false);
-    setFeedback(null);
+    resetUserScopedState();
   }
 
   function handleOpenCreateTask() {
@@ -1238,7 +1243,7 @@ export default function App() {
     ? getTasksForRoute(dataset.tasks, routeId, currentUser.role, todayIso, activeEmployee)
     : [];
 
-  const activeActorId = activeEmployee?.id ?? dataset.employees[0].id;
+  const activeActorId = activeEmployee?.id ?? '';
   const userNotifications = dataset.notifications
     .filter((n) => n.userId === activeActorId)
     .slice()
@@ -1300,9 +1305,11 @@ export default function App() {
           dataset={dataset}
           todayIso={todayIso}
           onNavigate={handleNavigate}
+          onViewTask={handleViewTask}
         />
       ) : routeId === 'tasks-create' ? (
         <TaskForm
+          key={editingTask?.id ?? 'new'}
           dataset={dataset}
           activeEmployee={activeEmployee}
           todayIso={todayIso}
@@ -1315,6 +1322,7 @@ export default function App() {
         />
       ) : routeId === 'tasks-details' ? (
         <TaskWorkspace
+          key={selectedTask?.id ?? 'none'}
           task={selectedTask}
           dataset={dataset}
           authorisedTasks={getAuthorisedTasksForRole(
@@ -1439,10 +1447,11 @@ export default function App() {
         />
       ) : APPROVAL_QUEUE_ROUTE_IDS.has(routeId as Exclude<ApprovalRouteId, 'approvals-history'>) ? (
         <ApprovalsQueueView
+          key={currentUser.id}
           routeId={routeId as Exclude<ApprovalRouteId, 'approvals-history'>}
           dataset={dataset}
           currentRole={currentUser.role}
-          actorId={activeEmployee?.id ?? dataset.employees[0].id}
+          actorId={activeActorId}
           todayIso={todayIso}
           onNavigate={handleNavigate}
           onViewTask={handleViewTask}
@@ -1594,6 +1603,7 @@ export default function App() {
         />
       ) : isTaskListRoute && taskViewMeta ? (
         <TaskListView
+          key={routeId}
           title={taskViewMeta.title}
           subtitle={taskViewMeta.subtitle}
           tasks={tasksForCurrentList}

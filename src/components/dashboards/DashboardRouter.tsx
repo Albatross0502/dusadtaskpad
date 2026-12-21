@@ -1,4 +1,4 @@
-import type { DemoDataset, DemoUser } from '../../types/domain';
+import type { DemoDataset, DemoUser, TaskRecord } from '../../types/domain';
 import { findEmployeeByDemoUserId } from '../../utils/dashboard';
 import { DirectorDashboard } from './DirectorDashboard';
 import { AdminDashboard } from './AdminDashboard';
@@ -12,6 +12,7 @@ interface DashboardRouterProps {
   dataset: DemoDataset;
   todayIso: string;
   onNavigate: (routeId: string) => void;
+  onViewTask: (task: TaskRecord) => void;
 }
 
 export function DashboardRouter({
@@ -20,6 +21,7 @@ export function DashboardRouter({
   dataset,
   todayIso,
   onNavigate,
+  onViewTask,
 }: DashboardRouterProps) {
   const activeEmployee = findEmployeeByDemoUserId(dataset, currentUser.id);
 
@@ -27,6 +29,7 @@ export function DashboardRouter({
     if (currentUser.role === 'super_admin') {
       return (
         <AdminDashboard
+          key={currentUser.id}
           dataset={dataset}
           todayIso={todayIso}
           onNavigate={onNavigate}
@@ -35,9 +38,11 @@ export function DashboardRouter({
     }
     return (
       <DirectorDashboard
+        key={currentUser.id}
         dataset={dataset}
         todayIso={todayIso}
         onNavigate={onNavigate}
+        onViewTask={onViewTask}
       />
     );
   }
@@ -46,10 +51,12 @@ export function DashboardRouter({
     if (currentUser.role === 'team_leader') {
       return (
         <TeamLeaderDashboard
+          key={currentUser.id}
           dataset={dataset}
           activeEmployee={activeEmployee}
           todayIso={todayIso}
           onNavigate={onNavigate}
+          onViewTask={onViewTask}
         />
       );
     }
@@ -59,21 +66,25 @@ export function DashboardRouter({
       currentUser.role === 'reviewer';
     return (
       <DepartmentManagerDashboard
+        key={currentUser.id}
         dataset={dataset}
         activeEmployee={activeEmployee}
         allowDepartmentSwitch={allowSwitch}
         todayIso={todayIso}
         onNavigate={onNavigate}
+        onViewTask={onViewTask}
       />
     );
   }
 
   return (
     <EmployeeDashboard
+      key={currentUser.id}
       dataset={dataset}
       activeEmployee={activeEmployee}
       todayIso={todayIso}
       onNavigate={onNavigate}
+      onViewTask={onViewTask}
     />
   );
 }

@@ -69,10 +69,30 @@ export function TaskListView({
     [dataset.employees]
   );
 
+  const effectiveDepartmentFilter =
+    departmentFilter !== 'all' && deptNameById.has(departmentFilter)
+      ? departmentFilter
+      : 'all';
+
+  const hasActiveFilters =
+    searchQuery.trim().length > 0 ||
+    effectiveDepartmentFilter !== 'all' ||
+    (!hideCategoryFilter && categoryFilter !== 'All') ||
+    priorityFilter !== 'All' ||
+    statusFilter !== 'All';
+
+  function resetFilters() {
+    setSearchQuery('');
+    setDepartmentFilter('all');
+    setCategoryFilter('All');
+    setPriorityFilter('All');
+    setStatusFilter('All');
+  }
+
   const filteredAndSorted = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const filtered = tasks.filter((task) => {
-      if (departmentFilter !== 'all' && task.departmentId !== departmentFilter) {
+      if (effectiveDepartmentFilter !== 'all' && task.departmentId !== effectiveDepartmentFilter) {
         return false;
       }
       if (!hideCategoryFilter && categoryFilter !== 'All' && task.category !== categoryFilter) {
@@ -99,7 +119,7 @@ export function TaskListView({
   }, [
     tasks,
     searchQuery,
-    departmentFilter,
+    effectiveDepartmentFilter,
     categoryFilter,
     priorityFilter,
     statusFilter,
@@ -187,7 +207,7 @@ export function TaskListView({
 
           <select
             aria-label="Filter by department"
-            value={departmentFilter}
+            value={effectiveDepartmentFilter}
             onChange={(e) => setDepartmentFilter(e.target.value)}
             className="h-9 rounded-lg border border-sage-500 bg-white px-2.5 text-xs text-sage-900 transition-colors focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
           >
@@ -250,9 +270,13 @@ export function TaskListView({
         {filteredAndSorted.length === 0 ? (
           <EmptyState
             title="No matching tasks found"
-            description="Adjust your search or filters, or create a new task to populate this view."
-            actionLabel="Create Task"
-            onAction={onCreateTask}
+            description={
+              hasActiveFilters
+                ? 'No tasks match your current search or filter selection.'
+                : 'No tasks are currently in this view. Create a new task to get started.'
+            }
+            actionLabel={hasActiveFilters ? 'Reset Filters' : 'Create Task'}
+            onAction={hasActiveFilters ? resetFilters : onCreateTask}
           />
         ) : (
           <>

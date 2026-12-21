@@ -2,14 +2,18 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createDemoDataset } from '../data/demoDataset';
 import {
+  addDaysIso,
   computeDepartmentSummaries,
   computeEmployeeSummaries,
   computeTaskSummary,
   filterTasks,
   isTaskDueToday,
   isTaskOverdue,
+  isTaskUpcoming,
+  isValidIsoDate,
   toIsoDate,
 } from './dashboard';
+import type { TaskRecord } from '../types/domain';
 
 const REF_DATE = new Date(2026, 11, 21); // 2026-12-21
 const TODAY = toIsoDate(REF_DATE);
@@ -72,4 +76,119 @@ test('computeEmployeeSummaries includes shared additional assignees accurately',
   const tlRow = empRows.find((r) => r.employeeId === 'emp-004');
   assert.ok(tlRow);
   assert.ok((tlRow?.total ?? 0) >= 2);
+});
+
+test('filterTasks excludes Completed and closedIncomplete tasks from today and next_7_days', () => {
+  const ds = createDemoDataset(REF_DATE);
+  const baseTask: TaskRecord = ds.tasks[0];
+
+  const completedToday: TaskRecord = {
+    ...baseTask,
+    id: 'TSK-CMP-TODAY',
+    status: 'Completed',
+    dueDate: TODAY,
+    closedIncomplete: false,
+  };
+  const completedUpcoming: TaskRecord = {
+    ...baseTask,
+    id: 'TSK-CMP-UP',
+    status: 'Completed',
+    dueDate: addDaysIso(TODAY, 3),
+    closedIncomplete: false,
+  };
+  const closedOverdue: TaskRecord = {
+    ...baseTask,
+    id: 'TSK-CL-OVERDUE',
+    status: 'On Hold',
+    dueDate: addDaysIso(TODAY, -2),
+    closedIncomplete: true,
+  };
+  const closedToday: TaskRecord = {
+    ...baseTask,
+    id: 'TSK-CL-TODAY',
+    status: 'On Hold',
+    dueDate: TODAY,
+    closedIncomplete: true,
+  };
+  const openDay7: TaskRecord = {
+    ...baseTask,
+    id: 'TSK-OPEN-D7',
+    status: 'In Progress',
+    dueDate: addDaysIso(TODAY, 7),
+    closedIncomplete: false,
+  };
+  const openDay8: TaskRecord = {
+    ...baseTask,
+    id: 'TSK-OPEN-D8',
+    status: 'In Progress',
+    dueDate: addDaysIso(TODAY, 8),
+    closedIncomplete: false,
+  };
+
+  const sample = [completedToday, completedUpcoming, closedOverdue, closedToday, openDay7, openDay8];
+
+  assert.deepEqual(
+    filterTasks(
+      sample,
+      { departmentId: 'all', employeeId: 'all', category: 'All', dateRange: 'today' },
+      TODAY
+    ).map((t) => t.id),
+    []
+  );
+
+  assert.deepEqual(
+    filterTasks(
+      sample,
+      { departmentId: 'all', employeeId: 'all', category: 'All', dateRange: 'next_7_days' },
+      TODAY
+    ).map((t) => t.id),
+    ['TSK-OPEN-D7']
+  );
+
+  assert.deepEqual(
+    filterTasks(
+      sample,
+      { departmentId: 'all', employeeId: 'all', category: 'All', dateRange: 'overdue' },
+      TODAY
+    ).map((t) => t.id),
+    []
+  );
+});
+
+test('date helpers validate ISO dates and handle boundaries and invalid inputs safely', () => {
+  assert.equal(isValidIsoDate('2026-12-21'), true);
+  assert.equal(isValidIsoDate('2024-02-29'), true); // leap year
+  assert.equal(isValidIsoDate('2026-02-29'), false); // non-leap year
+  assert.equal(isValidIsoDate('2026-13-01'), false);
+  assert.equal(isValidIsoDate('21-12-2026'), false);
+  assert.equal(isValidIsoDate(''), false);
+
+  assert.equal(addDaysIso('2026-12-30', 3), '2027-01-02');
+  assert.equal(addDaysIso('not-a-date', 7), '');
+
+  const ds = createDemoDataset(REF_DATE);
+  const badDateTask: TaskRecord = { ...ds.tasks[0], id: 'TSK-BAD', status: 'In Progress', dueDate: '' };
+  assert.equal(isTaskOverdue(badDateTask, TODAY), false);
+  assert.equal(isTaskDueToday(badDateTask, TODAY), false);
+  assert.equal(isTaskUpcoming(badDateTask, TODAY, 7), false);
+  assert.equal(isTaskOverdue(ds.tasks[0], 'invalid'), false);
+});
+
+test('computeTaskSummary returns zeroed metrics for empty task collections', () => {
+  const empty = computeTaskSummary([], TODAY);
+  assert.deepEqual(empty, {
+    total: 0,
+    open: 0,
+    notStarted: 0,
+    inProgress: 0,
+    awaitingApproval: 0,
+    returned: 0,
+    onHold: 0,
+    completed: 0,
+    verifiedCompleted: 0,
+    overdue: 0,
+    dueToday: 0,
+    completionRate: 0,
+    verificationRate: 0,
+  });
 });

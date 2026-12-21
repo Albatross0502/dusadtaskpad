@@ -10,7 +10,7 @@ import type {
   TaskStatus,
   UserRole,
 } from '../types/domain';
-import { isTaskOverdue } from './dashboard';
+import { isTaskOverdue, isValidIsoDate } from './dashboard';
 
 export const DATASET_STORAGE_KEY = 'dusad_taskpad_dataset_v1';
 
@@ -96,11 +96,18 @@ export function validateTaskForm(input: TaskFormInput): TaskFormErrors {
 
   if (!input.startDate) {
     errors.startDate = 'Start date is required.';
+  } else if (!isValidIsoDate(input.startDate)) {
+    errors.startDate = 'Enter a valid start date.';
   }
 
   if (!input.dueDate) {
     errors.dueDate = 'Deadline date is required.';
-  } else if (input.startDate && input.dueDate < input.startDate) {
+  } else if (!isValidIsoDate(input.dueDate)) {
+    errors.dueDate = 'Enter a valid deadline date.';
+  } else if (
+    isValidIsoDate(input.startDate) &&
+    input.dueDate < input.startDate
+  ) {
     errors.dueDate = 'Deadline date cannot be earlier than the start date.';
   }
 
@@ -242,7 +249,7 @@ export function getAuthorisedTasksForRole(
     return tasks;
   }
   if (!employee) {
-    return tasks;
+    return [];
   }
   if (role === 'department_manager') {
     return tasks.filter(
@@ -289,9 +296,9 @@ export function getTasksForRoute(
     case 'tasks-assigned-by-me':
       return empId ? tasks.filter((t) => t.creatorId === empId) : authorised;
     case 'tasks-submitted':
-      return authorised.filter((t) => t.status === 'Under Review');
+      return authorised.filter((t) => t.status === 'Under Review' && !t.closedIncomplete);
     case 'tasks-returned':
-      return authorised.filter((t) => t.status === 'Changes Requested');
+      return authorised.filter((t) => t.status === 'Changes Requested' && !t.closedIncomplete);
     case 'tasks-completed':
       return authorised.filter((t) => t.status === 'Completed');
     case 'tasks-overdue':

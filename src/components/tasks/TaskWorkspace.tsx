@@ -107,12 +107,16 @@ export function TaskWorkspace({
 
   useEffect(() => {
     setProgressDraft(task?.progressPercent ?? 0);
+  }, [task?.id, task?.progressPercent]);
+
+  useEffect(() => {
     setCommentText('');
     setCommentError(null);
     setPendingAction(null);
     setActionNote('');
     setActionError(null);
-  }, [task?.id, task?.progressPercent]);
+    setConfirmDeleteOpen(false);
+  }, [task?.id]);
 
   if (!task) {
     return (

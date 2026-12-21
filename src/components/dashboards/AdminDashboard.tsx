@@ -34,6 +34,8 @@ export function AdminDashboard({
   const storage = useMemo(() => inspectLocalStorageHealth(), []);
   const activeUsers = dataset.employees.filter((e) => e.active).length;
   const activeDepartments = dataset.departments.filter((d) => d.active).length;
+  const accountsSubDeptCount =
+    dataset.departments.find((d) => d.id === 'dept-acc')?.subDepartments.length ?? 0;
   const unreadNotifications = dataset.notifications.filter((n) => !n.read).length;
   const storagePct = Math.min(
     100,
@@ -60,7 +62,7 @@ export function AdminDashboard({
         <KpiCard
           label="Active Departments"
           value={activeDepartments}
-          subtext="6 Accounts sub-units"
+          subtext={`${accountsSubDeptCount} Accounts sub-units`}
           icon={<Building2 className="h-3.5 w-3.5" />}
           onClick={() => onNavigate('org-departments')}
         />

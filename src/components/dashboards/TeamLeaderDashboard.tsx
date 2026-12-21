@@ -28,6 +28,7 @@ interface TeamLeaderDashboardProps {
   activeEmployee?: EmployeeRecord;
   todayIso: string;
   onNavigate: (routeId: string) => void;
+  onViewTask: (task: TaskRecord) => void;
 }
 
 export function TeamLeaderDashboard({
@@ -35,8 +36,9 @@ export function TeamLeaderDashboard({
   activeEmployee,
   todayIso,
   onNavigate,
+  onViewTask,
 }: TeamLeaderDashboardProps) {
-  const tlId = activeEmployee?.id ?? 'emp-004';
+  const tlId = activeEmployee?.id ?? '';
 
   const teamMembers = useMemo(
     () =>
@@ -133,7 +135,7 @@ export function TeamLeaderDashboard({
           value={awaitingSubmission}
           subtext={`${summary.returned} returned`}
           icon={<Send className="h-3.5 w-3.5" />}
-          onClick={() => onNavigate('tasks-submitted')}
+          onClick={() => onNavigate('tasks-all')}
         />
         <KpiCard
           label="Awaiting Review"
@@ -174,7 +176,7 @@ export function TeamLeaderDashboard({
             todayIso={todayIso}
             emptyText="No upcoming team deadlines in the next 7 days."
             getSubtitle={getSubtitle}
-            onSelectTask={() => onNavigate('tasks-details')}
+            onSelectTask={onViewTask}
           />
         </Surface>
 

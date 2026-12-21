@@ -63,7 +63,11 @@ function buildInitialInput(
   return {
     title: '',
     instructions: '',
-    departmentId: activeEmployee?.departmentId ?? dataset.departments[1]?.id ?? 'dept-acc',
+    departmentId:
+      activeEmployee?.departmentId ??
+      dataset.departments[1]?.id ??
+      dataset.departments[0]?.id ??
+      '',
     subDepartment: '',
     category: 'Daily',
     taskType: 'Operational',
@@ -101,9 +105,22 @@ export function TaskForm({
   const deptEmployees = dataset.employees.filter((e) => e.departmentId === form.departmentId);
 
   function updateField<K extends keyof TaskFormInput>(key: K, value: TaskFormInput[K]) {
-    setForm((prev) => ({ ...prev, [key]: value }));
-    if (key in errors) {
-      setErrors((prev) => ({ ...prev, [key]: undefined }));
+    setForm((prev) => {
+      if (key === 'assigneeId' && typeof value === 'string') {
+        return {
+          ...prev,
+          assigneeId: value,
+          additionalAssigneeIds: prev.additionalAssigneeIds.filter((id) => id !== value),
+        };
+      }
+      return { ...prev, [key]: value };
+    });
+    if (key in errors || key === 'startDate') {
+      setErrors((prev) => ({
+        ...prev,
+        [key]: undefined,
+        ...(key === 'startDate' ? { dueDate: undefined } : {}),
+      }));
     }
   }
 

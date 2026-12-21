@@ -118,6 +118,15 @@ export function AppShell({
     setExpandedGroupId(activeGroup.id);
   }, [activeGroup.id]);
 
+  useEffect(() => {
+    setNotificationsOpen(false);
+    setProfileMenuOpen(false);
+    setSearchFocused(false);
+    setSearchQuery('');
+    setMobileMenuOpen(false);
+    setExpandedGroupId(activeGroup.id);
+  }, [currentUser.id, activeGroup.id]);
+
   function toggleGroup(groupId: string) {
     setExpandedGroupId((prev) => (prev === groupId ? null : groupId));
   }

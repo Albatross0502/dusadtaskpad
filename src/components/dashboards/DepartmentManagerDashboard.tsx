@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   CalendarClock,
@@ -28,6 +28,7 @@ interface DepartmentManagerDashboardProps {
   allowDepartmentSwitch: boolean;
   todayIso: string;
   onNavigate: (routeId: string) => void;
+  onViewTask: (task: TaskRecord) => void;
 }
 
 export function DepartmentManagerDashboard({
@@ -36,15 +37,26 @@ export function DepartmentManagerDashboard({
   allowDepartmentSwitch,
   todayIso,
   onNavigate,
+  onViewTask,
 }: DepartmentManagerDashboardProps) {
-  const defaultDeptId = activeEmployee?.departmentId ?? 'dept-acc';
-  const [selectedDeptId, setSelectedDeptId] = useState(
-    defaultDeptId === 'dept-dir' ? 'dept-acc' : defaultDeptId
-  );
+  const fallbackDeptId =
+    activeEmployee?.departmentId && activeEmployee.departmentId !== 'dept-dir'
+      ? activeEmployee.departmentId
+      : dataset.departments.find((d) => d.id === 'dept-acc')?.id ??
+        dataset.departments[0]?.id ??
+        '';
+
+  const [selectedDeptId, setSelectedDeptId] = useState(fallbackDeptId);
+
+  useEffect(() => {
+    setSelectedDeptId(fallbackDeptId);
+  }, [activeEmployee?.id, fallbackDeptId, allowDepartmentSwitch]);
+
+  const effectiveDeptId = allowDepartmentSwitch ? selectedDeptId : fallbackDeptId;
 
   const activeDepartment =
-    dataset.departments.find((d) => d.id === selectedDeptId) ??
-    dataset.departments.find((d) => d.id === 'dept-acc') ??
+    dataset.departments.find((d) => d.id === effectiveDeptId) ??
+    dataset.departments.find((d) => d.id === fallbackDeptId) ??
     dataset.departments[0];
 
   const activeDepartmentId = activeDepartment?.id ?? '';
@@ -314,7 +326,7 @@ export function DepartmentManagerDashboard({
             todayIso={todayIso}
             emptyText={`No upcoming open tasks in ${activeDepartment.name} for the next 7 days.`}
             getSubtitle={getSubtitle}
-            onSelectTask={() => onNavigate('tasks-details')}
+            onSelectTask={onViewTask}
           />
         </Surface>
       </div>

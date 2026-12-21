@@ -48,6 +48,20 @@ export interface EmployeeSummaryRow {
   verifiedCompleted: number;
 }
 
+const ISO_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+export function isValidIsoDate(value: string): boolean {
+  const match = ISO_DATE_PATTERN.exec(value);
+  if (!match) {
+    return false;
+  }
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const dt = new Date(year, month - 1, day);
+  return dt.getFullYear() === year && dt.getMonth() === month - 1 && dt.getDate() === day;
+}
+
 export function toIsoDate(date: Date = new Date()): string {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, '0');
@@ -56,27 +70,43 @@ export function toIsoDate(date: Date = new Date()): string {
 }
 
 export function addDaysIso(baseIso: string, days: number): string {
+  if (!isValidIsoDate(baseIso) || !Number.isFinite(days)) {
+    return '';
+  }
   const [y, m, d] = baseIso.split('-').map(Number);
-  const dt = new Date(y, m - 1, d + days);
+  const dt = new Date(y, m - 1, d + Math.trunc(days));
   return toIsoDate(dt);
 }
 
 export function isTaskOverdue(task: TaskRecord, todayIso: string): boolean {
-  if (task.status === 'Completed') {
+  if (task.status === 'Completed' || task.closedIncomplete) {
+    return false;
+  }
+  if (!isValidIsoDate(task.dueDate) || !isValidIsoDate(todayIso)) {
     return false;
   }
   return task.dueDate < todayIso;
 }
 
 export function isTaskDueToday(task: TaskRecord, todayIso: string): boolean {
-  return task.status !== 'Completed' && task.dueDate === todayIso;
+  if (task.status === 'Completed' || task.closedIncomplete) {
+    return false;
+  }
+  if (!isValidIsoDate(task.dueDate) || !isValidIsoDate(todayIso)) {
+    return false;
+  }
+  return task.dueDate === todayIso;
 }
 
 export function isTaskUpcoming(task: TaskRecord, todayIso: string, windowDays = 7): boolean {
-  if (task.status === 'Completed') {
+  if (task.status === 'Completed' || task.closedIncomplete) {
     return false;
   }
-  const endIso = addDaysIso(todayIso, windowDays);
+  if (!isValidIsoDate(task.dueDate) || !isValidIsoDate(todayIso)) {
+    return false;
+  }
+  const safeWindow = Number.isFinite(windowDays) ? Math.max(0, Math.floor(windowDays)) : 7;
+  const endIso = addDaysIso(todayIso, safeWindow);
   return task.dueDate >= todayIso && task.dueDate <= endIso;
 }
 
@@ -100,20 +130,21 @@ export function filterTasks(
     if (filters.category !== 'All' && task.category !== filters.category) {
       return false;
     }
-    if (filters.dateRange === 'today' && task.dueDate !== todayIso) {
+    if (filters.dateRange === 'today' && !isTaskDueToday(task, todayIso)) {
       return false;
     }
     if (filters.dateRange === 'overdue' && !isTaskOverdue(task, todayIso)) {
       return false;
     }
-    if (filters.dateRange === 'next_7_days') {
-      const endIso = addDaysIso(todayIso, 7);
-      if (task.dueDate < todayIso || task.dueDate > endIso) {
-        return false;
-      }
+    if (filters.dateRange === 'next_7_days' && !isTaskUpcoming(task, todayIso, 7)) {
+      return false;
     }
     if (filters.dateRange === 'this_month') {
-      if (!task.dueDate.startsWith(todayIso.slice(0, 7))) {
+      if (
+        !isValidIsoDate(task.dueDate) ||
+        !isValidIsoDate(todayIso) ||
+        !task.dueDate.startsWith(todayIso.slice(0, 7))
+      ) {
         return false;
       }
     }

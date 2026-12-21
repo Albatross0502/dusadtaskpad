@@ -5,6 +5,7 @@ import { toIsoDate } from './dashboard';
 import {
   applyTaskUpdate,
   createTasksFromForm,
+  getAuthorisedTasksForRole,
   getTasksForRoute,
   sortTasks,
   validateTaskForm,
@@ -111,4 +112,43 @@ test('sortTasks orders by priority and due date correctly', () => {
 
   const byDueAsc = sortTasks(ds.tasks, 'dueDate', 'asc');
   assert.ok(byDueAsc[0].dueDate <= byDueAsc[byDueAsc.length - 1].dueDate);
+});
+
+test('validateTaskForm rejects malformed calendar dates such as Feb 30', () => {
+  const invalidStart = validateTaskForm(validInput({ startDate: '2026-02-30' }));
+  assert.ok(invalidStart.startDate);
+
+  const invalidDue = validateTaskForm(validInput({ dueDate: '2026-13-01' }));
+  assert.ok(invalidDue.dueDate);
+});
+
+test('getAuthorisedTasksForRole fails closed when restricted role has no employee record', () => {
+  const ds = createDemoDataset(REF_DATE);
+  assert.equal(getAuthorisedTasksForRole(ds.tasks, 'director', undefined).length, ds.tasks.length);
+  assert.deepEqual(getAuthorisedTasksForRole(ds.tasks, 'employee', undefined), []);
+  assert.deepEqual(getAuthorisedTasksForRole(ds.tasks, 'team_leader', undefined), []);
+  assert.deepEqual(getAuthorisedTasksForRole(ds.tasks, 'department_manager', undefined), []);
+});
+
+test('getTasksForRoute excludes closedIncomplete tasks from submitted and returned queues', () => {
+  const ds = createDemoDataset(REF_DATE);
+  const augmented = [
+    ...ds.tasks,
+    {
+      ...ds.tasks[0],
+      id: 'TSK-991',
+      status: 'Under Review' as const,
+      closedIncomplete: true,
+    },
+    {
+      ...ds.tasks[0],
+      id: 'TSK-992',
+      status: 'Changes Requested' as const,
+      closedIncomplete: true,
+    },
+  ];
+  const submitted = getTasksForRoute(augmented, 'tasks-submitted', 'director', TODAY);
+  const returned = getTasksForRoute(augmented, 'tasks-returned', 'director', TODAY);
+  assert.ok(!submitted.some((t) => t.id === 'TSK-991'));
+  assert.ok(!returned.some((t) => t.id === 'TSK-992'));
 });

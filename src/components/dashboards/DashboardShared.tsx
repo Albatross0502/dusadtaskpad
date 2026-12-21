@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
 import type { TaskPriority, TaskRecord, TaskStatus } from '../../types/domain';
+import { isTaskOverdue } from '../../utils/dashboard';
 import type { DepartmentSummaryRow, TaskSummaryMetrics } from '../../utils/dashboard';
 import { Surface } from '../ui/StateDisplay';
 
@@ -350,7 +351,7 @@ export function TaskCompactList({
   return (
     <ul className="divide-y divide-sage-300/80">
       {tasks.map((task) => {
-        const overdue = task.status !== 'Completed' && task.dueDate < todayIso;
+        const overdue = isTaskOverdue(task, todayIso);
         return (
           <li key={task.id}>
             <button
