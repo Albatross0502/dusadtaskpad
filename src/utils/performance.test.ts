@@ -1,0 +1,73 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createDemoDataset } from '../data/demoDataset';
+import {
+  buildPerformanceCsv,
+  computeCompanyPerformanceBreakdown,
+  computeDepartmentPerformanceRows,
+  computeEmployeePerformanceRows,
+  computeEntityPerformance,
+  filterTasksByPerformanceWindow,
+} from './performance';
+
+const TODAY = '2026-12-21';
+
+test('computeEntityPerformance calculates completion, verification, on-time, and overdue rates accurately', () => {
+  const ds = createDemoDataset(new Date(TODAY));
+  const metrics = computeEntityPerformance(ds.tasks, TODAY);
+
+  assert.equal(metrics.total, 20);
+  assert.equal(metrics.completed, 5);
+  assert.equal(metrics.verifiedApproved, 4);
+  assert.equal(metrics.unverifiedCompleted, 1);
+  assert.equal(metrics.onTimeCompleted, 5);
+  assert.equal(metrics.lateCompleted, 0);
+  assert.equal(metrics.overdue, 3);
+  assert.equal(metrics.returned, 1);
+  assert.equal(metrics.completionRate, 25);
+  assert.equal(metrics.verificationRate, 80);
+  assert.equal(metrics.onTimeRate, 100);
+});
+
+test('computeEmployeePerformanceRows handles shared assignees, filtering, and sorting', () => {
+  const ds = createDemoDataset(new Date(TODAY));
+  const accRows = computeEmployeePerformanceRows(ds, TODAY, {
+    dateWindow: 'all',
+    departmentId: 'dept-acc',
+    sortBy: 'assigned_desc',
+  });
+  assert.equal(accRows.length, 3);
+  assert.ok(accRows.every((r) => r.departmentId === 'dept-acc'));
+
+  // Priya Nair (emp-004) has TSK-109 assigned + TSK-110 shared additional assignee
+  const allRows = computeEmployeePerformanceRows(ds, TODAY, { dateWindow: 'all' });
+  const priya = allRows.find((r) => r.employeeId === 'emp-004')!;
+  assert.equal(priya.metrics.total, 2);
+  assert.equal(priya.metrics.completed, 1);
+});
+
+test('department rows, company breakdown, and date windowing sum consistently', () => {
+  const ds = createDemoDataset(new Date(TODAY));
+  const deptRows = computeDepartmentPerformanceRows(ds, TODAY, { dateWindow: 'all' });
+  assert.equal(deptRows.length, 7);
+  const totalDeptTasks = deptRows.reduce((sum, r) => sum + r.metrics.total, 0);
+  assert.equal(totalDeptTasks, ds.tasks.length);
+
+  const company = computeCompanyPerformanceBreakdown(ds, TODAY, 'all');
+  const statusSum = company.statusDistribution.reduce((s, x) => s + x.count, 0);
+  const prioritySum = company.priorityDistribution.reduce((s, x) => s + x.count, 0);
+  assert.equal(statusSum, 20);
+  assert.equal(prioritySum, 20);
+  assert.ok(company.attentionEmployees.length >= 2);
+
+  const monthFiltered = filterTasksByPerformanceWindow(ds.tasks, 'this_month', TODAY);
+  assert.ok(monthFiltered.length > 0 && monthFiltered.length <= ds.tasks.length);
+});
+
+test('buildPerformanceCsv escapes commas, quotes, and newlines properly', () => {
+  const csv = buildPerformanceCsv(
+    ['Employee', 'Department', 'Completed'],
+    [['Rajesh, "Demo"', 'Accounts', 4]]
+  );
+  assert.equal(csv, 'Employee,Department,Completed\r\n"Rajesh, ""Demo""",Accounts,4');
+});

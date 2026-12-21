@@ -1,0 +1,437 @@
+import type {
+  ActivityLogRecord,
+  DemoDataset,
+  EmployeeRecord,
+  UserRole,
+} from '../types/domain';
+import { buildPerformanceCsv } from './performance';
+
+export type ActivityRouteId = 'activity-task' | 'activity-user' | 'activity-audit';
+
+export type ActivityCategory =
+  | 'Tasks'
+  | 'Approvals'
+  | 'Collaboration'
+  | 'Organisation'
+  | 'Planning'
+  | 'System';
+
+export type AuditSeverity = 'Info' | 'Standard' | 'Sensitive';
+
+export interface ActivityLogFilters {
+  query: string;
+  actorId: string;
+  role: 'All' | UserRole;
+  departmentId: string;
+  category: 'All' | ActivityCategory;
+  severity: 'All' | AuditSeverity;
+  action: string;
+  dateFrom: string;
+  dateTo: string;
+}
+
+export interface UserActivitySummaryRow {
+  actorId: string;
+  actorName: string;
+  employeeCode: string;
+  designation: string;
+  role: UserRole | 'unknown';
+  departmentId: string;
+  departmentName: string;
+  totalEvents: number;
+  taskEvents: number;
+  approvalEvents: number;
+  collaborationEvents: number;
+  orgAndSystemEvents: number;
+  sensitiveEvents: number;
+  lastAction: string;
+  lastTimestamp: string;
+}
+
+export interface ActivityKpis {
+  totalEvents: number;
+  uniqueActors: number;
+  approvalEvents: number;
+  sensitiveEvents: number;
+  departmentsCovered: number;
+}
+
+export const ACTIVITY_CATEGORIES: ActivityCategory[] = [
+  'Tasks',
+  'Approvals',
+  'Collaboration',
+  'Organisation',
+  'Planning',
+  'System',
+];
+
+export const AUDIT_SEVERITIES: AuditSeverity[] = ['Info', 'Standard', 'Sensitive'];
+
+export const ROLE_DISPLAY_LABELS: Record<UserRole, string> = {
+  director: 'Director',
+  super_admin: 'Super Admin',
+  department_manager: 'Dept. Manager',
+  team_leader: 'Team Leader',
+  employee: 'Employee',
+  reviewer: 'Reviewer',
+};
+
+export function getDefaultActivityFilters(): ActivityLogFilters {
+  return {
+    query: '',
+    actorId: 'All',
+    role: 'All',
+    departmentId: 'All',
+    category: 'All',
+    severity: 'All',
+    action: 'All',
+    dateFrom: '',
+    dateTo: '',
+  };
+}
+
+export function classifyActivityCategory(action: string): ActivityCategory {
+  const a = action.toLowerCase();
+  if (
+    a.includes('submitted for review') ||
+    a.includes('returned') ||
+    a.includes('approved') ||
+    a.includes('rejected') ||
+    a.includes('reopened')
+  ) {
+    return 'Approvals';
+  }
+  if (
+    a.includes('comment') ||
+    a.includes('attachment') ||
+    a.includes('document link') ||
+    a.includes('notification')
+  ) {
+    return 'Collaboration';
+  }
+  if (
+    a.includes('employee') ||
+    a.includes('department') ||
+    a.includes('reporting line')
+  ) {
+    return 'Organisation';
+  }
+  if (a.includes('template') || a.includes('recurring')) {
+    return 'Planning';
+  }
+  if (
+    a.includes('role') ||
+    a.includes('permission') ||
+    a.includes('setting') ||
+    a.includes('backup') ||
+    a.includes('system') ||
+    a.includes('config')
+  ) {
+    return 'System';
+  }
+  return 'Tasks';
+}
+
+export function classifyAuditSeverity(action: string): AuditSeverity {
+  const a = action.toLowerCase();
+  if (
+    a.includes('progress updated') ||
+    a.includes('comment added') ||
+    a.includes('submitted for review')
+  ) {
+    return 'Info';
+  }
+  if (
+    a.includes('deleted') ||
+    a.includes('rejected') ||
+    a.includes('deactivated') ||
+    a.includes('inactive') ||
+    a.includes('role') ||
+    a.includes('permission') ||
+    a.includes('reporting line') ||
+    a.includes('setting') ||
+    a.includes('backup')
+  ) {
+    return 'Sensitive';
+  }
+  if (
+    a.includes('approved') ||
+    a.includes('returned') ||
+    a.includes('reopened') ||
+    a.includes('employee') ||
+    a.includes('department') ||
+    a.includes('created') ||
+    a.includes('updated') ||
+    a.includes('removed') ||
+    a.includes('paused') ||
+    a.includes('resumed')
+  ) {
+    return 'Standard';
+  }
+  return 'Info';
+}
+
+export function extractDateFromTimestamp(timestamp: string): string {
+  const match = timestamp.match(/^(\d{4}-\d{2}-\d{2})/);
+  return match ? match[1] : '';
+}
+
+export function getScopedActivitiesForRole(
+  dataset: DemoDataset,
+  departmentScopeId?: string | null
+): ActivityLogRecord[] {
+  if (!departmentScopeId) {
+    return dataset.activities;
+  }
+  const empById = new Map(dataset.employees.map((e) => [e.id, e]));
+  return dataset.activities.filter((entry) => {
+    if (entry.departmentId === departmentScopeId) {
+      return true;
+    }
+    const actor = empById.get(entry.actorId);
+    return actor?.departmentId === departmentScopeId;
+  });
+}
+
+export function filterActivityLogs(
+  activities: ActivityLogRecord[],
+  dataset: DemoDataset,
+  filters: ActivityLogFilters
+): ActivityLogRecord[] {
+  const empById = new Map<string, EmployeeRecord>(
+    dataset.employees.map((e) => [e.id, e])
+  );
+  const deptById = new Map(dataset.departments.map((d) => [d.id, d.name]));
+  const needle = filters.query.trim().toLowerCase();
+
+  return activities
+    .filter((entry) => {
+      const actor = empById.get(entry.actorId);
+      const effectiveDeptId = entry.departmentId ?? actor?.departmentId ?? '';
+      const category = classifyActivityCategory(entry.action);
+      const severity = classifyAuditSeverity(entry.action);
+      const entryDate = extractDateFromTimestamp(entry.timestamp);
+
+      if (filters.actorId !== 'All' && entry.actorId !== filters.actorId) {
+        return false;
+      }
+      if (filters.role !== 'All' && actor?.role !== filters.role) {
+        return false;
+      }
+      if (filters.departmentId !== 'All' && effectiveDeptId !== filters.departmentId) {
+        return false;
+      }
+      if (filters.category !== 'All' && category !== filters.category) {
+        return false;
+      }
+      if (filters.severity !== 'All' && severity !== filters.severity) {
+        return false;
+      }
+      if (filters.action !== 'All' && entry.action !== filters.action) {
+        return false;
+      }
+      if (filters.dateFrom && entryDate && entryDate < filters.dateFrom) {
+        return false;
+      }
+      if (filters.dateFrom && !entryDate) {
+        return false;
+      }
+      if (filters.dateTo && entryDate && entryDate > filters.dateTo) {
+        return false;
+      }
+      if (filters.dateTo && !entryDate) {
+        return false;
+      }
+      if (needle) {
+        const deptName = deptById.get(effectiveDeptId) ?? '';
+        const roleLabel = actor ? ROLE_DISPLAY_LABELS[actor.role] : '';
+        const hay = `${entry.id} ${entry.taskId ?? ''} ${entry.actorName} ${entry.action} ${entry.detail} ${deptName} ${roleLabel}`.toLowerCase();
+        if (!hay.includes(needle)) {
+          return false;
+        }
+      }
+      return true;
+    })
+    .slice()
+    .sort((a, b) => b.timestamp.localeCompare(a.timestamp) || b.id.localeCompare(a.id));
+}
+
+export function buildUserActivitySummaries(
+  dataset: DemoDataset,
+  logs: ActivityLogRecord[]
+): UserActivitySummaryRow[] {
+  const empById = new Map(dataset.employees.map((e) => [e.id, e]));
+  const deptById = new Map(dataset.departments.map((d) => [d.id, d.name]));
+  const grouped = new Map<string, ActivityLogRecord[]>();
+
+  for (const log of logs) {
+    const existing = grouped.get(log.actorId);
+    if (existing) {
+      existing.push(log);
+    } else {
+      grouped.set(log.actorId, [log]);
+    }
+  }
+
+  const rows: UserActivitySummaryRow[] = [];
+  for (const [actorId, actorLogs] of grouped.entries()) {
+    const sorted = actorLogs
+      .slice()
+      .sort((a, b) => b.timestamp.localeCompare(a.timestamp) || b.id.localeCompare(a.id));
+    const latest = sorted[0];
+    const emp = empById.get(actorId);
+    const departmentId = emp?.departmentId ?? latest.departmentId ?? '';
+
+    let taskEvents = 0;
+    let approvalEvents = 0;
+    let collaborationEvents = 0;
+    let orgAndSystemEvents = 0;
+    let sensitiveEvents = 0;
+
+    for (const entry of sorted) {
+      const cat = classifyActivityCategory(entry.action);
+      if (cat === 'Tasks' || cat === 'Planning') {
+        taskEvents += 1;
+      } else if (cat === 'Approvals') {
+        approvalEvents += 1;
+      } else if (cat === 'Collaboration') {
+        collaborationEvents += 1;
+      } else {
+        orgAndSystemEvents += 1;
+      }
+      if (classifyAuditSeverity(entry.action) === 'Sensitive') {
+        sensitiveEvents += 1;
+      }
+    }
+
+    rows.push({
+      actorId,
+      actorName: emp?.name ?? latest.actorName,
+      employeeCode: emp?.employeeCode ?? actorId,
+      designation: emp?.designation ?? 'User',
+      role: emp?.role ?? 'unknown',
+      departmentId,
+      departmentName: deptById.get(departmentId) ?? 'Unassigned',
+      totalEvents: sorted.length,
+      taskEvents,
+      approvalEvents,
+      collaborationEvents,
+      orgAndSystemEvents,
+      sensitiveEvents,
+      lastAction: latest.action,
+      lastTimestamp: latest.timestamp,
+    });
+  }
+
+  return rows.sort(
+    (a, b) =>
+      b.totalEvents - a.totalEvents ||
+      b.lastTimestamp.localeCompare(a.lastTimestamp) ||
+      a.actorName.localeCompare(b.actorName)
+  );
+}
+
+export function getActivityKpis(
+  logs: ActivityLogRecord[],
+  dataset: DemoDataset
+): ActivityKpis {
+  const empById = new Map(dataset.employees.map((e) => [e.id, e]));
+  const actors = new Set<string>();
+  const departments = new Set<string>();
+  let approvalEvents = 0;
+  let sensitiveEvents = 0;
+
+  for (const log of logs) {
+    actors.add(log.actorId);
+    const deptId = log.departmentId ?? empById.get(log.actorId)?.departmentId;
+    if (deptId) {
+      departments.add(deptId);
+    }
+    if (classifyActivityCategory(log.action) === 'Approvals') {
+      approvalEvents += 1;
+    }
+    if (classifyAuditSeverity(log.action) === 'Sensitive') {
+      sensitiveEvents += 1;
+    }
+  }
+
+  return {
+    totalEvents: logs.length,
+    uniqueActors: actors.size,
+    approvalEvents,
+    sensitiveEvents,
+    departmentsCovered: departments.size,
+  };
+}
+
+export function buildAuditLogCsv(
+  dataset: DemoDataset,
+  logs: ActivityLogRecord[]
+): string {
+  const empById = new Map(dataset.employees.map((e) => [e.id, e]));
+  const deptById = new Map(dataset.departments.map((d) => [d.id, d.name]));
+
+  return buildPerformanceCsv(
+    [
+      'Event ID',
+      'Timestamp',
+      'Category',
+      'Severity',
+      'Action',
+      'Actor',
+      'Role',
+      'Department',
+      'Task ID',
+      'Detail',
+    ],
+    logs.map((entry) => {
+      const emp = empById.get(entry.actorId);
+      const deptId = entry.departmentId ?? emp?.departmentId ?? '';
+      return [
+        entry.id,
+        entry.timestamp,
+        classifyActivityCategory(entry.action),
+        classifyAuditSeverity(entry.action),
+        entry.action,
+        entry.actorName,
+        emp ? ROLE_DISPLAY_LABELS[emp.role] : 'Unknown',
+        deptById.get(deptId) ?? deptId,
+        entry.taskId ?? '',
+        entry.detail,
+      ];
+    })
+  );
+}
+
+export function buildUserActivityCsv(rows: UserActivitySummaryRow[]): string {
+  return buildPerformanceCsv(
+    [
+      'Employee Code',
+      'User',
+      'Role',
+      'Department',
+      'Total Events',
+      'Tasks & Planning',
+      'Approvals',
+      'Collaboration',
+      'Org & System',
+      'Sensitive',
+      'Last Action',
+      'Last Active',
+    ],
+    rows.map((r) => [
+      r.employeeCode,
+      r.actorName,
+      r.role === 'unknown' ? 'Unknown' : ROLE_DISPLAY_LABELS[r.role],
+      r.departmentName,
+      r.totalEvents,
+      r.taskEvents,
+      r.approvalEvents,
+      r.collaborationEvents,
+      r.orgAndSystemEvents,
+      r.sensitiveEvents,
+      r.lastAction,
+      r.lastTimestamp,
+    ])
+  );
+}

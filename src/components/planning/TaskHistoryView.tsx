@@ -1,14 +1,23 @@
 import { useMemo, useState } from 'react';
 import { Clock, Search } from 'lucide-react';
-import type { DemoDataset, TaskRecord } from '../../types/domain';
+import type { DemoDataset, TaskRecord, UserRole } from '../../types/domain';
+import type { ActivityRouteId } from '../../utils/activity';
+import { ActivitySubNav } from '../activity/ActivitySubNav';
 import { EmptyState, Surface } from '../ui/StateDisplay';
 
 interface TaskHistoryViewProps {
   dataset: DemoDataset;
+  currentRole?: UserRole;
+  onNavigate?: (routeId: ActivityRouteId) => void;
   onViewTask: (task: TaskRecord) => void;
 }
 
-export function TaskHistoryView({ dataset, onViewTask }: TaskHistoryViewProps) {
+export function TaskHistoryView({
+  dataset,
+  currentRole,
+  onNavigate,
+  onViewTask,
+}: TaskHistoryViewProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [actionFilter, setActionFilter] = useState('All');
   const [departmentFilter, setDepartmentFilter] = useState('all');
@@ -61,6 +70,14 @@ export function TaskHistoryView({ dataset, onViewTask }: TaskHistoryViewProps) {
           recurring generation. Not a tamper-proof server audit log.
         </p>
       </div>
+
+      {currentRole && onNavigate && (
+        <ActivitySubNav
+          activeRouteId="activity-task"
+          currentRole={currentRole}
+          onNavigate={onNavigate}
+        />
+      )}
 
       <Surface className="p-4">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">

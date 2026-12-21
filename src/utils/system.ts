@@ -1,0 +1,503 @@
+/**
+ * DUSAD TASKPAD — Phase F15 System Status, Manual Backup & Help Helpers
+ * All operations run strictly inside the browser (LocalStorage + IndexedDB).
+ * No automated server backups, cloud sync, or backend databases exist.
+ */
+
+import type { DemoDataset } from '../types/domain';
+import {
+  getDefaultPermissionMatrix,
+  getDefaultSystemSettings,
+  PERMISSION_MATRIX_KEY,
+  SYSTEM_SETTINGS_KEY,
+  type PermissionMatrix,
+  type SystemSettings,
+} from './admin';
+import { SESSION_STORAGE_KEY } from './auth';
+import {
+  getDefaultNotificationPrefs,
+  NOTIFICATION_PREFS_STORAGE_KEY,
+  type NotificationPrefs,
+} from './communication';
+import { DATASET_STORAGE_KEY } from './tasks';
+
+export type SystemRouteId = 'system-data' | 'system-backup' | 'system-help';
+
+export const SYSTEM_ROUTE_IDS = new Set<SystemRouteId>([
+  'system-data',
+  'system-backup',
+  'system-help',
+]);
+
+export const LAST_BACKUP_STORAGE_KEY = 'dusad_taskpad_last_backup_v1';
+export const ESTIMATED_LOCALSTORAGE_QUOTA_BYTES = 5 * 1024 * 1024; // Conservative 5 MB estimate
+export const BACKUP_FORMAT_ID = 'dusad-taskpad-backup' as const;
+export const BACKUP_SCHEMA_VERSION = 1 as const;
+
+export interface StorageKeyStatus {
+  key: string;
+  label: string;
+  description: string;
+  present: boolean;
+  bytes: number;
+}
+
+export interface LocalStorageSnapshot {
+  supported: boolean;
+  keys: StorageKeyStatus[];
+  knownBytes: number;
+  estimatedQuotaBytes: number;
+  usagePercent: number;
+}
+
+export interface DatasetRecordSummary {
+  tasks: number;
+  employees: number;
+  departments: number;
+  recurringTemplates: number;
+  comments: number;
+  attachmentsTotal: number;
+  attachmentsLocal: number;
+  attachmentsIndexedDb: number;
+  attachmentsMetadata: number;
+  linkedDocuments: number;
+  activities: number;
+  notifications: number;
+}
+
+export interface LastBackupMeta {
+  lastExportAt: string | null;
+  lastExportBy: string | null;
+  lastExportFilename: string | null;
+  lastRestoreAt: string | null;
+  lastRestoreBy: string | null;
+}
+
+export interface SystemBackupPayload {
+  format: typeof BACKUP_FORMAT_ID;
+  schemaVersion: typeof BACKUP_SCHEMA_VERSION;
+  exportedAt: string;
+  exportedBy: string;
+  dataset: DemoDataset;
+  permissionMatrix: PermissionMatrix;
+  systemSettings: SystemSettings;
+  notificationPrefs: NotificationPrefs;
+}
+
+export interface HelpGuideSection {
+  id: string;
+  category: 'Getting Started' | 'Tasks & Planning' | 'Workflows & Reviews' | 'Data & Security';
+  title: string;
+  summary: string;
+  points: string[];
+}
+
+export interface HelpFaqItem {
+  id: string;
+  question: string;
+  answer: string;
+}
+
+const KNOWN_STORAGE_KEYS: { key: string; label: string; description: string }[] = [
+  {
+    key: DATASET_STORAGE_KEY,
+    label: 'Workspace Dataset',
+    description:
+      'Tasks, employees, departments, recurring templates, comments, linked docs, notifications, and audit history.',
+  },
+  {
+    key: PERMISSION_MATRIX_KEY,
+    label: 'Permission Matrix',
+    description: 'Simulated 12×6 UI capability flags across the 6 demonstration roles.',
+  },
+  {
+    key: SYSTEM_SETTINGS_KEY,
+    label: 'System Settings',
+    description: 'Company labels, task default category/priority/time, reminder days, and workflow toggles.',
+  },
+  {
+    key: NOTIFICATION_PREFS_STORAGE_KEY,
+    label: 'Notification Preferences',
+    description: 'Per-event browser alert toggles configured in the Notifications Centre.',
+  },
+  {
+    key: SESSION_STORAGE_KEY,
+    label: 'Demo Login Session',
+    description: 'Remembered active role profile for this browser session (when Remember Me is enabled).',
+  },
+  {
+    key: LAST_BACKUP_STORAGE_KEY,
+    label: 'Manual Backup Record',
+    description: 'Timestamps of the most recent local JSON export and restore actions on this device.',
+  },
+];
+
+export function estimateByteSize(value: string): number {
+  if (typeof TextEncoder !== 'undefined') {
+    return new TextEncoder().encode(value).length;
+  }
+  return value.length * 2;
+}
+
+export function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) {
+    return '0 B';
+  }
+  if (bytes < 1024) {
+    return `${Math.round(bytes)} B`;
+  }
+  if (bytes < 1024 * 1024) {
+    return `${(bytes / 1024).toFixed(1)} KB`;
+  }
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+export function measureLocalStorageKeys(
+  storage?: Pick<Storage, 'getItem'> | null
+): LocalStorageSnapshot {
+  const target =
+    storage !== undefined
+      ? storage
+      : typeof window !== 'undefined'
+        ? window.localStorage
+        : null;
+
+  if (!target) {
+    return {
+      supported: false,
+      keys: KNOWN_STORAGE_KEYS.map((item) => ({ ...item, present: false, bytes: 0 })),
+      knownBytes: 0,
+      estimatedQuotaBytes: ESTIMATED_LOCALSTORAGE_QUOTA_BYTES,
+      usagePercent: 0,
+    };
+  }
+
+  let knownBytes = 0;
+  const keys: StorageKeyStatus[] = KNOWN_STORAGE_KEYS.map((item) => {
+    try {
+      const raw = target.getItem(item.key);
+      if (raw === null) {
+        return { ...item, present: false, bytes: 0 };
+      }
+      const bytes = estimateByteSize(raw);
+      knownBytes += bytes;
+      return { ...item, present: true, bytes };
+    } catch {
+      return { ...item, present: false, bytes: 0 };
+    }
+  });
+
+  const usagePercent = Math.min(
+    100,
+    Number(((knownBytes / ESTIMATED_LOCALSTORAGE_QUOTA_BYTES) * 100).toFixed(1))
+  );
+
+  return {
+    supported: true,
+    keys,
+    knownBytes,
+    estimatedQuotaBytes: ESTIMATED_LOCALSTORAGE_QUOTA_BYTES,
+    usagePercent,
+  };
+}
+
+export function summarizeDatasetCounts(dataset: DemoDataset): DatasetRecordSummary {
+  let attachmentsTotal = 0;
+  let attachmentsLocal = 0;
+  let attachmentsIndexedDb = 0;
+  let attachmentsMetadata = 0;
+
+  for (const task of dataset.tasks) {
+    const list = task.attachments ?? [];
+    attachmentsTotal += list.length;
+    for (const att of list) {
+      if (att.storageKind === 'indexeddb') {
+        attachmentsIndexedDb += 1;
+      } else if (att.storageKind === 'metadata') {
+        attachmentsMetadata += 1;
+      } else {
+        attachmentsLocal += 1;
+      }
+    }
+  }
+
+  return {
+    tasks: dataset.tasks.length,
+    employees: dataset.employees.length,
+    departments: dataset.departments.length,
+    recurringTemplates: dataset.recurringTemplates.length,
+    comments: dataset.comments.length,
+    attachmentsTotal,
+    attachmentsLocal,
+    attachmentsIndexedDb,
+    attachmentsMetadata,
+    linkedDocuments: dataset.linkedDocuments?.length ?? 0,
+    activities: dataset.activities.length,
+    notifications: dataset.notifications.length,
+  };
+}
+
+export function getDefaultLastBackupMeta(): LastBackupMeta {
+  return {
+    lastExportAt: null,
+    lastExportBy: null,
+    lastExportFilename: null,
+    lastRestoreAt: null,
+    lastRestoreBy: null,
+  };
+}
+
+export function loadLastBackupMeta(): LastBackupMeta {
+  const defaults = getDefaultLastBackupMeta();
+  if (typeof window === 'undefined') {
+    return defaults;
+  }
+  try {
+    const raw = window.localStorage.getItem(LAST_BACKUP_STORAGE_KEY);
+    if (!raw) {
+      return defaults;
+    }
+    const parsed = JSON.parse(raw) as Partial<LastBackupMeta>;
+    return { ...defaults, ...parsed };
+  } catch {
+    return defaults;
+  }
+}
+
+export function saveLastBackupMeta(meta: LastBackupMeta): void {
+  if (typeof window === 'undefined') {
+    return;
+  }
+  try {
+    window.localStorage.setItem(LAST_BACKUP_STORAGE_KEY, JSON.stringify(meta));
+  } catch {
+    // Ignore quota errors in demo mode
+  }
+}
+
+export function buildSystemBackupPayload(input: {
+  dataset: DemoDataset;
+  permissionMatrix: PermissionMatrix;
+  systemSettings: SystemSettings;
+  notificationPrefs: NotificationPrefs;
+  exportedAt: string;
+  exportedBy: string;
+}): SystemBackupPayload {
+  return {
+    format: BACKUP_FORMAT_ID,
+    schemaVersion: BACKUP_SCHEMA_VERSION,
+    exportedAt: input.exportedAt,
+    exportedBy: input.exportedBy,
+    dataset: input.dataset,
+    permissionMatrix: input.permissionMatrix,
+    systemSettings: input.systemSettings,
+    notificationPrefs: input.notificationPrefs,
+  };
+}
+
+export function serializeSystemBackup(payload: SystemBackupPayload): string {
+  return JSON.stringify(payload, null, 2);
+}
+
+export function downloadJsonFile(filename: string, jsonContent: string): void {
+  const blob = new Blob([jsonContent], { type: 'application/json;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+export function parseAndValidateBackupJson(
+  raw: string
+): { ok: true; payload: SystemBackupPayload } | { ok: false; error: string } {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return { ok: false, error: 'Selected file is not valid JSON.' };
+  }
+
+  if (!parsed || typeof parsed !== 'object') {
+    return { ok: false, error: 'Backup file must contain a JSON object.' };
+  }
+
+  const candidate = parsed as Partial<SystemBackupPayload>;
+  if (candidate.format !== BACKUP_FORMAT_ID) {
+    return {
+      ok: false,
+      error: 'Unrecognised file format. Please choose a DUSAD TASKPAD JSON backup.',
+    };
+  }
+  if (candidate.schemaVersion !== BACKUP_SCHEMA_VERSION) {
+    return {
+      ok: false,
+      error: `Unsupported backup schema version (${String(candidate.schemaVersion ?? 'unknown')}).`,
+    };
+  }
+
+  const dataset = candidate.dataset as Partial<DemoDataset> | undefined;
+  if (
+    !dataset ||
+    !Array.isArray(dataset.tasks) ||
+    !Array.isArray(dataset.employees) ||
+    !Array.isArray(dataset.departments)
+  ) {
+    return {
+      ok: false,
+      error: 'Backup dataset is missing required tasks, employees, or departments arrays.',
+    };
+  }
+
+  const normalisedDataset: DemoDataset = {
+    departments: dataset.departments,
+    employees: dataset.employees,
+    tasks: dataset.tasks,
+    recurringTemplates: Array.isArray(dataset.recurringTemplates) ? dataset.recurringTemplates : [],
+    comments: Array.isArray(dataset.comments) ? dataset.comments : [],
+    activities: Array.isArray(dataset.activities) ? dataset.activities : [],
+    notifications: Array.isArray(dataset.notifications) ? dataset.notifications : [],
+    linkedDocuments: Array.isArray(dataset.linkedDocuments) ? dataset.linkedDocuments : [],
+  };
+
+  const defaultMatrix = getDefaultPermissionMatrix();
+  const matrixCandidate =
+    candidate.permissionMatrix && typeof candidate.permissionMatrix === 'object'
+      ? candidate.permissionMatrix
+      : defaultMatrix;
+
+  const defaultSettings = getDefaultSystemSettings();
+  const settingsCandidate =
+    candidate.systemSettings && typeof candidate.systemSettings === 'object'
+      ? { ...defaultSettings, ...candidate.systemSettings }
+      : defaultSettings;
+
+  const defaultPrefs = getDefaultNotificationPrefs();
+  const prefsCandidate =
+    candidate.notificationPrefs && typeof candidate.notificationPrefs === 'object'
+      ? { ...defaultPrefs, ...candidate.notificationPrefs }
+      : defaultPrefs;
+
+  return {
+    ok: true,
+    payload: {
+      format: BACKUP_FORMAT_ID,
+      schemaVersion: BACKUP_SCHEMA_VERSION,
+      exportedAt:
+        typeof candidate.exportedAt === 'string' && candidate.exportedAt.trim()
+          ? candidate.exportedAt
+          : 'Unknown timestamp',
+      exportedBy:
+        typeof candidate.exportedBy === 'string' && candidate.exportedBy.trim()
+          ? candidate.exportedBy
+          : 'Unknown user',
+      dataset: normalisedDataset,
+      permissionMatrix: { ...defaultMatrix, ...matrixCandidate },
+      systemSettings: settingsCandidate,
+      notificationPrefs: prefsCandidate,
+    },
+  };
+}
+
+export function getHelpGuideSections(): HelpGuideSection[] {
+  return [
+    {
+      id: 'getting-started',
+      category: 'Getting Started',
+      title: 'Role Switching & Demonstration Accounts',
+      summary:
+        'Explore company-wide, departmental, team, reviewer, and employee workspaces inside this single browser.',
+      points: [
+        'All 6 built-in demo accounts share the placeholder password demo123 strictly for frontend testing.',
+        'Use the top-right user menu or Administration → Users to switch roles and preview scoped menus and filters.',
+        'Changes persist only in this browser and never sync across devices or users.',
+      ],
+    },
+    {
+      id: 'category-vs-recurrence',
+      category: 'Tasks & Planning',
+      title: 'Task Category vs Recurrence Frequency',
+      summary:
+        'These two fields serve distinct purposes and are always configured separately.',
+      points: [
+        'Task Category (Daily, Weekly, Monthly, Other) classifies the operational bucket and dashboard grouping.',
+        'Recurrence Frequency (None, Daily, Weekly, Monthly, Yearly) controls automated schedule generation inside Recurring Tasks.',
+        'For example, a Monthly task can be one-time (Recurrence: None), while a Weekly review checklist can repeat Monthly.',
+      ],
+    },
+    {
+      id: 'approvals-workflow',
+      category: 'Workflows & Reviews',
+      title: 'Approvals, Returns & Incomplete Closures',
+      summary:
+        'Tasks move cleanly from creation through progress updates, submission, review, and closure.',
+      points: [
+        'Reviewers and managers can Approve, Return for Correction with mandatory remarks, or Reject / Mark Incomplete.',
+        'Closed-incomplete items stay traceable in Approvals → Rejected / Closed Incomplete and can be reopened if authorised.',
+        'All workflow transitions append timestamps to the Task Workspace and Activity → Audit History.',
+      ],
+    },
+    {
+      id: 'communication-attachments',
+      category: 'Workflows & Reviews',
+      title: 'Bilingual Comments & Local File Storage',
+      summary:
+        'Collaborate inside task threads in English or Hindi and attach reference files within browser caps.',
+      points: [
+        'Task Discussion supports English and Hindi text threads, and Notification preferences let you filter 11 alert types.',
+        'Files ≤ 350 KB are cached in LocalStorage; larger files up to 5 MB are stored in browser IndexedDB on this device.',
+        'External Google Drive, OneDrive, or SharePoint links can be logged separately inside Documents → Linked Documents.',
+      ],
+    },
+    {
+      id: 'data-security-honesty',
+      category: 'Data & Security',
+      title: 'Frontend-Only Storage, Backups & Provisional Metrics',
+      summary:
+        'Understand the exact boundaries of this demonstration workspace before entering real business data.',
+      points: [
+        'There is no backend server, database, password hashing, email delivery, or automated cloud backup.',
+        'Performance scores, SLA percentages, and completion indexes are clearly labelled Provisional.',
+        'Use System → Backup Status to export manual JSON snapshots, and note that IndexedDB binary blobs are excluded from JSON exports.',
+      ],
+    },
+  ];
+}
+
+export function getHelpFaqItems(): HelpFaqItem[] {
+  return [
+    {
+      id: 'faq-reset',
+      question: 'Will clearing browser history erase my tasks and settings?',
+      answer:
+        'Yes. Because all data lives inside browser LocalStorage and IndexedDB, clearing site data or switching browsers removes your local changes. Export a manual JSON backup from System → Backup Status first if you want to keep a copy.',
+    },
+    {
+      id: 'faq-indexeddb-backup',
+      question: 'Does the JSON backup include large uploaded attachments?',
+      answer:
+        'Small files cached directly inside LocalStorage (≤ 350 KB) are included in the task JSON payload. Larger binary files stored inside IndexedDB (up to 5 MB each) are excluded from the JSON backup file to prevent oversized downloads; only their metadata remains.',
+    },
+    {
+      id: 'faq-security',
+      question: 'Are permission matrix checkboxes real security controls?',
+      answer:
+        'No. The Administration → Permissions matrix is a simulated UI planning tool stored in LocalStorage. Real role-based security requires server-side authentication and authorization.',
+    },
+    {
+      id: 'faq-reports',
+      question: 'How do I print or export task and activity reports?',
+      answer:
+        'Open Reports or Activity, apply your department, status, or date filters, and click Print or Export CSV. CSV exports include a UTF-8 BOM so English and Hindi text open cleanly in spreadsheet apps.',
+    },
+    {
+      id: 'faq-start-over',
+      question: 'How can I restore the original sample company dataset?',
+      answer:
+        'Visit System → Data Status and open the Reset Demonstration Data confirmation panel. You can choose whether to clear IndexedDB file blobs at the same time.',
+    },
+  ];
+}

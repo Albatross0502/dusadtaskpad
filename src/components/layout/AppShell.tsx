@@ -27,7 +27,12 @@ import {
 } from 'lucide-react';
 import { APP_NAME, COMPANY_NAME } from '../../constants/foundation';
 import { DEMO_USERS } from '../../constants/demoUsers';
-import type { DemoUser, NavGroupConfig, NavSubItemConfig } from '../../types/domain';
+import type {
+  DemoUser,
+  NavGroupConfig,
+  NavSubItemConfig,
+  NotificationRecord,
+} from '../../types/domain';
 import { formatHeaderDate, searchNavigation } from '../../utils/navigation';
 import { CompanyLogo } from '../ui/CompanyLogo';
 
@@ -52,7 +57,12 @@ interface AppShellProps {
   visibleGroups: NavGroupConfig[];
   activeGroup: NavGroupConfig;
   activeItem: NavSubItemConfig;
+  notifications: NotificationRecord[];
+  unreadNotificationCount: number;
   onNavigate: (routeId: string) => void;
+  onOpenNotificationTask: (notification: NotificationRecord) => void;
+  onMarkNotificationRead: (notificationId: string, read: boolean) => void;
+  onMarkAllNotificationsRead: () => void;
   onSwitchUser: (user: DemoUser) => void;
   onSignOut: () => void;
   onSimulateSessionExpiry: () => void;
@@ -65,7 +75,12 @@ export function AppShell({
   visibleGroups,
   activeGroup,
   activeItem,
+  notifications,
+  unreadNotificationCount,
   onNavigate,
+  onOpenNotificationTask,
+  onMarkNotificationRead,
+  onMarkAllNotificationsRead,
   onSwitchUser,
   onSignOut,
   onSimulateSessionExpiry,
@@ -107,7 +122,7 @@ export function AppShell({
   const hasOpenPopover = notificationsOpen || profileMenuOpen || (searchFocused && searchQuery.trim().length > 0);
 
   return (
-    <div className="flex min-h-screen bg-charcoal-50 text-charcoal-900">
+    <div className="flex min-h-screen bg-charcoal-50 text-charcoal-900 print:bg-white">
       {/* Click-outside backdrop for header popovers */}
       {hasOpenPopover && (
         <button
@@ -131,7 +146,7 @@ export function AppShell({
       {/* Persistent Left Sidebar */}
       <aside
         aria-label="Main navigation"
-        className={`fixed inset-y-0 left-0 z-40 flex w-72 flex-col bg-charcoal-900 text-white transition-transform duration-200 lg:static lg:w-64 lg:translate-x-0 ${
+        className={`no-print fixed inset-y-0 left-0 z-40 flex w-72 flex-col bg-charcoal-900 text-white transition-transform duration-200 lg:static lg:w-64 lg:translate-x-0 ${
           mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
@@ -243,7 +258,7 @@ export function AppShell({
       {/* Main Column */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Top Header */}
-        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-charcoal-100 bg-white px-4 sm:px-6">
+        <header className="no-print sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-charcoal-100 bg-white px-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
@@ -338,31 +353,110 @@ export function AppShell({
             <div className="relative">
               <button
                 type="button"
-                aria-label="Notifications"
+                aria-label={
+                  unreadNotificationCount > 0
+                    ? `Notifications (${unreadNotificationCount} unread)`
+                    : 'Notifications'
+                }
                 aria-expanded={notificationsOpen}
                 onClick={() => {
                   setNotificationsOpen((prev) => !prev);
                   setProfileMenuOpen(false);
+                  setSearchFocused(false);
                 }}
-                className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-charcoal-200 text-charcoal-700 hover:bg-charcoal-50"
+                className="relative inline-flex h-10 w-10 items-center justify-center rounded-lg border border-charcoal-200 text-charcoal-700 hover:bg-charcoal-50"
               >
                 <Bell className="h-4 w-4" aria-hidden="true" />
+                {unreadNotificationCount > 0 && (
+                  <span className="absolute -right-1 -top-1 inline-flex min-w-[18px] items-center justify-center rounded-full bg-status-danger px-1 font-mono text-[10px] font-semibold leading-4 tabular-nums text-white ring-2 ring-white">
+                    {unreadNotificationCount > 9 ? '9+' : unreadNotificationCount}
+                  </span>
+                )}
               </button>
 
               {notificationsOpen && (
-                <div className="absolute right-0 top-12 z-30 w-72 rounded-xl border border-charcoal-200 bg-white p-4 shadow-lg">
-                  <p className="text-sm font-semibold text-charcoal-900">Notifications</p>
-                  <p className="mt-1 text-xs leading-relaxed text-charcoal-500">
-                    In-session notification centre and reminder schedules are scheduled for Phase
-                    F13.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => handleSelectRoute('comm-notifications', 'communication')}
-                    className="mt-3 text-xs font-semibold text-brand-green hover:underline"
-                  >
-                    Open Notifications screen
-                  </button>
+                <div className="absolute right-0 top-12 z-40 w-80 overflow-hidden rounded-xl border border-charcoal-200 bg-white shadow-lg">
+                  <div className="flex items-center justify-between gap-2 border-b border-charcoal-100 px-4 py-3">
+                    <p className="text-sm font-semibold text-charcoal-900">
+                      Notifications
+                      {unreadNotificationCount > 0 && (
+                        <span className="ml-1.5 font-mono text-xs font-medium tabular-nums text-status-danger">
+                          ({unreadNotificationCount})
+                        </span>
+                      )}
+                    </p>
+                    {unreadNotificationCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={onMarkAllNotificationsRead}
+                        className="text-[11px] font-semibold text-brand-green hover:underline"
+                      >
+                        Mark all read
+                      </button>
+                    )}
+                  </div>
+
+                  {notifications.length === 0 ? (
+                    <p className="px-4 py-6 text-center text-xs text-charcoal-500">
+                      No in-session alerts for your demo account yet.
+                    </p>
+                  ) : (
+                    <ul className="max-h-72 divide-y divide-charcoal-100 overflow-y-auto">
+                      {notifications.slice(0, 5).map((item) => (
+                        <li
+                          key={item.id}
+                          className={`px-4 py-3 ${
+                            item.read ? 'bg-white' : 'bg-brand-green-soft/35'
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <span className="text-[11px] font-semibold text-charcoal-800">
+                              {item.category}
+                            </span>
+                            <span className="shrink-0 font-mono text-[10px] tabular-nums text-charcoal-400">
+                              {item.createdAt}
+                            </span>
+                          </div>
+                          <p className="mt-0.5 text-xs leading-snug text-charcoal-600">
+                            {item.message}
+                          </p>
+                          <div className="mt-1.5 flex items-center gap-3">
+                            {item.taskId && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setNotificationsOpen(false);
+                                  onOpenNotificationTask(item);
+                                }}
+                                className="text-[11px] font-semibold text-brand-green hover:underline"
+                              >
+                                Open {item.taskId}
+                              </button>
+                            )}
+                            {!item.read && (
+                              <button
+                                type="button"
+                                onClick={() => onMarkNotificationRead(item.id, true)}
+                                className="text-[11px] font-medium text-charcoal-500 hover:text-charcoal-900"
+                              >
+                                Mark read
+                              </button>
+                            )}
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+
+                  <div className="border-t border-charcoal-100 bg-charcoal-50/70 px-4 py-2.5">
+                    <button
+                      type="button"
+                      onClick={() => handleSelectRoute('comm-notifications', 'communication')}
+                      className="text-xs font-semibold text-brand-green hover:underline"
+                    >
+                      Open Notifications Centre
+                    </button>
+                  </div>
                 </div>
               )}
             </div>
@@ -480,7 +574,7 @@ export function AppShell({
         </header>
 
         {/* Mobile Search Bar */}
-        <div className="relative z-10 border-b border-charcoal-100 bg-white px-4 py-2 md:hidden">
+        <div className="no-print relative z-10 border-b border-charcoal-100 bg-white px-4 py-2 md:hidden">
           <div className="relative">
             <label htmlFor="mobile-nav-search" className="sr-only">
               Search screens and modules
@@ -534,7 +628,7 @@ export function AppShell({
         </div>
 
         {/* Workspace Content */}
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 lg:py-8">
+        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 lg:py-8 print:max-w-none print:p-0">
           {children}
         </main>
       </div>

@@ -250,6 +250,10 @@ export function applyTaskWorkflowTransition(
       updated = {
         ...existing,
         status: 'In Progress',
+        closedIncomplete: false,
+        rejectedReason: undefined,
+        rejectedAt: undefined,
+        rejectedById: undefined,
       };
       actionLabel = 'Task Resumed';
       detail = `${existing.id} resumed from On Hold${cleanNote ? ` — ${cleanNote}` : '.'}`;
@@ -274,6 +278,10 @@ export function applyTaskWorkflowTransition(
         submittedAt: params.todayIso,
         verifiedApproved: false,
         returnReason: undefined,
+        closedIncomplete: false,
+        rejectedReason: undefined,
+        rejectedAt: undefined,
+        rejectedById: undefined,
       };
       actionLabel = existing.status === 'Changes Requested' ? 'Resubmitted for Review' : 'Submitted for Review';
       detail = `${existing.id} submitted for review${cleanNote ? ` — ${cleanNote}` : '.'}`;
@@ -291,6 +299,10 @@ export function applyTaskWorkflowTransition(
         completedAt: existing.completedAt ?? params.todayIso,
         verifiedApproved: true,
         returnReason: undefined,
+        closedIncomplete: false,
+        rejectedReason: undefined,
+        rejectedAt: undefined,
+        rejectedById: undefined,
       };
       actionLabel = 'Approved & Verified';
       detail = `${existing.id} approved and marked verified${cleanNote ? ` — ${cleanNote}` : '.'}`;
@@ -306,6 +318,10 @@ export function applyTaskWorkflowTransition(
         status: 'Changes Requested',
         verifiedApproved: false,
         returnReason: cleanNote,
+        closedIncomplete: false,
+        rejectedReason: undefined,
+        rejectedAt: undefined,
+        rejectedById: undefined,
       };
       actionLabel = 'Returned for Correction';
       detail = `${existing.id} returned for correction — ${cleanNote}`;
@@ -321,6 +337,10 @@ export function applyTaskWorkflowTransition(
         status: 'In Progress',
         verifiedApproved: false,
         completedAt: undefined,
+        closedIncomplete: false,
+        rejectedReason: undefined,
+        rejectedAt: undefined,
+        rejectedById: undefined,
       };
       actionLabel = 'Task Reopened';
       detail = `${existing.id} reopened to In Progress${cleanNote ? ` — ${cleanNote}` : '.'}`;

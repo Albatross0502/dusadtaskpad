@@ -1,0 +1,358 @@
+import type {
+  ActivityLogRecord,
+  DemoDataset,
+  TaskCategory,
+  TaskPriority,
+  TaskRecord,
+  TaskStatus,
+} from '../types/domain';
+import { APPROVAL_ACTION_LABELS } from './approvals';
+import { isTaskOverdue } from './dashboard';
+import { buildPerformanceCsv } from './performance';
+
+export type ReportsRouteId =
+  | 'reports-tasks'
+  | 'reports-employees'
+  | 'reports-departments'
+  | 'reports-overdue'
+  | 'reports-approvals';
+
+export type TaskReportPreset = 'all' | 'completed_verified' | 'high_open' | 'submitted';
+export type ApprovalReportMode = 'queue' | 'history';
+
+export interface ReportFilters {
+  query: string;
+  departmentId: string;
+  employeeId: string;
+  category: 'All' | TaskCategory;
+  priority: 'All' | TaskPriority;
+  status: 'All' | TaskStatus;
+  dateFrom: string;
+  dateTo: string;
+  preset: TaskReportPreset;
+  approvalMode: ApprovalReportMode;
+}
+
+export function getDefaultReportFilters(): ReportFilters {
+  return {
+    query: '',
+    departmentId: 'All',
+    employeeId: 'All',
+    category: 'All',
+    priority: 'All',
+    status: 'All',
+    dateFrom: '',
+    dateTo: '',
+    preset: 'all',
+    approvalMode: 'queue',
+  };
+}
+
+export function daysBetweenIso(earlierIso: string, laterIso: string): number {
+  const [y1, m1, d1] = earlierIso.split('-').map(Number);
+  const [y2, m2, d2] = laterIso.split('-').map(Number);
+  const t1 = Date.UTC(y1, (m1 || 1) - 1, d1 || 1);
+  const t2 = Date.UTC(y2, (m2 || 1) - 1, d2 || 1);
+  return Math.max(0, Math.round((t2 - t1) / 86400000));
+}
+
+export function filterTasksForReport(
+  tasks: TaskRecord[],
+  dataset: DemoDataset,
+  filters: ReportFilters
+): TaskRecord[] {
+  const empMap = new Map(dataset.employees.map((e) => [e.id, e.name]));
+  const deptMap = new Map(dataset.departments.map((d) => [d.id, d.name]));
+  const q = filters.query.trim().toLowerCase();
+
+  return tasks
+    .filter((task) => {
+      if (filters.departmentId !== 'All' && task.departmentId !== filters.departmentId) {
+        return false;
+      }
+      if (filters.employeeId !== 'All') {
+        const assigned =
+          task.assigneeId === filters.employeeId ||
+          task.additionalAssigneeIds.includes(filters.employeeId);
+        if (!assigned) {
+          return false;
+        }
+      }
+      if (filters.category !== 'All' && task.category !== filters.category) {
+        return false;
+      }
+      if (filters.priority !== 'All' && task.priority !== filters.priority) {
+        return false;
+      }
+      if (filters.status !== 'All' && task.status !== filters.status) {
+        return false;
+      }
+      if (filters.dateFrom && task.dueDate < filters.dateFrom) {
+        return false;
+      }
+      if (filters.dateTo && task.dueDate > filters.dateTo) {
+        return false;
+      }
+      if (filters.preset === 'completed_verified') {
+        if (!(task.status === 'Completed' && task.verifiedApproved)) {
+          return false;
+        }
+      } else if (filters.preset === 'high_open') {
+        if (task.priority !== 'High' || task.status === 'Completed' || task.closedIncomplete) {
+          return false;
+        }
+      } else if (filters.preset === 'submitted') {
+        if (task.status !== 'Under Review') {
+          return false;
+        }
+      }
+      if (q) {
+        const assigneeName = empMap.get(task.assigneeId) ?? '';
+        const deptName = deptMap.get(task.departmentId) ?? '';
+        const hay = `${task.id} ${task.title} ${assigneeName} ${deptName} ${task.subDepartment ?? ''} ${task.status}`.toLowerCase();
+        if (!hay.includes(q)) {
+          return false;
+        }
+      }
+      return true;
+    })
+    .slice()
+    .sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.id.localeCompare(b.id));
+}
+
+export interface OverdueReportRow {
+  task: TaskRecord;
+  departmentName: string;
+  assigneeName: string;
+  reviewerName: string;
+  daysOverdue: number;
+}
+
+export function getOverdueReportRows(
+  dataset: DemoDataset,
+  authorisedTasks: TaskRecord[],
+  todayIso: string,
+  filters: ReportFilters
+): OverdueReportRow[] {
+  const deptMap = new Map(dataset.departments.map((d) => [d.id, d.name]));
+  const empMap = new Map(dataset.employees.map((e) => [e.id, e.name]));
+
+  return filterTasksForReport(
+    authorisedTasks.filter((t) => isTaskOverdue(t, todayIso) && !t.closedIncomplete),
+    dataset,
+    { ...filters, preset: 'all', status: 'All' }
+  )
+    .map((task) => ({
+      task,
+      departmentName: deptMap.get(task.departmentId) ?? task.departmentId,
+      assigneeName: empMap.get(task.assigneeId) ?? 'Unassigned',
+      reviewerName: empMap.get(task.reviewerId) ?? 'Unassigned',
+      daysOverdue: daysBetweenIso(task.dueDate, todayIso),
+    }))
+    .sort((a, b) => b.daysOverdue - a.daysOverdue || a.task.dueDate.localeCompare(b.task.dueDate));
+}
+
+export interface ApprovalQueueReportRow {
+  task: TaskRecord;
+  departmentName: string;
+  assigneeName: string;
+  reviewerName: string;
+  queueState: 'Pending Review' | 'Unverified Completed' | 'Returned' | 'Verified Approved' | 'Rejected / Incomplete';
+}
+
+export function getApprovalQueueReportRows(
+  dataset: DemoDataset,
+  authorisedTasks: TaskRecord[],
+  filters: ReportFilters
+): ApprovalQueueReportRow[] {
+  const deptMap = new Map(dataset.departments.map((d) => [d.id, d.name]));
+  const empMap = new Map(dataset.employees.map((e) => [e.id, e.name]));
+
+  const relevant = authorisedTasks.filter(
+    (t) =>
+      t.status === 'Under Review' ||
+      t.status === 'Changes Requested' ||
+      t.status === 'Completed' ||
+      Boolean(t.closedIncomplete)
+  );
+
+  return filterTasksForReport(relevant, dataset, { ...filters, preset: 'all' }).map((task) => {
+    let queueState: ApprovalQueueReportRow['queueState'] = 'Pending Review';
+    if (task.closedIncomplete) {
+      queueState = 'Rejected / Incomplete';
+    } else if (task.status === 'Changes Requested') {
+      queueState = 'Returned';
+    } else if (task.status === 'Completed' && task.verifiedApproved) {
+      queueState = 'Verified Approved';
+    } else if (task.status === 'Completed' && !task.verifiedApproved) {
+      queueState = 'Unverified Completed';
+    }
+    return {
+      task,
+      departmentName: deptMap.get(task.departmentId) ?? task.departmentId,
+      assigneeName: empMap.get(task.assigneeId) ?? 'Unassigned',
+      reviewerName: empMap.get(task.reviewerId) ?? 'Unassigned',
+      queueState,
+    };
+  });
+}
+
+export function getApprovalLogReportRows(
+  dataset: DemoDataset,
+  filters: ReportFilters
+): ActivityLogRecord[] {
+  const q = filters.query.trim().toLowerCase();
+
+  return dataset.activities
+    .filter((act) => {
+      if (!APPROVAL_ACTION_LABELS.has(act.action)) {
+        return false;
+      }
+      if (filters.departmentId !== 'All' && act.departmentId !== filters.departmentId) {
+        return false;
+      }
+      const dateOnly = act.timestamp.slice(0, 10);
+      if (filters.dateFrom && dateOnly < filters.dateFrom) {
+        return false;
+      }
+      if (filters.dateTo && dateOnly > filters.dateTo) {
+        return false;
+      }
+      if (q) {
+        const hay = `${act.taskId ?? ''} ${act.actorName} ${act.action} ${act.detail}`.toLowerCase();
+        if (!hay.includes(q)) {
+          return false;
+        }
+      }
+      return true;
+    })
+    .slice()
+    .sort((a, b) => b.timestamp.localeCompare(a.timestamp));
+}
+
+export function buildTasksCsv(dataset: DemoDataset, tasks: TaskRecord[]): string {
+  const deptMap = new Map(dataset.departments.map((d) => [d.id, d.name]));
+  const empMap = new Map(dataset.employees.map((e) => [e.id, e.name]));
+
+  const headers = [
+    'Task ID',
+    'Title',
+    'Department',
+    'Sub-Department',
+    'Category',
+    'Priority',
+    'Status',
+    'Verified Approved',
+    'Assignee',
+    'Reviewer',
+    'Start Date',
+    'Due Date',
+    'Due Time',
+    'Progress %',
+  ];
+
+  const rows = tasks.map((t) => [
+    t.id,
+    t.title,
+    deptMap.get(t.departmentId) ?? t.departmentId,
+    t.subDepartment ?? '',
+    t.category,
+    t.priority,
+    t.status,
+    t.verifiedApproved ? 'Yes' : 'No',
+    empMap.get(t.assigneeId) ?? t.assigneeId,
+    empMap.get(t.reviewerId) ?? t.reviewerId,
+    t.startDate,
+    t.dueDate,
+    t.dueTime,
+    t.progressPercent,
+  ]);
+
+  return buildPerformanceCsv(headers, rows);
+}
+
+export function buildOverdueCsv(rows: OverdueReportRow[]): string {
+  const headers = [
+    'Task ID',
+    'Title',
+    'Department',
+    'Priority',
+    'Status',
+    'Assignee',
+    'Reviewer',
+    'Due Date',
+    'Days Overdue',
+    'Progress %',
+  ];
+
+  return buildPerformanceCsv(
+    headers,
+    rows.map((r) => [
+      r.task.id,
+      r.task.title,
+      r.departmentName,
+      r.task.priority,
+      r.task.status,
+      r.assigneeName,
+      r.reviewerName,
+      r.task.dueDate,
+      r.daysOverdue,
+      r.task.progressPercent,
+    ])
+  );
+}
+
+export function buildApprovalQueueCsv(rows: ApprovalQueueReportRow[]): string {
+  const headers = [
+    'Task ID',
+    'Title',
+    'Department',
+    'Queue State',
+    'Status',
+    'Priority',
+    'Assignee',
+    'Reviewer',
+    'Due Date',
+    'Submitted At',
+    'Completed At',
+    'Return / Rejection Reason',
+  ];
+
+  return buildPerformanceCsv(
+    headers,
+    rows.map((r) => [
+      r.task.id,
+      r.task.title,
+      r.departmentName,
+      r.queueState,
+      r.task.status,
+      r.task.priority,
+      r.assigneeName,
+      r.reviewerName,
+      r.task.dueDate,
+      r.task.submittedAt ?? '',
+      r.task.completedAt ?? '',
+      r.task.rejectedReason ?? r.task.returnReason ?? '',
+    ])
+  );
+}
+
+export function buildApprovalHistoryCsv(activities: ActivityLogRecord[]): string {
+  const headers = ['Timestamp', 'Task ID', 'Action', 'Actor', 'Detail'];
+  return buildPerformanceCsv(
+    headers,
+    activities.map((a) => [a.timestamp, a.taskId ?? '', a.action, a.actorName, a.detail])
+  );
+}
+
+export function downloadUtf8Csv(filename: string, csv: string): void {
+  const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

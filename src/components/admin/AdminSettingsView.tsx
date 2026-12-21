@@ -1,0 +1,312 @@
+import { useState, type FormEvent } from 'react';
+import { Info, RotateCcw, Save } from 'lucide-react';
+import type { TaskCategory, TaskPriority } from '../../types/domain';
+import {
+  getDefaultSystemSettings,
+  validateSystemSettings,
+  type AdminRouteId,
+  type SystemSettings,
+} from '../../utils/admin';
+import { Button } from '../ui/Button';
+import { Surface } from '../ui/StateDisplay';
+import { AdminSubNav } from './AdminSubNav';
+
+interface AdminSettingsViewProps {
+  settings: SystemSettings;
+  onNavigate: (routeId: AdminRouteId) => void;
+  onSaveSettings: (next: Omit<SystemSettings, 'updatedAt' | 'updatedBy'>) => boolean;
+  onResetSettings: () => void;
+}
+
+const CATEGORIES: TaskCategory[] = ['Daily', 'Weekly', 'Monthly', 'Other'];
+const PRIORITIES: TaskPriority[] = ['High', 'Medium', 'Low'];
+
+export function AdminSettingsView({
+  settings,
+  onNavigate,
+  onSaveSettings,
+  onResetSettings,
+}: AdminSettingsViewProps) {
+  const [companyName, setCompanyName] = useState(settings.companyName);
+  const [appTitle, setAppTitle] = useState(settings.appTitle);
+  const [defaultTaskCategory, setDefaultTaskCategory] = useState<TaskCategory>(
+    settings.defaultTaskCategory
+  );
+  const [defaultTaskPriority, setDefaultTaskPriority] = useState<TaskPriority>(
+    settings.defaultTaskPriority
+  );
+  const [defaultTaskDueTime, setDefaultTaskDueTime] = useState(settings.defaultTaskDueTime);
+  const [dueSoonWarningDays, setDueSoonWarningDays] = useState(
+    String(settings.dueSoonWarningDays)
+  );
+  const [requireReturnReason, setRequireReturnReason] = useState(
+    settings.requireReturnReason
+  );
+  const [allowMultiLevelApproval, setAllowMultiLevelApproval] = useState(
+    settings.allowMultiLevelApproval
+  );
+  const [errors, setErrors] = useState<Record<string, string>>({});
+
+  function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    const payload = {
+      companyName: companyName.trim(),
+      appTitle: appTitle.trim(),
+      defaultTaskCategory,
+      defaultTaskPriority,
+      defaultTaskDueTime,
+      dueSoonWarningDays: Number(dueSoonWarningDays),
+      requireReturnReason,
+      allowMultiLevelApproval,
+    };
+    const nextErrors = validateSystemSettings(payload);
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) {
+      return;
+    }
+    onSaveSettings(payload);
+  }
+
+  function handleResetClick() {
+    const defaults = getDefaultSystemSettings();
+    setCompanyName(defaults.companyName);
+    setAppTitle(defaults.appTitle);
+    setDefaultTaskCategory(defaults.defaultTaskCategory);
+    setDefaultTaskPriority(defaults.defaultTaskPriority);
+    setDefaultTaskDueTime(defaults.defaultTaskDueTime);
+    setDueSoonWarningDays(String(defaults.dueSoonWarningDays));
+    setRequireReturnReason(defaults.requireReturnReason);
+    setAllowMultiLevelApproval(defaults.allowMultiLevelApproval);
+    setErrors({});
+    onResetSettings();
+  }
+
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h2 className="font-display text-xl font-semibold text-charcoal-900">
+            System Settings
+          </h2>
+          <p className="mt-1 text-sm text-charcoal-500">
+            Configure local demonstration defaults for company labels, task creation, reminders, and
+            approval rules.
+          </p>
+        </div>
+        <Button
+          variant="secondary"
+          size="sm"
+          icon={<RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />}
+          onClick={handleResetClick}
+        >
+          Reset Defaults
+        </Button>
+      </div>
+
+      <div className="flex items-start gap-2.5 rounded-lg border border-charcoal-200 bg-charcoal-50/70 px-3.5 py-2.5 text-xs text-charcoal-600">
+        <Info className="mt-0.5 h-4 w-4 shrink-0 text-charcoal-500" aria-hidden="true" />
+        <p>
+          <span className="font-semibold text-charcoal-800">Local preference store:</span> Settings
+          persist in browser <span className="font-mono">LocalStorage</span> and apply to this
+          device only. Last updated: <span className="font-mono">{settings.updatedAt}</span> by{' '}
+          {settings.updatedBy}.
+        </p>
+      </div>
+
+      <AdminSubNav activeRouteId="admin-settings" onNavigate={onNavigate} />
+
+      <form onSubmit={handleSubmit} className="flex flex-col gap-5">
+        {/* Identity */}
+        <Surface className="p-5">
+          <h3 className="font-display text-base font-semibold text-charcoal-900">
+            Company &amp; Application Identity
+          </h3>
+          <p className="mt-0.5 text-xs text-charcoal-500">
+            Display labels used inside this workspace demonstration. The supplied company logo is
+            preserved separately.
+          </p>
+          <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="setting-company-name"
+                className="block text-xs font-semibold text-charcoal-700"
+              >
+                Company Name
+              </label>
+              <input
+                id="setting-company-name"
+                type="text"
+                value={companyName}
+                onChange={(e) => setCompanyName(e.target.value)}
+                className="mt-1.5 h-10 w-full rounded-lg border border-charcoal-200 bg-white px-3 text-sm text-charcoal-900 focus:border-brand-green"
+              />
+              {errors.companyName && (
+                <p className="mt-1 text-xs text-status-danger">{errors.companyName}</p>
+              )}
+            </div>
+            <div>
+              <label
+                htmlFor="setting-app-title"
+                className="block text-xs font-semibold text-charcoal-700"
+              >
+                Application Title
+              </label>
+              <input
+                id="setting-app-title"
+                type="text"
+                value={appTitle}
+                onChange={(e) => setAppTitle(e.target.value)}
+                className="mt-1.5 h-10 w-full rounded-lg border border-charcoal-200 bg-white px-3 text-sm text-charcoal-900 focus:border-brand-green"
+              />
+              {errors.appTitle && (
+                <p className="mt-1 text-xs text-status-danger">{errors.appTitle}</p>
+              )}
+            </div>
+          </div>
+        </Surface>
+
+        {/* Task Defaults */}
+        <Surface className="p-5">
+          <h3 className="font-display text-base font-semibold text-charcoal-900">
+            Task Defaults &amp; Reminders
+          </h3>
+          <p className="mt-0.5 text-xs text-charcoal-500">
+            Task Category (Daily, Weekly, Monthly, Other) remains strictly separate from Recurrence
+            Frequency (None, Daily, Weekly, Monthly, Yearly).
+          </p>
+          <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div>
+              <label
+                htmlFor="setting-default-category"
+                className="block text-xs font-semibold text-charcoal-700"
+              >
+                Default Category
+              </label>
+              <select
+                id="setting-default-category"
+                value={defaultTaskCategory}
+                onChange={(e) => setDefaultTaskCategory(e.target.value as TaskCategory)}
+                className="mt-1.5 h-10 w-full rounded-lg border border-charcoal-200 bg-white px-3 text-sm text-charcoal-900 focus:border-brand-green"
+              >
+                {CATEGORIES.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label
+                htmlFor="setting-default-priority"
+                className="block text-xs font-semibold text-charcoal-700"
+              >
+                Default Priority
+              </label>
+              <select
+                id="setting-default-priority"
+                value={defaultTaskPriority}
+                onChange={(e) => setDefaultTaskPriority(e.target.value as TaskPriority)}
+                className="mt-1.5 h-10 w-full rounded-lg border border-charcoal-200 bg-white px-3 text-sm text-charcoal-900 focus:border-brand-green"
+              >
+                {PRIORITIES.map((p) => (
+                  <option key={p} value={p}>
+                    {p}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label
+                htmlFor="setting-due-time"
+                className="block text-xs font-semibold text-charcoal-700"
+              >
+                Default Due Time
+              </label>
+              <input
+                id="setting-due-time"
+                type="time"
+                value={defaultTaskDueTime}
+                onChange={(e) => setDefaultTaskDueTime(e.target.value)}
+                className="mt-1.5 h-10 w-full rounded-lg border border-charcoal-200 bg-white px-3 font-mono text-sm text-charcoal-900 focus:border-brand-green"
+              />
+              {errors.defaultTaskDueTime && (
+                <p className="mt-1 text-xs text-status-danger">{errors.defaultTaskDueTime}</p>
+              )}
+            </div>
+            <div>
+              <label
+                htmlFor="setting-warning-days"
+                className="block text-xs font-semibold text-charcoal-700"
+              >
+                Due-Soon Warning (Days)
+              </label>
+              <input
+                id="setting-warning-days"
+                type="number"
+                min={1}
+                max={14}
+                value={dueSoonWarningDays}
+                onChange={(e) => setDueSoonWarningDays(e.target.value)}
+                className="mt-1.5 h-10 w-full rounded-lg border border-charcoal-200 bg-white px-3 font-mono text-sm tabular-nums text-charcoal-900 focus:border-brand-green"
+              />
+              {errors.dueSoonWarningDays && (
+                <p className="mt-1 text-xs text-status-danger">{errors.dueSoonWarningDays}</p>
+              )}
+            </div>
+          </div>
+        </Surface>
+
+        {/* Workflow Rules */}
+        <Surface className="p-5">
+          <h3 className="font-display text-base font-semibold text-charcoal-900">
+            Workflow &amp; Review Rules
+          </h3>
+          <div className="mt-3 divide-y divide-charcoal-100">
+            <label className="flex cursor-pointer items-start justify-between gap-4 py-3 first:pt-1">
+              <div>
+                <p className="text-sm font-medium text-charcoal-900">
+                  Require Mandatory Reason When Returning Tasks
+                </p>
+                <p className="text-xs text-charcoal-500">
+                  Reviewers must enter remarks when returning work or rejecting incomplete tasks.
+                </p>
+              </div>
+              <input
+                type="checkbox"
+                checked={requireReturnReason}
+                onChange={(e) => setRequireReturnReason(e.target.checked)}
+                className="mt-1 h-4 w-4 shrink-0 rounded border-charcoal-300 accent-brand-green"
+              />
+            </label>
+            <label className="flex cursor-pointer items-start justify-between gap-4 py-3 last:pb-1">
+              <div>
+                <p className="text-sm font-medium text-charcoal-900">
+                  Enable Multi-Level Approval Chains
+                </p>
+                <p className="text-xs text-charcoal-500">
+                  Allows tasks to pass sequentially through Reviewer, Manager, and Director stages.
+                </p>
+              </div>
+              <input
+                type="checkbox"
+                checked={allowMultiLevelApproval}
+                onChange={(e) => setAllowMultiLevelApproval(e.target.checked)}
+                className="mt-1 h-4 w-4 shrink-0 rounded border-charcoal-300 accent-brand-green"
+              />
+            </label>
+          </div>
+        </Surface>
+
+        <div className="flex items-center justify-end gap-2">
+          <Button
+            type="submit"
+            variant="primary"
+            icon={<Save className="h-4 w-4" aria-hidden="true" />}
+          >
+            Save Settings
+          </Button>
+        </div>
+      </form>
+    </div>
+  );
+}

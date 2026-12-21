@@ -1,0 +1,440 @@
+import { APP_NAME, COMPANY_NAME, ROLE_SIMULATION_MATRIX } from '../constants/foundation';
+import { DEMO_USERS } from '../constants/demoUsers';
+import type {
+  DemoDataset,
+  TaskCategory,
+  TaskPriority,
+  UserRole,
+} from '../types/domain';
+
+export type AdminRouteId =
+  | 'admin-users'
+  | 'admin-roles'
+  | 'admin-permissions'
+  | 'admin-settings';
+
+export type PermissionKey =
+  | 'view_company_dashboard'
+  | 'create_tasks'
+  | 'edit_any_task'
+  | 'delete_tasks'
+  | 'manage_recurring'
+  | 'approve_tasks'
+  | 'reject_incomplete'
+  | 'manage_organisation'
+  | 'export_reports'
+  | 'view_user_activity'
+  | 'view_audit_history'
+  | 'manage_admin_settings';
+
+export interface PermissionDefinition {
+  key: PermissionKey;
+  group: 'Tasks' | 'Workflow' | 'Organisation & Reports' | 'Administration';
+  label: string;
+  description: string;
+}
+
+export type PermissionMatrix = Record<UserRole, Record<PermissionKey, boolean>>;
+
+export interface SystemSettings {
+  companyName: string;
+  appTitle: string;
+  defaultTaskCategory: TaskCategory;
+  defaultTaskPriority: TaskPriority;
+  defaultTaskDueTime: string;
+  dueSoonWarningDays: number;
+  requireReturnReason: boolean;
+  allowMultiLevelApproval: boolean;
+  updatedAt: string;
+  updatedBy: string;
+}
+
+export interface RoleAccountSummary {
+  role: UserRole;
+  label: string;
+  primaryDashboard: string;
+  scopeNote: string;
+  demoEmail: string;
+  demoUserName: string;
+  employeeCount: number;
+  activeEmployeeCount: number;
+  enabledPermissions: number;
+  totalPermissions: number;
+}
+
+export const PERMISSION_MATRIX_KEY = 'dusad_taskpad_permissions_v1';
+export const SYSTEM_SETTINGS_KEY = 'dusad_taskpad_settings_v1';
+
+export const ADMIN_ROLES_ORDER: UserRole[] = [
+  'director',
+  'super_admin',
+  'department_manager',
+  'team_leader',
+  'employee',
+  'reviewer',
+];
+
+export const PERMISSION_DEFINITIONS: PermissionDefinition[] = [
+  {
+    key: 'view_company_dashboard',
+    group: 'Organisation & Reports',
+    label: 'View Company Dashboard',
+    description: 'Access company-wide KPI cards and department comparisons.',
+  },
+  {
+    key: 'create_tasks',
+    group: 'Tasks',
+    label: 'Create Tasks',
+    description: 'Create new single, shared, or individual multi-assignee tasks.',
+  },
+  {
+    key: 'edit_any_task',
+    group: 'Tasks',
+    label: 'Edit Any Authorised Task',
+    description: 'Modify task metadata and deadlines across visible scope.',
+  },
+  {
+    key: 'delete_tasks',
+    group: 'Tasks',
+    label: 'Delete Tasks',
+    description: 'Remove local demonstration task records.',
+  },
+  {
+    key: 'manage_recurring',
+    group: 'Tasks',
+    label: 'Manage Recurring Templates',
+    description: 'Create, pause, edit, and generate tasks from recurring templates.',
+  },
+  {
+    key: 'approve_tasks',
+    group: 'Workflow',
+    label: 'Review & Approve Tasks',
+    description: 'Verify submitted work or return items for correction.',
+  },
+  {
+    key: 'reject_incomplete',
+    group: 'Workflow',
+    label: 'Reject / Mark Incomplete',
+    description: 'Close a task as incomplete with a mandatory reason.',
+  },
+  {
+    key: 'manage_organisation',
+    group: 'Organisation & Reports',
+    label: 'Manage Employees & Departments',
+    description: 'Add/edit employees, departments, and reporting lines.',
+  },
+  {
+    key: 'export_reports',
+    group: 'Organisation & Reports',
+    label: 'Access & Export Reports',
+    description: 'Open printable reports and download UTF-8 CSV exports.',
+  },
+  {
+    key: 'view_user_activity',
+    group: 'Administration',
+    label: 'View User Activity',
+    description: 'Inspect recent browser-local actions grouped by user.',
+  },
+  {
+    key: 'view_audit_history',
+    group: 'Administration',
+    label: 'View Audit History',
+    description: 'Inspect local configuration and workflow audit events.',
+  },
+  {
+    key: 'manage_admin_settings',
+    group: 'Administration',
+    label: 'Manage Administration',
+    description: 'Modify simulated permissions and local system settings.',
+  },
+];
+
+export function getDefaultPermissionMatrix(): PermissionMatrix {
+  return {
+    director: {
+      view_company_dashboard: true,
+      create_tasks: true,
+      edit_any_task: true,
+      delete_tasks: true,
+      manage_recurring: true,
+      approve_tasks: true,
+      reject_incomplete: true,
+      manage_organisation: true,
+      export_reports: true,
+      view_user_activity: true,
+      view_audit_history: true,
+      manage_admin_settings: true,
+    },
+    super_admin: {
+      view_company_dashboard: true,
+      create_tasks: true,
+      edit_any_task: true,
+      delete_tasks: true,
+      manage_recurring: true,
+      approve_tasks: true,
+      reject_incomplete: true,
+      manage_organisation: true,
+      export_reports: true,
+      view_user_activity: true,
+      view_audit_history: true,
+      manage_admin_settings: true,
+    },
+    department_manager: {
+      view_company_dashboard: false,
+      create_tasks: true,
+      edit_any_task: true,
+      delete_tasks: false,
+      manage_recurring: true,
+      approve_tasks: true,
+      reject_incomplete: true,
+      manage_organisation: false,
+      export_reports: true,
+      view_user_activity: true,
+      view_audit_history: false,
+      manage_admin_settings: false,
+    },
+    team_leader: {
+      view_company_dashboard: false,
+      create_tasks: true,
+      edit_any_task: false,
+      delete_tasks: false,
+      manage_recurring: true,
+      approve_tasks: true,
+      reject_incomplete: false,
+      manage_organisation: false,
+      export_reports: true,
+      view_user_activity: false,
+      view_audit_history: false,
+      manage_admin_settings: false,
+    },
+    employee: {
+      view_company_dashboard: false,
+      create_tasks: true,
+      edit_any_task: false,
+      delete_tasks: false,
+      manage_recurring: false,
+      approve_tasks: false,
+      reject_incomplete: false,
+      manage_organisation: false,
+      export_reports: false,
+      view_user_activity: false,
+      view_audit_history: false,
+      manage_admin_settings: false,
+    },
+    reviewer: {
+      view_company_dashboard: false,
+      create_tasks: true,
+      edit_any_task: false,
+      delete_tasks: false,
+      manage_recurring: false,
+      approve_tasks: true,
+      reject_incomplete: true,
+      manage_organisation: false,
+      export_reports: true,
+      view_user_activity: false,
+      view_audit_history: false,
+      manage_admin_settings: false,
+    },
+  };
+}
+
+export function isPermissionLocked(role: UserRole, key: PermissionKey): boolean {
+  return (
+    key === 'manage_admin_settings' &&
+    (role === 'director' || role === 'super_admin')
+  );
+}
+
+export function toggleMatrixPermission(
+  matrix: PermissionMatrix,
+  role: UserRole,
+  key: PermissionKey
+): { ok: boolean; matrix: PermissionMatrix; error?: string } {
+  if (isPermissionLocked(role, key) && matrix[role][key]) {
+    return {
+      ok: false,
+      matrix,
+      error: 'Director and Super Admin must retain Administration access in the demo matrix.',
+    };
+  }
+  return {
+    ok: true,
+    matrix: {
+      ...matrix,
+      [role]: {
+        ...matrix[role],
+        [key]: !matrix[role][key],
+      },
+    },
+  };
+}
+
+export function countEnabledPermissions(
+  matrix: PermissionMatrix,
+  role: UserRole
+): number {
+  return PERMISSION_DEFINITIONS.reduce(
+    (sum, def) => sum + (matrix[role][def.key] ? 1 : 0),
+    0
+  );
+}
+
+export function loadPermissionMatrix(): PermissionMatrix {
+  const defaults = getDefaultPermissionMatrix();
+  if (typeof window === 'undefined' || !window.localStorage) {
+    return defaults;
+  }
+  try {
+    const raw = window.localStorage.getItem(PERMISSION_MATRIX_KEY);
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw) as Partial<PermissionMatrix>;
+    const merged = getDefaultPermissionMatrix();
+    for (const role of ADMIN_ROLES_ORDER) {
+      const savedRole = parsed[role];
+      if (!savedRole) continue;
+      for (const def of PERMISSION_DEFINITIONS) {
+        if (typeof savedRole[def.key] === 'boolean') {
+          merged[role][def.key] = savedRole[def.key];
+        }
+      }
+      if (isPermissionLocked(role, 'manage_admin_settings')) {
+        merged[role].manage_admin_settings = true;
+      }
+    }
+    return merged;
+  } catch {
+    return defaults;
+  }
+}
+
+export function savePermissionMatrix(matrix: PermissionMatrix): boolean {
+  if (typeof window === 'undefined' || !window.localStorage) {
+    return false;
+  }
+  try {
+    window.localStorage.setItem(PERMISSION_MATRIX_KEY, JSON.stringify(matrix));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function getDefaultSystemSettings(): SystemSettings {
+  return {
+    companyName: COMPANY_NAME,
+    appTitle: APP_NAME,
+    defaultTaskCategory: 'Daily',
+    defaultTaskPriority: 'Medium',
+    defaultTaskDueTime: '17:00',
+    dueSoonWarningDays: 2,
+    requireReturnReason: true,
+    allowMultiLevelApproval: true,
+    updatedAt: 'Default Seed',
+    updatedBy: 'System',
+  };
+}
+
+export function validateSystemSettings(
+  input: Omit<SystemSettings, 'updatedAt' | 'updatedBy'>
+): Record<string, string> {
+  const errors: Record<string, string> = {};
+  if (!input.companyName.trim()) {
+    errors.companyName = 'Company name is required.';
+  }
+  if (!input.appTitle.trim()) {
+    errors.appTitle = 'Application title is required.';
+  }
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(input.defaultTaskDueTime)) {
+    errors.defaultTaskDueTime = 'Enter a valid 24-hour time (HH:MM).';
+  }
+  if (
+    !Number.isInteger(input.dueSoonWarningDays) ||
+    input.dueSoonWarningDays < 1 ||
+    input.dueSoonWarningDays > 14
+  ) {
+    errors.dueSoonWarningDays = 'Warning window must be between 1 and 14 days.';
+  }
+  return errors;
+}
+
+export function loadSystemSettings(): SystemSettings {
+  const defaults = getDefaultSystemSettings();
+  if (typeof window === 'undefined' || !window.localStorage) {
+    return defaults;
+  }
+  try {
+    const raw = window.localStorage.getItem(SYSTEM_SETTINGS_KEY);
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw) as Partial<SystemSettings>;
+    return {
+      ...defaults,
+      ...parsed,
+    };
+  } catch {
+    return defaults;
+  }
+}
+
+export function saveSystemSettings(settings: SystemSettings): boolean {
+  if (typeof window === 'undefined' || !window.localStorage) {
+    return false;
+  }
+  try {
+    window.localStorage.setItem(SYSTEM_SETTINGS_KEY, JSON.stringify(settings));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function getRoleAccountSummaries(
+  dataset: DemoDataset,
+  matrix: PermissionMatrix
+): RoleAccountSummary[] {
+  const demoByRole = new Map(DEMO_USERS.map((u) => [u.role, u]));
+
+  return ROLE_SIMULATION_MATRIX.map((spec) => {
+    const roleEmps = dataset.employees.filter((e) => e.role === spec.role);
+    const demoUser = demoByRole.get(spec.role);
+    return {
+      role: spec.role,
+      label: spec.label,
+      primaryDashboard: spec.primaryDashboard,
+      scopeNote: spec.scopeNote,
+      demoEmail: demoUser?.email ?? '—',
+      demoUserName: demoUser?.name ?? '—',
+      employeeCount: roleEmps.length,
+      activeEmployeeCount: roleEmps.filter((e) => e.active).length,
+      enabledPermissions: countEnabledPermissions(matrix, spec.role),
+      totalPermissions: PERMISSION_DEFINITIONS.length,
+    };
+  });
+}
+
+export function appendAdminAuditEvent(
+  dataset: DemoDataset,
+  event: {
+    action: string;
+    detail: string;
+    actorId: string;
+    actorName: string;
+    departmentId?: string;
+    timestamp: string;
+  }
+): DemoDataset {
+  return {
+    ...dataset,
+    activities: [
+      {
+        id: `ACT-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        actorId: event.actorId,
+        actorName: event.actorName,
+        departmentId: event.departmentId,
+        action: event.action,
+        detail: event.detail,
+        timestamp: event.timestamp,
+      },
+      ...dataset.activities,
+    ],
+  };
+}

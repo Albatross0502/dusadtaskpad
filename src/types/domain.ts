@@ -165,6 +165,7 @@ export interface TaskAttachmentRecord extends TaskAttachmentMeta {
   uploadedByName: string;
   uploadedAt: string;
   dataUrl?: string; // Present for small files cached safely in LocalStorage
+  storageKind?: 'localstorage' | 'indexeddb' | 'metadata';
   previewNote?: string;
 }
 
@@ -197,6 +198,10 @@ export interface TaskRecord {
   verifiedApproved: boolean;
   progressPercent: number;
   returnReason?: string;
+  closedIncomplete?: boolean;
+  rejectedReason?: string;
+  rejectedAt?: string;
+  rejectedById?: string;
   recurringTemplateId?: string;
 }
 
@@ -243,6 +248,26 @@ export interface NotificationRecord {
   createdAt: string;
 }
 
+export type LinkedDocumentCategory =
+  | 'SOP / Guideline'
+  | 'GST / Accounts'
+  | 'Compliance'
+  | 'Quality Report'
+  | 'External Sheet'
+  | 'Other';
+
+export interface LinkedDocumentRecord {
+  id: string;
+  taskId: string;
+  title: string;
+  url: string;
+  category: LinkedDocumentCategory;
+  note?: string;
+  addedById: string;
+  addedByName: string;
+  createdAt: string;
+}
+
 export interface DemoDataset {
   departments: DepartmentRecord[];
   employees: EmployeeRecord[];
@@ -251,6 +276,7 @@ export interface DemoDataset {
   comments: TaskCommentRecord[];
   activities: ActivityLogRecord[];
   notifications: NotificationRecord[];
+  linkedDocuments?: LinkedDocumentRecord[];
 }
 
 export type DateRangeFilter = 'all' | 'today' | 'next_7_days' | 'overdue' | 'this_month';

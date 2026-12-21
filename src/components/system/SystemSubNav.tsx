@@ -1,0 +1,42 @@
+import type { SystemRouteId } from '../../utils/system';
+
+interface SystemSubNavProps {
+  activeRouteId: SystemRouteId;
+  onNavigate: (routeId: SystemRouteId) => void;
+}
+
+const SYSTEM_TABS: { id: SystemRouteId; label: string }[] = [
+  { id: 'system-data', label: 'Data Status' },
+  { id: 'system-backup', label: 'Backup Status' },
+  { id: 'system-help', label: 'Help and Instructions' },
+];
+
+export function SystemSubNav({ activeRouteId, onNavigate }: SystemSubNavProps) {
+  return (
+    <div
+      role="tablist"
+      aria-label="System sections"
+      className="no-print flex flex-wrap items-center gap-1.5 border-b border-charcoal-200 pb-3"
+    >
+      {SYSTEM_TABS.map((tab) => {
+        const active = activeRouteId === tab.id;
+        return (
+          <button
+            key={tab.id}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            onClick={() => onNavigate(tab.id)}
+            className={`inline-flex min-h-9 items-center whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-colors ${
+              active
+                ? 'border-brand-green bg-brand-green-soft text-brand-green-text'
+                : 'border-charcoal-200 bg-white text-charcoal-600 hover:bg-charcoal-50 hover:text-charcoal-900'
+            }`}
+          >
+            {tab.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}

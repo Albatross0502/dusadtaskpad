@@ -1,0 +1,926 @@
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import {
+  Eye,
+  Mail,
+  Pencil,
+  Phone,
+  Plus,
+  Search,
+  UserCheck,
+  UserX,
+  X,
+} from 'lucide-react';
+import type {
+  DemoDataset,
+  EmployeeRecord,
+  UserRole,
+} from '../../types/domain';
+import { ROLE_SHORT_LABELS } from '../../constants/demoUsers';
+import {
+  canManageOrganisation,
+  generateNextEmployeeCode,
+  getDirectReports,
+  getEmployeeWorkload,
+  getInvalidManagerIds,
+  validateEmployeeForm,
+  type EmployeeFormErrors,
+  type EmployeeFormInput,
+} from '../../utils/organisation';
+import { Button } from '../ui/Button';
+import { SelectInput, TextInput } from '../ui/FormField';
+import { EmptyState, Surface } from '../ui/StateDisplay';
+
+interface EmployeesDirectoryViewProps {
+  dataset: DemoDataset;
+  currentRole: UserRole;
+  todayIso: string;
+  initialDepartmentFilter?: string;
+  onClearDepartmentFilter?: () => void;
+  onSaveEmployee: (input: EmployeeFormInput, editingId?: string | null) => boolean;
+  onToggleEmployeeActive: (employeeId: string) => void;
+  onNavigateHierarchy: () => void;
+}
+
+const ROLE_OPTIONS: { value: UserRole; label: string }[] = [
+  { value: 'director', label: 'Director' },
+  { value: 'super_admin', label: 'Super Administrator' },
+  { value: 'department_manager', label: 'Department Manager' },
+  { value: 'team_leader', label: 'Team Leader' },
+  { value: 'reviewer', label: 'Authorised Reviewer' },
+  { value: 'employee', label: 'Employee' },
+];
+
+function getInitials(name: string): string {
+  const cleaned = name.replace(/\(Demo\)/gi, '').trim();
+  const parts = cleaned.split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'DA';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+function makeInitialForm(
+  dataset: DemoDataset,
+  editing?: EmployeeRecord | null
+): EmployeeFormInput {
+  if (editing) {
+    return {
+      employeeCode: editing.employeeCode,
+      name: editing.name,
+      email: editing.email,
+      phone: editing.phone,
+      departmentId: editing.departmentId,
+      subDepartment: editing.subDepartment ?? '',
+      designation: editing.designation,
+      role: editing.role,
+      managerId: editing.managerId ?? '',
+      teamLeaderId: editing.teamLeaderId ?? '',
+      active: editing.active,
+    };
+  }
+  const defaultDept = dataset.departments.find((d) => d.id === 'dept-acc') ?? dataset.departments[0];
+  return {
+    employeeCode: generateNextEmployeeCode(dataset.employees),
+    name: '',
+    email: '',
+    phone: '',
+    departmentId: defaultDept?.id ?? '',
+    subDepartment: '',
+    designation: '',
+    role: 'employee',
+    managerId: dataset.employees[0]?.id ?? '',
+    teamLeaderId: '',
+    active: true,
+  };
+}
+
+export function EmployeesDirectoryView({
+  dataset,
+  currentRole,
+  todayIso,
+  initialDepartmentFilter = 'All',
+  onClearDepartmentFilter,
+  onSaveEmployee,
+  onToggleEmployeeActive,
+  onNavigateHierarchy,
+}: EmployeesDirectoryViewProps) {
+  const canEdit = canManageOrganisation(currentRole);
+
+  const [query, setQuery] = useState('');
+  const [departmentFilter, setDepartmentFilter] = useState(initialDepartmentFilter);
+  const [roleFilter, setRoleFilter] = useState<'All' | UserRole>('All');
+  const [statusFilter, setStatusFilter] = useState<'All' | 'Active' | 'Inactive'>('All');
+
+  const [selectedProfile, setSelectedProfile] = useState<EmployeeRecord | null>(null);
+  const [formOpen, setFormOpen] = useState(false);
+  const [editing, setEditing] = useState<EmployeeRecord | null>(null);
+  const [form, setForm] = useState<EmployeeFormInput>(() => makeInitialForm(dataset));
+  const [errors, setErrors] = useState<EmployeeFormErrors>({});
+  const [pendingToggle, setPendingToggle] = useState<EmployeeRecord | null>(null);
+
+  useEffect(() => {
+    setDepartmentFilter(initialDepartmentFilter);
+  }, [initialDepartmentFilter]);
+
+  const deptById = useMemo(
+    () => new Map(dataset.departments.map((d) => [d.id, d])),
+    [dataset.departments]
+  );
+  const empById = useMemo(
+    () => new Map(dataset.employees.map((e) => [e.id, e])),
+    [dataset.employees]
+  );
+
+  const summary = useMemo(() => {
+    const active = dataset.employees.filter((e) => e.active).length;
+    const inactive = dataset.employees.length - active;
+    const leads = dataset.employees.filter(
+      (e) =>
+        e.active &&
+        (e.role === 'director' ||
+          e.role === 'department_manager' ||
+          e.role === 'team_leader' ||
+          e.role === 'reviewer')
+    ).length;
+    return { total: dataset.employees.length, active, inactive, leads };
+  }, [dataset.employees]);
+
+  const filteredEmployees = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    return dataset.employees.filter((emp) => {
+      if (departmentFilter !== 'All' && emp.departmentId !== departmentFilter) {
+        return false;
+      }
+      if (roleFilter !== 'All' && emp.role !== roleFilter) {
+        return false;
+      }
+      if (statusFilter === 'Active' && !emp.active) {
+        return false;
+      }
+      if (statusFilter === 'Inactive' && emp.active) {
+        return false;
+      }
+      if (!needle) {
+        return true;
+      }
+      const deptName = deptById.get(emp.departmentId)?.name ?? '';
+      return (
+        emp.name.toLowerCase().includes(needle) ||
+        emp.employeeCode.toLowerCase().includes(needle) ||
+        emp.email.toLowerCase().includes(needle) ||
+        emp.phone.toLowerCase().includes(needle) ||
+        emp.designation.toLowerCase().includes(needle) ||
+        deptName.toLowerCase().includes(needle) ||
+        (emp.subDepartment ?? '').toLowerCase().includes(needle)
+      );
+    });
+  }, [dataset.employees, departmentFilter, roleFilter, statusFilter, query, deptById]);
+
+  const activeFormDept = deptById.get(form.departmentId);
+  const subDeptOptions = activeFormDept?.subDepartments ?? [];
+  const invalidManagerIds = useMemo(
+    () => (editing ? getInvalidManagerIds(dataset.employees, editing.id) : new Set<string>()),
+    [dataset.employees, editing]
+  );
+
+  function openCreate() {
+    setEditing(null);
+    setForm(makeInitialForm(dataset));
+    setErrors({});
+    setFormOpen(true);
+  }
+
+  function openEdit(emp: EmployeeRecord) {
+    setSelectedProfile(null);
+    setEditing(emp);
+    setForm(makeInitialForm(dataset, emp));
+    setErrors({});
+    setFormOpen(true);
+  }
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const validation = validateEmployeeForm(
+      form,
+      dataset.employees,
+      dataset.departments,
+      editing?.id
+    );
+    setErrors(validation);
+    if (Object.keys(validation).length > 0) {
+      return;
+    }
+    const ok = onSaveEmployee(form, editing?.id);
+    if (ok) {
+      setFormOpen(false);
+      setEditing(null);
+    }
+  }
+
+  function resetFilters() {
+    setQuery('');
+    setDepartmentFilter('All');
+    setRoleFilter('All');
+    setStatusFilter('All');
+    onClearDepartmentFilter?.();
+  }
+
+  const profileWorkload = selectedProfile
+    ? getEmployeeWorkload(dataset.tasks, selectedProfile.id, todayIso)
+    : null;
+  const profileReports = selectedProfile
+    ? getDirectReports(dataset.employees, selectedProfile.id)
+    : [];
+
+  return (
+    <div className="flex flex-col gap-5">
+      {/* Header Toolbar */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p className="text-xs font-medium text-brand-gold-text">
+            {filteredEmployees.length} of {dataset.employees.length} sample employee records
+          </p>
+          <h2 className="mt-0.5 font-display text-xl font-semibold text-charcoal-900">
+            Employee Directory
+          </h2>
+          <p className="mt-1 text-sm text-charcoal-500">
+            Fictional demonstration directory stored locally in this browser.
+            {!canEdit && ' Read-only view for your current demonstration role.'}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="secondary" size="md" onClick={onNavigateHierarchy}>
+            Reporting Hierarchy
+          </Button>
+          {canEdit && (
+            <Button
+              variant="primary"
+              size="md"
+              icon={<Plus className="h-4 w-4" aria-hidden="true" />}
+              onClick={openCreate}
+            >
+              Add Employee
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {/* Compact Metrics Strip */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Surface className="p-4">
+          <p className="text-xs font-medium text-charcoal-500">Total Employees</p>
+          <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-charcoal-900">
+            {summary.total}
+          </p>
+        </Surface>
+        <Surface className="p-4">
+          <p className="text-xs font-medium text-charcoal-500">Active Staff</p>
+          <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-brand-green">
+            {summary.active}
+          </p>
+        </Surface>
+        <Surface className="p-4">
+          <p className="text-xs font-medium text-charcoal-500">Inactive</p>
+          <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-charcoal-600">
+            {summary.inactive}
+          </p>
+        </Surface>
+        <Surface className="p-4">
+          <p className="text-xs font-medium text-charcoal-500">Managers &amp; Leads</p>
+          <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-brand-gold-text">
+            {summary.leads}
+          </p>
+        </Surface>
+      </div>
+
+      {/* Filters */}
+      <Surface className="p-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="relative">
+            <label htmlFor="emp-search" className="sr-only">
+              Search employees
+            </label>
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-charcoal-400"
+              aria-hidden="true"
+            />
+            <input
+              id="emp-search"
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search name, code, email, role…"
+              className="min-h-10 w-full rounded-lg border border-charcoal-200 bg-white pl-9 pr-3 text-sm text-charcoal-900 placeholder:text-charcoal-400 focus:border-brand-green"
+            />
+          </div>
+
+          <label className="sr-only" htmlFor="emp-dept-filter">
+            Filter by department
+          </label>
+          <select
+            id="emp-dept-filter"
+            value={departmentFilter}
+            onChange={(e) => {
+              setDepartmentFilter(e.target.value);
+              if (e.target.value === 'All') {
+                onClearDepartmentFilter?.();
+              }
+            }}
+            className="min-h-10 w-full rounded-lg border border-charcoal-200 bg-white px-3 text-sm text-charcoal-900 focus:border-brand-green"
+          >
+            <option value="All">All Departments</option>
+            {dataset.departments.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name}
+              </option>
+            ))}
+          </select>
+
+          <label className="sr-only" htmlFor="emp-role-filter">
+            Filter by role
+          </label>
+          <select
+            id="emp-role-filter"
+            value={roleFilter}
+            onChange={(e) => setRoleFilter(e.target.value as 'All' | UserRole)}
+            className="min-h-10 w-full rounded-lg border border-charcoal-200 bg-white px-3 text-sm text-charcoal-900 focus:border-brand-green"
+          >
+            <option value="All">All Roles</option>
+            {ROLE_OPTIONS.map((r) => (
+              <option key={r.value} value={r.value}>
+                {r.label}
+              </option>
+            ))}
+          </select>
+
+          <label className="sr-only" htmlFor="emp-status-filter">
+            Filter by status
+          </label>
+          <select
+            id="emp-status-filter"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value as 'All' | 'Active' | 'Inactive')}
+            className="min-h-10 w-full rounded-lg border border-charcoal-200 bg-white px-3 text-sm text-charcoal-900 focus:border-brand-green"
+          >
+            <option value="All">All Statuses</option>
+            <option value="Active">Active Only</option>
+            <option value="Inactive">Inactive Only</option>
+          </select>
+        </div>
+
+        {(query || departmentFilter !== 'All' || roleFilter !== 'All' || statusFilter !== 'All') && (
+          <div className="mt-3 flex items-center justify-between border-t border-charcoal-100 pt-3 text-xs text-charcoal-500">
+            <span>
+              Filters active · {filteredEmployees.length}{' '}
+              {filteredEmployees.length === 1 ? 'record' : 'records'} matched
+            </span>
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="font-medium text-brand-green-text hover:underline"
+            >
+              Reset filters
+            </button>
+          </div>
+        )}
+      </Surface>
+
+      {/* Directory Table / Mobile Cards */}
+      <Surface className="overflow-hidden">
+        {filteredEmployees.length === 0 ? (
+          <EmptyState
+            title="No employees match these filters"
+            description="Try clearing the search query or switching department, role, and status filters."
+            actionLabel="Reset filters"
+            onAction={resetFilters}
+          />
+        ) : (
+          <>
+            {/* Desktop Table */}
+            <div className="hidden overflow-x-auto md:block">
+              <table className="w-full border-collapse text-left text-sm">
+                <thead>
+                  <tr className="border-b border-charcoal-100 bg-charcoal-50/70 text-xs font-semibold text-charcoal-600">
+                    <th className="whitespace-nowrap pl-4 pr-2 py-3">Code</th>
+                    <th className="px-3 py-3">Employee</th>
+                    <th className="px-3 py-3">Department</th>
+                    <th className="whitespace-nowrap px-3 py-3">Role</th>
+                    <th className="px-3 py-3">Reports To</th>
+                    <th className="whitespace-nowrap px-3 py-3">Status</th>
+                    <th className="whitespace-nowrap pl-2 pr-4 py-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-charcoal-100">
+                  {filteredEmployees.map((emp) => {
+                    const dept = deptById.get(emp.departmentId);
+                    const manager = emp.managerId ? empById.get(emp.managerId) : undefined;
+                    const workload = getEmployeeWorkload(dataset.tasks, emp.id, todayIso);
+
+                    return (
+                      <tr key={emp.id} className="hover:bg-charcoal-50/50">
+                        <td className="whitespace-nowrap pl-4 pr-2 py-3 font-mono text-xs tabular-nums text-charcoal-600">
+                          {emp.employeeCode}
+                        </td>
+                        <td className="px-3 py-3">
+                          <div className="flex items-center gap-2.5">
+                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-charcoal-100 font-display text-xs font-semibold text-charcoal-700">
+                              {getInitials(emp.name)}
+                            </span>
+                            <div className="min-w-0">
+                              <button
+                                type="button"
+                                onClick={() => setSelectedProfile(emp)}
+                                className="truncate text-left font-medium text-charcoal-900 hover:text-brand-green hover:underline"
+                              >
+                                {emp.name}
+                              </button>
+                              <p className="truncate text-[11px] text-charcoal-500">
+                                {emp.designation}
+                              </p>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-3 py-3 text-xs text-charcoal-700">
+                          <div>{dept?.name ?? 'Unassigned'}</div>
+                          {emp.subDepartment && (
+                            <div className="text-[11px] text-charcoal-500">{emp.subDepartment}</div>
+                          )}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-3 text-xs text-charcoal-700">
+                          {ROLE_SHORT_LABELS[emp.role]}
+                        </td>
+                        <td className="px-3 py-3 text-xs text-charcoal-600">
+                          <div>{manager ? manager.name : 'Top-Level'}</div>
+                          <div className="tabular-nums text-[11px] text-charcoal-400">
+                            {workload.open} open · {workload.overdue} overdue
+                          </div>
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-3 text-xs font-medium">
+                          <span className={emp.active ? 'text-brand-green' : 'text-charcoal-500'}>
+                            {emp.active ? 'Active' : 'Inactive'}
+                          </span>
+                        </td>
+                        <td className="whitespace-nowrap pl-2 pr-4 py-3 text-right">
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              aria-label={`View profile for ${emp.name}`}
+                              onClick={() => setSelectedProfile(emp)}
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-charcoal-500 hover:bg-charcoal-100 hover:text-charcoal-900"
+                            >
+                              <Eye className="h-4 w-4" aria-hidden="true" />
+                            </button>
+                            {canEdit && (
+                              <>
+                                <button
+                                  type="button"
+                                  aria-label={`Edit ${emp.name}`}
+                                  onClick={() => openEdit(emp)}
+                                  className="inline-flex h-8 w-8 items-center justify-center rounded-md text-charcoal-500 hover:bg-charcoal-100 hover:text-charcoal-900"
+                                >
+                                  <Pencil className="h-4 w-4" aria-hidden="true" />
+                                </button>
+                                <button
+                                  type="button"
+                                  aria-label={
+                                    emp.active ? `Deactivate ${emp.name}` : `Reactivate ${emp.name}`
+                                  }
+                                  onClick={() => setPendingToggle(emp)}
+                                  className={`inline-flex h-8 w-8 items-center justify-center rounded-md ${
+                                    emp.active
+                                      ? 'text-charcoal-500 hover:bg-red-50 hover:text-status-danger'
+                                      : 'text-charcoal-500 hover:bg-brand-green-soft hover:text-brand-green-text'
+                                  }`}
+                                >
+                                  {emp.active ? (
+                                    <UserX className="h-4 w-4" aria-hidden="true" />
+                                  ) : (
+                                    <UserCheck className="h-4 w-4" aria-hidden="true" />
+                                  )}
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Mobile Cards */}
+            <ul className="divide-y divide-charcoal-100 md:hidden">
+              {filteredEmployees.map((emp) => {
+                const dept = deptById.get(emp.departmentId);
+                const manager = emp.managerId ? empById.get(emp.managerId) : undefined;
+                return (
+                  <li key={emp.id} className="p-4">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-mono text-[11px] tabular-nums text-charcoal-500">
+                          {emp.employeeCode} · {ROLE_SHORT_LABELS[emp.role]}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedProfile(emp)}
+                          className="mt-0.5 text-left text-sm font-semibold text-charcoal-900 hover:text-brand-green"
+                        >
+                          {emp.name}
+                        </button>
+                        <p className="text-xs text-charcoal-600">{emp.designation}</p>
+                      </div>
+                      <span
+                        className={`shrink-0 text-xs font-medium ${
+                          emp.active ? 'text-brand-green' : 'text-charcoal-500'
+                        }`}
+                      >
+                        {emp.active ? 'Active' : 'Inactive'}
+                      </span>
+                    </div>
+                    <p className="mt-2 text-xs text-charcoal-600">
+                      {dept?.name ?? 'Unassigned'}
+                      {emp.subDepartment ? ` / ${emp.subDepartment}` : ''} · Manager:{' '}
+                      {manager ? manager.name : 'Top-Level'}
+                    </p>
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        icon={<Eye className="h-3.5 w-3.5" aria-hidden="true" />}
+                        onClick={() => setSelectedProfile(emp)}
+                      >
+                        View
+                      </Button>
+                      {canEdit && (
+                        <>
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            icon={<Pencil className="h-3.5 w-3.5" aria-hidden="true" />}
+                            onClick={() => openEdit(emp)}
+                          >
+                            Edit
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setPendingToggle(emp)}
+                            className={emp.active ? 'text-status-danger' : 'text-brand-green-text'}
+                          >
+                            {emp.active ? 'Deactivate' : 'Reactivate'}
+                          </Button>
+                        </>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        )}
+      </Surface>
+
+      {/* Profile Detail Modal */}
+      {selectedProfile && profileWorkload && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="emp-profile-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-charcoal-950/60 p-4"
+        >
+          <div className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-xl border border-charcoal-200 bg-white p-6 shadow-xl">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-green-soft font-display text-sm font-semibold text-brand-green-text">
+                  {getInitials(selectedProfile.name)}
+                </span>
+                <div>
+                  <h3 id="emp-profile-title" className="font-display text-lg font-semibold text-charcoal-900">
+                    {selectedProfile.name}
+                  </h3>
+                  <p className="text-xs text-charcoal-500">
+                    {selectedProfile.employeeCode} · {selectedProfile.designation} ·{' '}
+                    <span className={selectedProfile.active ? 'text-brand-green font-medium' : 'text-charcoal-500 font-medium'}>
+                      {selectedProfile.active ? 'Active' : 'Inactive'}
+                    </span>
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                aria-label="Close profile"
+                onClick={() => setSelectedProfile(null)}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-md text-charcoal-500 hover:bg-charcoal-100"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="mt-5 grid grid-cols-2 gap-3 rounded-lg border border-charcoal-100 bg-charcoal-50/60 p-3.5 text-center sm:grid-cols-4">
+              <div>
+                <p className="text-[11px] text-charcoal-500">Open</p>
+                <p className="font-display text-lg font-semibold tabular-nums text-charcoal-900">
+                  {profileWorkload.open}
+                </p>
+              </div>
+              <div>
+                <p className="text-[11px] text-charcoal-500">Review</p>
+                <p className="font-display text-lg font-semibold tabular-nums text-brand-gold-text">
+                  {profileWorkload.underReview}
+                </p>
+              </div>
+              <div>
+                <p className="text-[11px] text-charcoal-500">Overdue</p>
+                <p className="font-display text-lg font-semibold tabular-nums text-status-danger">
+                  {profileWorkload.overdue}
+                </p>
+              </div>
+              <div>
+                <p className="text-[11px] text-charcoal-500">Completed</p>
+                <p className="font-display text-lg font-semibold tabular-nums text-brand-green">
+                  {profileWorkload.completed}
+                </p>
+              </div>
+            </div>
+
+            <dl className="mt-5 divide-y divide-charcoal-100 text-sm">
+              <div className="flex justify-between gap-4 py-2.5">
+                <dt className="text-charcoal-500">Department</dt>
+                <dd className="text-right font-medium text-charcoal-900">
+                  {deptById.get(selectedProfile.departmentId)?.name ?? 'Unassigned'}
+                  {selectedProfile.subDepartment ? ` / ${selectedProfile.subDepartment}` : ''}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-4 py-2.5">
+                <dt className="text-charcoal-500">Simulated Role</dt>
+                <dd className="text-right font-medium text-charcoal-900">
+                  {ROLE_SHORT_LABELS[selectedProfile.role]}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-4 py-2.5">
+                <dt className="text-charcoal-500">Reporting Manager</dt>
+                <dd className="text-right font-medium text-charcoal-900">
+                  {selectedProfile.managerId
+                    ? empById.get(selectedProfile.managerId)?.name ?? 'Unknown'
+                    : 'Top-Level (No Manager)'}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-4 py-2.5">
+                <dt className="text-charcoal-500">Team Leader</dt>
+                <dd className="text-right font-medium text-charcoal-900">
+                  {selectedProfile.teamLeaderId
+                    ? empById.get(selectedProfile.teamLeaderId)?.name ?? 'Unknown'
+                    : 'Not assigned'}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-4 py-2.5">
+                <dt className="flex items-center gap-1.5 text-charcoal-500">
+                  <Mail className="h-3.5 w-3.5" aria-hidden="true" /> Email
+                </dt>
+                <dd className="text-right font-mono text-xs text-charcoal-800">
+                  {selectedProfile.email}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-4 py-2.5">
+                <dt className="flex items-center gap-1.5 text-charcoal-500">
+                  <Phone className="h-3.5 w-3.5" aria-hidden="true" /> Phone
+                </dt>
+                <dd className="text-right font-mono text-xs tabular-nums text-charcoal-800">
+                  {selectedProfile.phone}
+                </dd>
+              </div>
+              <div className="py-2.5">
+                <dt className="text-charcoal-500">
+                  Direct Reports ({profileReports.length})
+                </dt>
+                <dd className="mt-1.5 text-xs text-charcoal-700">
+                  {profileReports.length === 0
+                    ? 'No employees currently report directly to this person.'
+                    : profileReports.map((r) => r.name).join(' · ')}
+                </dd>
+              </div>
+            </dl>
+
+            <div className="mt-6 flex justify-end gap-2">
+              <Button variant="secondary" size="sm" onClick={() => setSelectedProfile(null)}>
+                Close
+              </Button>
+              {canEdit && (
+                <Button variant="primary" size="sm" onClick={() => openEdit(selectedProfile)}>
+                  Edit Profile
+                </Button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Create / Edit Employee Modal */}
+      {formOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="emp-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-charcoal-950/60 p-4"
+        >
+          <form
+            onSubmit={handleSubmit}
+            noValidate
+            className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-charcoal-200 bg-white p-6 shadow-xl"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h3 id="emp-modal-title" className="font-display text-lg font-semibold text-charcoal-900">
+                  {editing ? `Edit Employee ${editing.employeeCode}` : 'Add Sample Employee'}
+                </h3>
+                <p className="mt-0.5 text-xs text-charcoal-500">
+                  Demonstration record saved locally in browser storage. Role selection does not grant real server security.
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close modal"
+                onClick={() => setFormOpen(false)}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-md text-charcoal-500 hover:bg-charcoal-100"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <TextInput
+                id="emp-code"
+                label="Employee Code"
+                required
+                value={form.employeeCode}
+                error={errors.employeeCode}
+                onChange={(e) => setForm((p) => ({ ...p, employeeCode: e.target.value }))}
+                placeholder="DEMO-011"
+              />
+              <TextInput
+                id="emp-name"
+                label="Full Name"
+                required
+                value={form.name}
+                error={errors.name}
+                onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
+                placeholder="e.g. Kiran Patel (Demo)"
+              />
+              <TextInput
+                id="emp-email"
+                label="Work Email"
+                type="email"
+                required
+                value={form.email}
+                error={errors.email}
+                onChange={(e) => setForm((p) => ({ ...p, email: e.target.value }))}
+                placeholder="name@dusad-demo.local"
+              />
+              <TextInput
+                id="emp-phone"
+                label="Phone Number"
+                type="tel"
+                required
+                value={form.phone}
+                error={errors.phone}
+                onChange={(e) => setForm((p) => ({ ...p, phone: e.target.value }))}
+                placeholder="9800000111"
+              />
+              <SelectInput
+                id="emp-dept"
+                label="Department"
+                required
+                value={form.departmentId}
+                error={errors.departmentId}
+                onChange={(e) =>
+                  setForm((p) => ({ ...p, departmentId: e.target.value, subDepartment: '' }))
+                }
+                options={dataset.departments.map((d) => ({ value: d.id, label: d.name }))}
+              />
+              {subDeptOptions.length > 0 ? (
+                <SelectInput
+                  id="emp-subdept"
+                  label="Sub-Department"
+                  value={form.subDepartment}
+                  onChange={(e) => setForm((p) => ({ ...p, subDepartment: e.target.value }))}
+                  options={[
+                    { value: '', label: 'None / General' },
+                    ...subDeptOptions.map((s) => ({ value: s, label: s })),
+                  ]}
+                />
+              ) : (
+                <TextInput
+                  id="emp-designation"
+                  label="Designation"
+                  required
+                  value={form.designation}
+                  error={errors.designation}
+                  onChange={(e) => setForm((p) => ({ ...p, designation: e.target.value }))}
+                  placeholder="e.g. Quality Executive (Sample)"
+                />
+              )}
+
+              {subDeptOptions.length > 0 && (
+                <TextInput
+                  id="emp-designation"
+                  label="Designation"
+                  required
+                  value={form.designation}
+                  error={errors.designation}
+                  onChange={(e) => setForm((p) => ({ ...p, designation: e.target.value }))}
+                  placeholder="e.g. GST Analyst (Sample)"
+                />
+              )}
+
+              <SelectInput
+                id="emp-role"
+                label="Simulated Role"
+                required
+                value={form.role}
+                onChange={(e) => setForm((p) => ({ ...p, role: e.target.value as UserRole }))}
+                options={ROLE_OPTIONS}
+              />
+
+              <SelectInput
+                id="emp-manager"
+                label="Reporting Manager"
+                value={form.managerId}
+                error={errors.managerId}
+                helperText="Self and direct/indirect reports are disabled to prevent circular loops."
+                onChange={(e) => setForm((p) => ({ ...p, managerId: e.target.value }))}
+                options={[
+                  { value: '', label: 'Top-Level (No Manager)' },
+                  ...dataset.employees
+                    .filter((e) => !invalidManagerIds.has(e.id))
+                    .map((e) => ({
+                      value: e.id,
+                      label: `${e.name} — ${deptById.get(e.departmentId)?.name ?? ''}`,
+                    })),
+                ]}
+              />
+
+              <SelectInput
+                id="emp-tl"
+                label="Team Leader (Optional)"
+                value={form.teamLeaderId}
+                error={errors.teamLeaderId}
+                onChange={(e) => setForm((p) => ({ ...p, teamLeaderId: e.target.value }))}
+                options={[
+                  { value: '', label: 'None' },
+                  ...dataset.employees
+                    .filter((e) => e.id !== editing?.id)
+                    .map((e) => ({ value: e.id, label: e.name })),
+                ]}
+              />
+            </div>
+
+            <div className="mt-6 flex justify-end gap-2">
+              <Button variant="secondary" size="sm" onClick={() => setFormOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" variant="primary" size="sm">
+                {editing ? 'Save Changes' : 'Create Employee'}
+              </Button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Deactivate / Reactivate Confirmation Modal */}
+      {pendingToggle && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="emp-toggle-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-charcoal-950/60 p-4"
+        >
+          <div className="w-full max-w-md rounded-xl border border-charcoal-200 bg-white p-6 shadow-xl">
+            <h3 id="emp-toggle-title" className="font-display text-lg font-semibold text-charcoal-900">
+              {pendingToggle.active ? 'Deactivate' : 'Reactivate'} {pendingToggle.name}?
+            </h3>
+            <p className="mt-2 text-sm text-charcoal-600">
+              {pendingToggle.active
+                ? 'Existing tasks, comments, and reporting links stay preserved for history. You can reactivate this employee anytime.'
+                : 'This employee will return to active status across directories and reporting warnings.'}
+            </p>
+            <div className="mt-6 flex justify-end gap-2">
+              <Button variant="secondary" size="sm" onClick={() => setPendingToggle(null)}>
+                Cancel
+              </Button>
+              <Button
+                variant={pendingToggle.active ? 'danger' : 'primary'}
+                size="sm"
+                onClick={() => {
+                  onToggleEmployeeActive(pendingToggle.id);
+                  setPendingToggle(null);
+                }}
+              >
+                {pendingToggle.active ? 'Confirm Deactivate' : 'Confirm Reactivate'}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -6,6 +6,7 @@ import { createDemoDataset } from './data/demoDataset';
 import type {
   DemoDataset,
   DemoUser,
+  NotificationRecord,
   RecurringTemplateRecord,
   TaskAttachmentRecord,
   TaskRecord,
@@ -39,6 +40,20 @@ import {
   generateTaskFromTemplate,
   type RecurringTemplateInput,
 } from './utils/planning';
+import {
+  applyDepartmentSave,
+  applyDepartmentToggleActive,
+  applyEmployeeSave,
+  applyEmployeeToggleActive,
+  applyReportingUpdate,
+  type DepartmentFormInput,
+  type EmployeeFormInput,
+} from './utils/organisation';
+import {
+  applyRejectIncompleteTransition,
+  applyReopenRejectedTransition,
+  type ApprovalRouteId,
+} from './utils/approvals';
 import { LoginScreen } from './components/auth/LoginScreen';
 import { AppShell } from './components/layout/AppShell';
 import { ModulePlaceholder } from './components/pages/ModulePlaceholder';
@@ -50,6 +65,69 @@ import { RecurringTasksView } from './components/planning/RecurringTasksView';
 import { CalendarScheduleView } from './components/planning/CalendarScheduleView';
 import { StatusBoardView } from './components/planning/StatusBoardView';
 import { TaskHistoryView } from './components/planning/TaskHistoryView';
+import { EmployeesDirectoryView } from './components/organisation/EmployeesDirectoryView';
+import { DepartmentsView } from './components/organisation/DepartmentsView';
+import { ReportingHierarchyView } from './components/organisation/ReportingHierarchyView';
+import { ApprovalsQueueView } from './components/approvals/ApprovalsQueueView';
+import { ApprovalHistoryView } from './components/approvals/ApprovalHistoryView';
+import { PerformanceView } from './components/performance/PerformanceView';
+import type { PerformanceRouteId } from './utils/performance';
+import {
+  applyDismissNotification,
+  applyMarkAllNotificationsRead,
+  applyMarkNotificationRead,
+  getDefaultNotificationPrefs,
+  getUnreadNotificationCount,
+  loadNotificationPrefs,
+  saveNotificationPrefs,
+  scanAndGenerateDueAlerts,
+  type NotificationEventType,
+  type NotificationPrefs,
+  type NotificationScope,
+} from './utils/communication';
+import { TaskDiscussionView } from './components/communication/TaskDiscussionView';
+import { NotificationsView } from './components/communication/NotificationsView';
+import { clearAllFileBlobs, deleteFileBlob } from './utils/fileStore';
+import {
+  applyRemoveLinkedDocument,
+  applySaveLinkedDocument,
+  type LinkedDocumentFormInput,
+} from './utils/documents';
+import { TaskAttachmentsLibraryView } from './components/documents/TaskAttachmentsLibraryView';
+import { LinkedDocumentsView } from './components/documents/LinkedDocumentsView';
+import { ReportsView } from './components/reports/ReportsView';
+import type { ReportsRouteId } from './utils/reports';
+import { UserActivityView } from './components/activity/UserActivityView';
+import { AuditHistoryView } from './components/activity/AuditHistoryView';
+import {
+  appendAdminAuditEvent,
+  getDefaultPermissionMatrix,
+  getDefaultSystemSettings,
+  loadPermissionMatrix,
+  loadSystemSettings,
+  PERMISSION_DEFINITIONS,
+  savePermissionMatrix,
+  saveSystemSettings,
+  toggleMatrixPermission,
+  type PermissionKey,
+  type PermissionMatrix,
+  type SystemSettings,
+} from './utils/admin';
+import { ROLE_DISPLAY_LABELS } from './utils/activity';
+import { AdminUsersView } from './components/admin/AdminUsersView';
+import { AdminRolesView } from './components/admin/AdminRolesView';
+import { AdminPermissionsView } from './components/admin/AdminPermissionsView';
+import { AdminSettingsView } from './components/admin/AdminSettingsView';
+import {
+  getDefaultLastBackupMeta,
+  loadLastBackupMeta,
+  saveLastBackupMeta,
+  type LastBackupMeta,
+  type SystemBackupPayload,
+} from './utils/system';
+import { SystemDataStatusView } from './components/system/SystemDataStatusView';
+import { SystemBackupStatusView } from './components/system/SystemBackupStatusView';
+import { SystemHelpView } from './components/system/SystemHelpView';
 import { FoundationArchive } from './components/f1/FoundationArchive';
 
 function resolveInitialUser(): DemoUser | null {
@@ -67,6 +145,29 @@ const DASHBOARD_ROUTE_IDS = new Set([
   'dashboard-my',
   'dashboard-department',
   'dashboard-company',
+]);
+
+const APPROVAL_QUEUE_ROUTE_IDS = new Set<Exclude<ApprovalRouteId, 'approvals-history'>>([
+  'approvals-my-reviews',
+  'approvals-pending',
+  'approvals-returned',
+  'approvals-approved',
+  'approvals-rejected',
+]);
+
+const PERFORMANCE_ROUTE_IDS = new Set<PerformanceRouteId>([
+  'perf-my',
+  'perf-employee',
+  'perf-department',
+  'perf-company',
+]);
+
+const REPORTS_ROUTE_IDS = new Set<ReportsRouteId>([
+  'reports-tasks',
+  'reports-employees',
+  'reports-departments',
+  'reports-overdue',
+  'reports-approvals',
 ]);
 
 const TASK_LIST_ROUTE_IDS = new Set([
@@ -157,6 +258,19 @@ export default function App() {
   });
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
+  const [orgDepartmentFilter, setOrgDepartmentFilter] = useState<string>('All');
+  const [notificationPrefs, setNotificationPrefs] = useState<NotificationPrefs>(() =>
+    loadNotificationPrefs()
+  );
+  const [permissionMatrix, setPermissionMatrix] = useState<PermissionMatrix>(() =>
+    loadPermissionMatrix()
+  );
+  const [systemSettings, setSystemSettings] = useState<SystemSettings>(() =>
+    loadSystemSettings()
+  );
+  const [lastBackupMeta, setLastBackupMeta] = useState<LastBackupMeta>(() =>
+    loadLastBackupMeta()
+  );
   const [feedback, setFeedback] = useState<FeedbackBanner | null>(null);
 
   const visibleGroups = useMemo(
@@ -219,6 +333,7 @@ export default function App() {
     if (routeId === 'tasks-create') {
       setEditingTaskId(null);
     }
+    setFeedback(null);
     setActiveRouteId(routeId);
   }
 
@@ -464,6 +579,7 @@ export default function App() {
       actorName,
       timestamp: formatNowStamp(),
     });
+    void deleteFileBlob(attachmentId);
     persistDataset(next, `Removed attachment from ${taskId}.`);
   }
 
@@ -627,6 +743,477 @@ export default function App() {
     );
   }
 
+  function handleSaveEmployee(input: EmployeeFormInput, editingId?: string | null): boolean {
+    if (!currentUser) {
+      return false;
+    }
+    const result = applyEmployeeSave(
+      dataset,
+      input,
+      editingId,
+      activeEmployee?.id ?? dataset.employees[0].id,
+      activeEmployee?.name ?? currentUser.name,
+      formatNowStamp()
+    );
+    if (!result.ok) {
+      setFeedback({ type: 'error', message: result.error ?? 'Could not save employee record.' });
+      return false;
+    }
+    persistDataset(
+      result.dataset,
+      editingId ? `Updated employee ${input.employeeCode}.` : `Added employee ${input.name} (${input.employeeCode}).`
+    );
+    return true;
+  }
+
+  function handleToggleEmployeeActive(employeeId: string) {
+    if (!currentUser) {
+      return;
+    }
+    const result = applyEmployeeToggleActive(
+      dataset,
+      employeeId,
+      activeEmployee?.id ?? dataset.employees[0].id,
+      activeEmployee?.name ?? currentUser.name,
+      formatNowStamp()
+    );
+    if (!result.ok) {
+      setFeedback({ type: 'error', message: result.error ?? 'Could not update employee status.' });
+      return;
+    }
+    persistDataset(
+      result.dataset,
+      `Employee marked ${result.nextActive ? 'Active' : 'Inactive'}.`
+    );
+  }
+
+  function handleSaveDepartment(input: DepartmentFormInput, editingId?: string | null): boolean {
+    if (!currentUser) {
+      return false;
+    }
+    const result = applyDepartmentSave(
+      dataset,
+      input,
+      editingId,
+      activeEmployee?.id ?? dataset.employees[0].id,
+      activeEmployee?.name ?? currentUser.name,
+      formatNowStamp()
+    );
+    if (!result.ok) {
+      setFeedback({ type: 'error', message: result.error ?? 'Could not save department.' });
+      return false;
+    }
+    persistDataset(
+      result.dataset,
+      editingId ? `Updated department ${input.name}.` : `Created department ${input.name}.`
+    );
+    return true;
+  }
+
+  function handleToggleDepartmentActive(departmentId: string) {
+    if (!currentUser) {
+      return;
+    }
+    const result = applyDepartmentToggleActive(
+      dataset,
+      departmentId,
+      activeEmployee?.id ?? dataset.employees[0].id,
+      activeEmployee?.name ?? currentUser.name,
+      formatNowStamp()
+    );
+    if (!result.ok) {
+      setFeedback({ type: 'error', message: result.error ?? 'Could not update department status.' });
+      return;
+    }
+    persistDataset(
+      result.dataset,
+      `Department marked ${result.nextActive ? 'Active' : 'Inactive'}.`
+    );
+  }
+
+  function handleUpdateReporting(
+    employeeId: string,
+    managerId: string | null,
+    teamLeaderId: string | null
+  ): boolean {
+    if (!currentUser) {
+      return false;
+    }
+    const result = applyReportingUpdate(
+      dataset,
+      employeeId,
+      managerId,
+      teamLeaderId,
+      activeEmployee?.id ?? dataset.employees[0].id,
+      activeEmployee?.name ?? currentUser.name,
+      formatNowStamp()
+    );
+    if (!result.ok) {
+      setFeedback({ type: 'error', message: result.error ?? 'Could not update reporting line.' });
+      return false;
+    }
+    persistDataset(result.dataset, 'Reporting relationship updated.');
+    return true;
+  }
+
+  function handleRejectTask(taskId: string, reason: string): boolean {
+    if (!currentUser) {
+      return false;
+    }
+    const result = applyRejectIncompleteTransition(dataset, {
+      taskId,
+      actorId: activeEmployee?.id ?? dataset.employees[0].id,
+      actorName: activeEmployee?.name ?? currentUser.name,
+      actorRole: currentUser.role,
+      reason,
+      todayIso,
+      timestamp: formatNowStamp(),
+    });
+    if (!result.ok) {
+      setFeedback({
+        type: 'error',
+        message: result.error ?? 'Could not mark task Rejected / Incomplete.',
+      });
+      return false;
+    }
+    persistDataset(result.dataset, result.message ?? `${taskId} marked Rejected / Incomplete.`);
+    return true;
+  }
+
+  function handleReopenRejectedTask(taskId: string, note: string): boolean {
+    if (!currentUser) {
+      return false;
+    }
+    const result = applyReopenRejectedTransition(dataset, {
+      taskId,
+      actorId: activeEmployee?.id ?? dataset.employees[0].id,
+      actorName: activeEmployee?.name ?? currentUser.name,
+      actorRole: currentUser.role,
+      note,
+      timestamp: formatNowStamp(),
+    });
+    if (!result.ok) {
+      setFeedback({
+        type: 'error',
+        message: result.error ?? 'Could not reopen task.',
+      });
+      return false;
+    }
+    persistDataset(result.dataset, result.message ?? `${taskId} reopened.`);
+    return true;
+  }
+
+  function handleUpdateNotificationPref(type: NotificationEventType, enabled: boolean) {
+    setNotificationPrefs((prev) => {
+      const next = { ...prev, [type]: enabled };
+      saveNotificationPrefs(next);
+      return next;
+    });
+  }
+
+  function handleToggleNotificationRead(notificationId: string, read: boolean) {
+    const next = applyMarkNotificationRead(dataset, notificationId, read);
+    persistDataset(next, read ? 'Notification marked as read.' : 'Notification marked as unread.');
+  }
+
+  function handleMarkAllNotificationsRead(scope: NotificationScope) {
+    if (!currentUser) {
+      return;
+    }
+    const actorId = activeEmployee?.id ?? dataset.employees[0].id;
+    const result = applyMarkAllNotificationsRead(dataset, scope, actorId);
+    if (result.updatedCount === 0) {
+      return;
+    }
+    persistDataset(
+      result.dataset,
+      `Marked ${result.updatedCount} notification${result.updatedCount === 1 ? '' : 's'} as read.`
+    );
+  }
+
+  function handleDismissNotification(notificationId: string) {
+    const next = applyDismissNotification(dataset, notificationId);
+    persistDataset(next, 'Notification dismissed.');
+  }
+
+  function handleOpenNotificationTask(notification: NotificationRecord) {
+    if (!notification.taskId) {
+      return;
+    }
+    const target = dataset.tasks.find((t) => t.id === notification.taskId);
+    if (!target) {
+      setFeedback({ type: 'error', message: `Task ${notification.taskId} no longer exists.` });
+      return;
+    }
+    if (!notification.read) {
+      const next = applyMarkNotificationRead(dataset, notification.id, true);
+      setDataset(next);
+      saveDatasetToStorage(next);
+    }
+    setSelectedTaskId(target.id);
+    setActiveRouteId('tasks-details');
+  }
+
+  function handleScanDueAlerts() {
+    if (!currentUser) {
+      return;
+    }
+    const actorId = activeEmployee?.id ?? dataset.employees[0].id;
+    const authorised = getAuthorisedTasksForRole(
+      dataset.tasks,
+      currentUser.role,
+      activeEmployee
+    );
+    const result = scanAndGenerateDueAlerts(
+      dataset,
+      authorised,
+      actorId,
+      todayIso,
+      formatNowStamp(),
+      notificationPrefs
+    );
+    if (result.createdCount === 0) {
+      setFeedback({
+        type: 'success',
+        message: 'Scan complete — no new overdue, due-soon, or pending review alerts found.',
+      });
+      return;
+    }
+    persistDataset(
+      result.dataset,
+      `Generated ${result.createdCount} new in-session alert${result.createdCount === 1 ? '' : 's'}.`
+    );
+  }
+
+  function handleSaveLinkedDocument(
+    input: LinkedDocumentFormInput,
+    editingId?: string | null
+  ): boolean {
+    if (!currentUser) {
+      return false;
+    }
+    const result = applySaveLinkedDocument(dataset, {
+      input,
+      editingId,
+      actorId: activeEmployee?.id ?? dataset.employees[0].id,
+      actorName: activeEmployee?.name ?? currentUser.name,
+      timestamp: formatNowStamp(),
+    });
+    if (!result.ok) {
+      setFeedback({
+        type: 'error',
+        message: result.error ?? 'Could not save document link.',
+      });
+      return false;
+    }
+    persistDataset(
+      result.dataset,
+      editingId ? `Updated linked document "${input.title}".` : `Added linked document "${input.title}".`
+    );
+    return true;
+  }
+
+  function handleRemoveLinkedDocument(docId: string) {
+    if (!currentUser) {
+      return;
+    }
+    const next = applyRemoveLinkedDocument(dataset, {
+      docId,
+      actorId: activeEmployee?.id ?? dataset.employees[0].id,
+      actorName: activeEmployee?.name ?? currentUser.name,
+      timestamp: formatNowStamp(),
+    });
+    persistDataset(next, 'Removed linked document.');
+  }
+
+  function handleTogglePermission(role: DemoUser['role'], key: PermissionKey) {
+    if (!currentUser) {
+      return;
+    }
+    const result = toggleMatrixPermission(permissionMatrix, role, key);
+    if (!result.ok) {
+      setFeedback({
+        type: 'error',
+        message: result.error ?? 'This permission cannot be disabled.',
+      });
+      return;
+    }
+    setPermissionMatrix(result.matrix);
+    savePermissionMatrix(result.matrix);
+    const label = PERMISSION_DEFINITIONS.find((d) => d.key === key)?.label ?? key;
+    const enabled = result.matrix[role][key];
+    const nextDataset = appendAdminAuditEvent(dataset, {
+      action: 'Permission Matrix Updated',
+      detail: `${enabled ? 'Enabled' : 'Disabled'} "${label}" for ${ROLE_DISPLAY_LABELS[role]} (simulated UI matrix).`,
+      actorId: activeEmployee?.id ?? dataset.employees[0].id,
+      actorName: activeEmployee?.name ?? currentUser.name,
+      departmentId: activeEmployee?.departmentId,
+      timestamp: formatNowStamp(),
+    });
+    persistDataset(
+      nextDataset,
+      `${enabled ? 'Enabled' : 'Disabled'} "${label}" for ${ROLE_DISPLAY_LABELS[role]}.`
+    );
+  }
+
+  function handleResetPermissions() {
+    if (!currentUser) {
+      return;
+    }
+    const defaults = getDefaultPermissionMatrix();
+    setPermissionMatrix(defaults);
+    savePermissionMatrix(defaults);
+    const nextDataset = appendAdminAuditEvent(dataset, {
+      action: 'Permission Matrix Reset',
+      detail: 'Reset simulated UI permission matrix to default role capabilities.',
+      actorId: activeEmployee?.id ?? dataset.employees[0].id,
+      actorName: activeEmployee?.name ?? currentUser.name,
+      departmentId: activeEmployee?.departmentId,
+      timestamp: formatNowStamp(),
+    });
+    persistDataset(nextDataset, 'Simulated permission matrix reset to defaults.');
+  }
+
+  function handleSaveSystemSettings(
+    input: Omit<SystemSettings, 'updatedAt' | 'updatedBy'>
+  ): boolean {
+    if (!currentUser) {
+      return false;
+    }
+    const saved: SystemSettings = {
+      ...input,
+      updatedAt: formatNowStamp(),
+      updatedBy: activeEmployee?.name ?? currentUser.name,
+    };
+    setSystemSettings(saved);
+    saveSystemSettings(saved);
+    const nextDataset = appendAdminAuditEvent(dataset, {
+      action: 'System Settings Updated',
+      detail: `Saved local settings (due time ${saved.defaultTaskDueTime}, warning ${saved.dueSoonWarningDays}d, default ${saved.defaultTaskCategory}/${saved.defaultTaskPriority}).`,
+      actorId: activeEmployee?.id ?? dataset.employees[0].id,
+      actorName: activeEmployee?.name ?? currentUser.name,
+      departmentId: activeEmployee?.departmentId,
+      timestamp: formatNowStamp(),
+    });
+    persistDataset(nextDataset, 'System settings saved locally.');
+    return true;
+  }
+
+  function handleResetSystemSettings() {
+    if (!currentUser) {
+      return;
+    }
+    const defaults: SystemSettings = {
+      ...getDefaultSystemSettings(),
+      updatedAt: formatNowStamp(),
+      updatedBy: activeEmployee?.name ?? currentUser.name,
+    };
+    setSystemSettings(defaults);
+    saveSystemSettings(defaults);
+    const nextDataset = appendAdminAuditEvent(dataset, {
+      action: 'System Settings Reset',
+      detail: 'Restored local demonstration system settings to default values.',
+      actorId: activeEmployee?.id ?? dataset.employees[0].id,
+      actorName: activeEmployee?.name ?? currentUser.name,
+      departmentId: activeEmployee?.departmentId,
+      timestamp: formatNowStamp(),
+    });
+    persistDataset(nextDataset, 'System settings restored to defaults.');
+  }
+
+  function handleBackupExported(filename: string) {
+    if (!currentUser) {
+      return;
+    }
+    const stamp = formatNowStamp();
+    const actorName = activeEmployee?.name ?? currentUser.name;
+    const nextMeta: LastBackupMeta = {
+      ...lastBackupMeta,
+      lastExportAt: stamp,
+      lastExportBy: actorName,
+      lastExportFilename: filename,
+    };
+    setLastBackupMeta(nextMeta);
+    saveLastBackupMeta(nextMeta);
+    const nextDataset = appendAdminAuditEvent(dataset, {
+      action: 'Manual Backup Exported',
+      detail: `Exported local JSON snapshot "${filename}" (IndexedDB blobs excluded).`,
+      actorId: activeEmployee?.id ?? dataset.employees[0].id,
+      actorName,
+      departmentId: activeEmployee?.departmentId,
+      timestamp: stamp,
+    });
+    persistDataset(nextDataset, `Downloaded manual backup ${filename}.`);
+  }
+
+  function handleRestoreBackup(payload: SystemBackupPayload) {
+    if (!currentUser) {
+      return;
+    }
+    const stamp = formatNowStamp();
+    const actorName = activeEmployee?.name ?? currentUser.name;
+    setPermissionMatrix(payload.permissionMatrix);
+    savePermissionMatrix(payload.permissionMatrix);
+    setSystemSettings(payload.systemSettings);
+    saveSystemSettings(payload.systemSettings);
+    setNotificationPrefs(payload.notificationPrefs);
+    saveNotificationPrefs(payload.notificationPrefs);
+    const nextMeta: LastBackupMeta = {
+      ...lastBackupMeta,
+      lastRestoreAt: stamp,
+      lastRestoreBy: actorName,
+    };
+    setLastBackupMeta(nextMeta);
+    saveLastBackupMeta(nextMeta);
+    const restoredWithAudit = appendAdminAuditEvent(payload.dataset, {
+      action: 'Manual Backup Restored',
+      detail: `Restored local JSON snapshot exported ${payload.exportedAt} (${payload.dataset.tasks.length} tasks).`,
+      actorId: activeEmployee?.id ?? payload.dataset.employees[0]?.id ?? 'emp-001',
+      actorName,
+      departmentId: activeEmployee?.departmentId,
+      timestamp: stamp,
+    });
+    setSelectedTaskId(null);
+    setEditingTaskId(null);
+    persistDataset(
+      restoredWithAudit,
+      `Restored ${payload.dataset.tasks.length} tasks and workspace preferences from JSON backup.`
+    );
+  }
+
+  async function handleResetAllDemoData(clearIndexedDb: boolean) {
+    if (!currentUser) {
+      return;
+    }
+    const freshDataset = createDemoDataset(new Date());
+    const defaultMatrix = getDefaultPermissionMatrix();
+    const defaultSettings = getDefaultSystemSettings();
+    const defaultPrefs = getDefaultNotificationPrefs();
+    const defaultMeta = getDefaultLastBackupMeta();
+
+    setPermissionMatrix(defaultMatrix);
+    savePermissionMatrix(defaultMatrix);
+    setSystemSettings(defaultSettings);
+    saveSystemSettings(defaultSettings);
+    setNotificationPrefs(defaultPrefs);
+    saveNotificationPrefs(defaultPrefs);
+    setLastBackupMeta(defaultMeta);
+    saveLastBackupMeta(defaultMeta);
+    setSelectedTaskId(null);
+    setEditingTaskId(null);
+
+    if (clearIndexedDb) {
+      await clearAllFileBlobs();
+    }
+
+    persistDataset(
+      freshDataset,
+      clearIndexedDb
+        ? 'Demonstration data and browser IndexedDB files reset to defaults.'
+        : 'Demonstration data reset to defaults (IndexedDB files kept).'
+    );
+  }
+
   if (!currentUser || !activeMatch) {
     return (
       <LoginScreen
@@ -651,13 +1238,28 @@ export default function App() {
     ? getTasksForRoute(dataset.tasks, routeId, currentUser.role, todayIso, activeEmployee)
     : [];
 
+  const activeActorId = activeEmployee?.id ?? dataset.employees[0].id;
+  const userNotifications = dataset.notifications
+    .filter((n) => n.userId === activeActorId)
+    .slice()
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const unreadNotificationCount = getUnreadNotificationCount(
+    dataset.notifications,
+    activeActorId
+  );
+
   return (
     <AppShell
       currentUser={currentUser}
       visibleGroups={visibleGroups}
       activeGroup={activeMatch.group}
       activeItem={activeMatch.item}
+      notifications={userNotifications}
+      unreadNotificationCount={unreadNotificationCount}
       onNavigate={handleNavigate}
+      onOpenNotificationTask={handleOpenNotificationTask}
+      onMarkNotificationRead={handleToggleNotificationRead}
+      onMarkAllNotificationsRead={() => handleMarkAllNotificationsRead('mine')}
       onSwitchUser={handleSwitchUser}
       onSignOut={handleSignOut}
       onSimulateSessionExpiry={handleSimulateSessionExpiry}
@@ -771,7 +1373,225 @@ export default function App() {
           onWorkflowAction={handleWorkflowAction}
         />
       ) : routeId === 'activity-task' ? (
-        <TaskHistoryView dataset={dataset} onViewTask={handleViewTask} />
+        <TaskHistoryView
+          dataset={dataset}
+          currentRole={currentUser.role}
+          onNavigate={handleNavigate}
+          onViewTask={handleViewTask}
+        />
+      ) : routeId === 'activity-user' ? (
+        <UserActivityView
+          dataset={dataset}
+          currentRole={currentUser.role}
+          departmentScopeId={
+            currentUser.role === 'department_manager'
+              ? activeEmployee?.departmentId
+              : null
+          }
+          todayIso={todayIso}
+          onNavigate={handleNavigate}
+          onOpenTask={handleViewTask}
+        />
+      ) : routeId === 'activity-audit' ? (
+        <AuditHistoryView
+          dataset={dataset}
+          currentRole={currentUser.role}
+          todayIso={todayIso}
+          onNavigate={handleNavigate}
+          onOpenTask={handleViewTask}
+        />
+      ) : routeId === 'org-employees' ? (
+        <EmployeesDirectoryView
+          dataset={dataset}
+          currentRole={currentUser.role}
+          todayIso={todayIso}
+          initialDepartmentFilter={orgDepartmentFilter}
+          onClearDepartmentFilter={() => setOrgDepartmentFilter('All')}
+          onSaveEmployee={handleSaveEmployee}
+          onToggleEmployeeActive={handleToggleEmployeeActive}
+          onNavigateHierarchy={() => handleNavigate('org-hierarchy')}
+        />
+      ) : routeId === 'org-departments' ? (
+        <DepartmentsView
+          dataset={dataset}
+          currentRole={currentUser.role}
+          todayIso={todayIso}
+          onSaveDepartment={handleSaveDepartment}
+          onToggleDepartmentActive={handleToggleDepartmentActive}
+          onViewDepartmentEmployees={(departmentId) => {
+            setOrgDepartmentFilter(departmentId);
+            handleNavigate('org-employees');
+          }}
+        />
+      ) : routeId === 'org-hierarchy' ? (
+        <ReportingHierarchyView
+          dataset={dataset}
+          currentRole={currentUser.role}
+          onUpdateReporting={handleUpdateReporting}
+        />
+      ) : routeId === 'approvals-history' ? (
+        <ApprovalHistoryView
+          dataset={dataset}
+          currentRole={currentUser.role}
+          actorId={activeEmployee?.id ?? dataset.employees[0].id}
+          onNavigate={handleNavigate}
+          onViewTask={handleViewTask}
+        />
+      ) : APPROVAL_QUEUE_ROUTE_IDS.has(routeId as Exclude<ApprovalRouteId, 'approvals-history'>) ? (
+        <ApprovalsQueueView
+          routeId={routeId as Exclude<ApprovalRouteId, 'approvals-history'>}
+          dataset={dataset}
+          currentRole={currentUser.role}
+          actorId={activeEmployee?.id ?? dataset.employees[0].id}
+          todayIso={todayIso}
+          onNavigate={handleNavigate}
+          onViewTask={handleViewTask}
+          onWorkflowAction={handleWorkflowAction}
+          onRejectTask={handleRejectTask}
+          onReopenRejectedTask={handleReopenRejectedTask}
+        />
+      ) : PERFORMANCE_ROUTE_IDS.has(routeId as PerformanceRouteId) ? (
+        <PerformanceView
+          routeId={routeId as PerformanceRouteId}
+          dataset={dataset}
+          currentRole={currentUser.role}
+          actorId={activeEmployee?.id ?? dataset.employees[0].id}
+          actorName={activeEmployee?.name ?? currentUser.name}
+          todayIso={todayIso}
+          onNavigate={handleNavigate}
+          onViewTask={handleViewTask}
+        />
+      ) : routeId === 'comm-discussion' ? (
+        <TaskDiscussionView
+          dataset={dataset}
+          authorisedTasks={getAuthorisedTasksForRole(
+            dataset.tasks,
+            currentUser.role,
+            activeEmployee
+          )}
+          actorId={activeActorId}
+          unreadCount={unreadNotificationCount}
+          todayIso={todayIso}
+          onNavigate={handleNavigate}
+          onOpenTask={handleViewTask}
+          onAddComment={handleAddComment}
+        />
+      ) : routeId === 'comm-notifications' ? (
+        <NotificationsView
+          dataset={dataset}
+          authorisedTasks={getAuthorisedTasksForRole(
+            dataset.tasks,
+            currentUser.role,
+            activeEmployee
+          )}
+          currentRole={currentUser.role}
+          actorId={activeActorId}
+          prefs={notificationPrefs}
+          onUpdatePref={handleUpdateNotificationPref}
+          onNavigate={handleNavigate}
+          onOpenTask={handleViewTask}
+          onToggleRead={handleToggleNotificationRead}
+          onMarkAllRead={handleMarkAllNotificationsRead}
+          onDismiss={handleDismissNotification}
+          onScanDueAlerts={handleScanDueAlerts}
+        />
+      ) : routeId === 'docs-attachments' ? (
+        <TaskAttachmentsLibraryView
+          dataset={dataset}
+          authorisedTasks={getAuthorisedTasksForRole(
+            dataset.tasks,
+            currentUser.role,
+            activeEmployee
+          )}
+          actorId={activeActorId}
+          actorName={activeEmployee?.name ?? currentUser.name}
+          timestamp={formatNowStamp()}
+          onNavigate={handleNavigate}
+          onOpenTask={handleViewTask}
+          onAddAttachment={handleAddAttachment}
+          onRemoveAttachment={handleRemoveAttachment}
+        />
+      ) : routeId === 'docs-linked' ? (
+        <LinkedDocumentsView
+          dataset={dataset}
+          authorisedTasks={getAuthorisedTasksForRole(
+            dataset.tasks,
+            currentUser.role,
+            activeEmployee
+          )}
+          onNavigate={handleNavigate}
+          onOpenTask={handleViewTask}
+          onSaveDocument={handleSaveLinkedDocument}
+          onRemoveDocument={handleRemoveLinkedDocument}
+        />
+      ) : REPORTS_ROUTE_IDS.has(routeId as ReportsRouteId) ? (
+        <ReportsView
+          routeId={routeId as ReportsRouteId}
+          dataset={dataset}
+          authorisedTasks={getAuthorisedTasksForRole(
+            dataset.tasks,
+            currentUser.role,
+            activeEmployee
+          )}
+          todayIso={todayIso}
+          onNavigate={handleNavigate}
+          onOpenTask={handleViewTask}
+        />
+      ) : routeId === 'admin-users' ? (
+        <AdminUsersView
+          dataset={dataset}
+          currentUser={currentUser}
+          onNavigate={handleNavigate}
+          onSwitchUser={handleSwitchUser}
+          onToggleEmployeeActive={handleToggleEmployeeActive}
+        />
+      ) : routeId === 'admin-roles' ? (
+        <AdminRolesView
+          dataset={dataset}
+          permissionMatrix={permissionMatrix}
+          currentUser={currentUser}
+          onNavigate={handleNavigate}
+          onSwitchUser={handleSwitchUser}
+        />
+      ) : routeId === 'admin-permissions' ? (
+        <AdminPermissionsView
+          matrix={permissionMatrix}
+          onNavigate={handleNavigate}
+          onTogglePermission={handleTogglePermission}
+          onResetPermissions={handleResetPermissions}
+        />
+      ) : routeId === 'admin-settings' ? (
+        <AdminSettingsView
+          settings={systemSettings}
+          onNavigate={handleNavigate}
+          onSaveSettings={handleSaveSystemSettings}
+          onResetSettings={handleResetSystemSettings}
+        />
+      ) : routeId === 'system-data' ? (
+        <SystemDataStatusView
+          dataset={dataset}
+          onNavigate={handleNavigate}
+          onResetAllDemoData={handleResetAllDemoData}
+        />
+      ) : routeId === 'system-backup' ? (
+        <SystemBackupStatusView
+          dataset={dataset}
+          permissionMatrix={permissionMatrix}
+          systemSettings={systemSettings}
+          notificationPrefs={notificationPrefs}
+          lastBackupMeta={lastBackupMeta}
+          currentUserName={activeEmployee?.name ?? currentUser.name}
+          todayIso={todayIso}
+          timestamp={formatNowStamp()}
+          onNavigate={handleNavigate}
+          onExportRecorded={handleBackupExported}
+          onRestoreBackup={handleRestoreBackup}
+        />
+      ) : routeId === 'system-help' ? (
+        <SystemHelpView
+          onNavigate={handleNavigate}
+          onOpenFoundation={() => setViewingFoundation(true)}
+        />
       ) : isTaskListRoute && taskViewMeta ? (
         <TaskListView
           title={taskViewMeta.title}

@@ -1,0 +1,783 @@
+import type {
+  DemoDataset,
+  DepartmentRecord,
+  EmployeeRecord,
+  TaskRecord,
+  UserRole,
+} from '../types/domain';
+
+export interface EmployeeFormInput {
+  employeeCode: string;
+  name: string;
+  email: string;
+  phone: string;
+  departmentId: string;
+  subDepartment: string;
+  designation: string;
+  role: UserRole;
+  managerId: string;
+  teamLeaderId: string;
+  active: boolean;
+}
+
+export type EmployeeFormErrors = Partial<Record<keyof EmployeeFormInput, string>>;
+
+export interface DepartmentFormInput {
+  name: string;
+  managerId: string;
+  subDepartments: string[];
+  active: boolean;
+}
+
+export type DepartmentFormErrors = Partial<Record<'name' | 'managerId' | 'subDepartments', string>>;
+
+export interface HierarchyNode {
+  employee: EmployeeRecord;
+  depth: number;
+  children: HierarchyNode[];
+  isOrphanRoot: boolean;
+  hasInactiveManager: boolean;
+}
+
+export interface HierarchyStats {
+  totalActive: number;
+  totalEmployees: number;
+  rootCount: number;
+  maxDepth: number;
+  orphanCount: number;
+  inactiveManagerCount: number;
+}
+
+export interface EmployeeWorkload {
+  total: number;
+  open: number;
+  completed: number;
+  overdue: number;
+  underReview: number;
+}
+
+export interface DepartmentMetrics {
+  totalEmployees: number;
+  activeEmployees: number;
+  openTasks: number;
+  completedTasks: number;
+  overdueTasks: number;
+}
+
+/**
+ * Simulated frontend permission check for Organisation master data edits.
+ * NOTE: Not real security enforcement — server-side authorization is required in production.
+ */
+export function canManageOrganisation(role: UserRole): boolean {
+  return role === 'director' || role === 'super_admin';
+}
+
+export function generateNextEmployeeId(employees: EmployeeRecord[]): string {
+  let maxNum = 0;
+  for (const emp of employees) {
+    const match = /^emp-(\d+)$/i.exec(emp.id.trim());
+    if (match) {
+      maxNum = Math.max(maxNum, Number(match[1]));
+    }
+  }
+  return `emp-${String(maxNum + 1).padStart(3, '0')}`;
+}
+
+export function generateNextEmployeeCode(employees: EmployeeRecord[]): string {
+  let maxNum = 0;
+  for (const emp of employees) {
+    const match = /^DEMO-(\d+)$/i.exec(emp.employeeCode.trim());
+    if (match) {
+      maxNum = Math.max(maxNum, Number(match[1]));
+    }
+  }
+  return `DEMO-${String(maxNum + 1).padStart(3, '0')}`;
+}
+
+export function generateNextDepartmentId(departments: DepartmentRecord[]): string {
+  let maxNum = 0;
+  for (const dept of departments) {
+    const match = /^dept-custom-(\d+)$/i.exec(dept.id.trim());
+    if (match) {
+      maxNum = Math.max(maxNum, Number(match[1]));
+    }
+  }
+  return `dept-custom-${String(maxNum + 1).padStart(2, '0')}`;
+}
+
+/**
+ * Returns the set of employee IDs that cannot be chosen as manager for `employeeId`
+ * (the employee themselves plus every descendant reporting directly or indirectly to them).
+ */
+export function getInvalidManagerIds(
+  employees: EmployeeRecord[],
+  employeeId: string
+): Set<string> {
+  const blocked = new Set<string>([employeeId]);
+  const childrenByManager = new Map<string, string[]>();
+
+  for (const emp of employees) {
+    if (!emp.managerId) {
+      continue;
+    }
+    const list = childrenByManager.get(emp.managerId) ?? [];
+    list.push(emp.id);
+    childrenByManager.set(emp.managerId, list);
+  }
+
+  const queue = [employeeId];
+  while (queue.length > 0) {
+    const current = queue.shift()!;
+    const reports = childrenByManager.get(current) ?? [];
+    for (const childId of reports) {
+      if (!blocked.has(childId)) {
+        blocked.add(childId);
+        queue.push(childId);
+      }
+    }
+  }
+
+  return blocked;
+}
+
+export function wouldCreateReportingCycle(
+  employees: EmployeeRecord[],
+  employeeId: string,
+  proposedManagerId: string | null
+): boolean {
+  if (!proposedManagerId) {
+    return false;
+  }
+  return getInvalidManagerIds(employees, employeeId).has(proposedManagerId);
+}
+
+export function getDirectReports(
+  employees: EmployeeRecord[],
+  managerId: string
+): EmployeeRecord[] {
+  return employees
+    .filter((e) => e.managerId === managerId)
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export function validateEmployeeForm(
+  input: EmployeeFormInput,
+  employees: EmployeeRecord[],
+  departments: DepartmentRecord[],
+  editingId?: string | null
+): EmployeeFormErrors {
+  const errors: EmployeeFormErrors = {};
+  const code = input.employeeCode.trim();
+  const name = input.name.trim();
+  const email = input.email.trim();
+  const phone = input.phone.trim();
+  const designation = input.designation.trim();
+
+  if (!code) {
+    errors.employeeCode = 'Employee code is required.';
+  } else {
+    const duplicate = employees.some(
+      (e) => e.id !== editingId && e.employeeCode.trim().toLowerCase() === code.toLowerCase()
+    );
+    if (duplicate) {
+      errors.employeeCode = 'This employee code is already in use.';
+    }
+  }
+
+  if (!name || name.length < 2) {
+    errors.name = 'Enter the employee’s full name (at least 2 characters).';
+  }
+
+  if (!email) {
+    errors.email = 'Work email is required.';
+  } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    errors.email = 'Enter a valid email address.';
+  } else {
+    const dupEmail = employees.some(
+      (e) => e.id !== editingId && e.email.trim().toLowerCase() === email.toLowerCase()
+    );
+    if (dupEmail) {
+      errors.email = 'Another employee already uses this email.';
+    }
+  }
+
+  if (!phone) {
+    errors.phone = 'Phone number is required.';
+  } else if (!/^[0-9+\-\s]{7,16}$/.test(phone)) {
+    errors.phone = 'Enter a valid phone number (7–16 digits).';
+  }
+
+  if (!input.departmentId || !departments.some((d) => d.id === input.departmentId)) {
+    errors.departmentId = 'Select a valid department.';
+  }
+
+  if (!designation) {
+    errors.designation = 'Designation is required.';
+  }
+
+  if (input.managerId) {
+    const exists = employees.some((e) => e.id === input.managerId);
+    if (!exists) {
+      errors.managerId = 'Selected reporting manager does not exist.';
+    } else if (editingId && wouldCreateReportingCycle(employees, editingId, input.managerId)) {
+      errors.managerId = 'This manager would create a circular reporting loop.';
+    }
+  }
+
+  if (input.teamLeaderId) {
+    const exists = employees.some((e) => e.id === input.teamLeaderId);
+    if (!exists) {
+      errors.teamLeaderId = 'Selected team leader does not exist.';
+    } else if (editingId && input.teamLeaderId === editingId) {
+      errors.teamLeaderId = 'An employee cannot be their own team leader.';
+    }
+  }
+
+  return errors;
+}
+
+export function normalizeSubDepartments(list: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of list) {
+    const trimmed = raw.trim();
+    if (!trimmed) {
+      continue;
+    }
+    const key = trimmed.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push(trimmed);
+    }
+  }
+  return out;
+}
+
+export function validateDepartmentForm(
+  input: DepartmentFormInput,
+  departments: DepartmentRecord[],
+  employees: EmployeeRecord[],
+  editingId?: string | null
+): DepartmentFormErrors {
+  const errors: DepartmentFormErrors = {};
+  const name = input.name.trim();
+
+  if (!name || name.length < 2) {
+    errors.name = 'Department name is required (at least 2 characters).';
+  } else {
+    const duplicate = departments.some(
+      (d) => d.id !== editingId && d.name.trim().toLowerCase() === name.toLowerCase()
+    );
+    if (duplicate) {
+      errors.name = 'A department with this name already exists.';
+    }
+  }
+
+  if (input.managerId && !employees.some((e) => e.id === input.managerId)) {
+    errors.managerId = 'Select a valid department head.';
+  }
+
+  const rawTrimmed = input.subDepartments.map((s) => s.trim()).filter(Boolean);
+  const lowerSet = new Set(rawTrimmed.map((s) => s.toLowerCase()));
+  if (lowerSet.size !== rawTrimmed.length) {
+    errors.subDepartments = 'Remove duplicate sub-department names.';
+  }
+
+  return errors;
+}
+
+export function getEmployeeWorkload(
+  tasks: TaskRecord[],
+  employeeId: string,
+  todayIso: string
+): EmployeeWorkload {
+  let total = 0;
+  let open = 0;
+  let completed = 0;
+  let overdue = 0;
+  let underReview = 0;
+
+  for (const task of tasks) {
+    const assigned =
+      task.assigneeId === employeeId || task.additionalAssigneeIds.includes(employeeId);
+    if (!assigned) {
+      continue;
+    }
+    total += 1;
+    if (task.status === 'Completed') {
+      completed += 1;
+    } else {
+      open += 1;
+      if (task.status === 'Under Review') {
+        underReview += 1;
+      }
+      if (task.dueDate < todayIso) {
+        overdue += 1;
+      }
+    }
+  }
+
+  return { total, open, completed, overdue, underReview };
+}
+
+export function getDepartmentMetrics(
+  department: DepartmentRecord,
+  employees: EmployeeRecord[],
+  tasks: TaskRecord[],
+  todayIso: string
+): DepartmentMetrics {
+  const deptEmps = employees.filter((e) => e.departmentId === department.id);
+  const deptTasks = tasks.filter((t) => t.departmentId === department.id);
+
+  let openTasks = 0;
+  let completedTasks = 0;
+  let overdueTasks = 0;
+
+  for (const task of deptTasks) {
+    if (task.status === 'Completed') {
+      completedTasks += 1;
+    } else {
+      openTasks += 1;
+      if (task.dueDate < todayIso) {
+        overdueTasks += 1;
+      }
+    }
+  }
+
+  return {
+    totalEmployees: deptEmps.length,
+    activeEmployees: deptEmps.filter((e) => e.active).length,
+    openTasks,
+    completedTasks,
+    overdueTasks,
+  };
+}
+
+/**
+ * Builds a deterministic reporting tree forest from employee records.
+ * Guards against broken/missing manager IDs and any unexpected cycle in LocalStorage.
+ */
+export function buildHierarchyForest(employees: EmployeeRecord[]): HierarchyNode[] {
+  const byId = new Map<string, EmployeeRecord>();
+  for (const emp of employees) {
+    byId.set(emp.id, emp);
+  }
+
+  const childrenMap = new Map<string, EmployeeRecord[]>();
+  const roots: { emp: EmployeeRecord; isOrphanRoot: boolean }[] = [];
+
+  for (const emp of employees) {
+    if (!emp.managerId) {
+      roots.push({ emp, isOrphanRoot: false });
+      continue;
+    }
+    const manager = byId.get(emp.managerId);
+    if (!manager || manager.id === emp.id) {
+      roots.push({ emp, isOrphanRoot: true });
+      continue;
+    }
+    const list = childrenMap.get(emp.managerId) ?? [];
+    list.push(emp);
+    childrenMap.set(emp.managerId, list);
+  }
+
+  const sortByName = (a: EmployeeRecord, b: EmployeeRecord) => a.name.localeCompare(b.name);
+  roots.sort((a, b) => sortByName(a.emp, b.emp));
+  for (const list of childrenMap.values()) {
+    list.sort(sortByName);
+  }
+
+  const visited = new Set<string>();
+
+  function buildNode(
+    emp: EmployeeRecord,
+    depth: number,
+    isOrphanRoot: boolean
+  ): HierarchyNode {
+    visited.add(emp.id);
+    const manager = emp.managerId ? byId.get(emp.managerId) : undefined;
+    const hasInactiveManager = Boolean(manager && !manager.active && emp.active);
+
+    const children = (childrenMap.get(emp.id) ?? [])
+      .filter((child) => !visited.has(child.id))
+      .map((child) => buildNode(child, depth + 1, false));
+
+    return {
+      employee: emp,
+      depth,
+      children,
+      isOrphanRoot,
+      hasInactiveManager,
+    };
+  }
+
+  const forest: HierarchyNode[] = roots.map((r) => buildNode(r.emp, 0, r.isOrphanRoot));
+
+  // Safety net: promote any nodes caught in a corrupted stored cycle to orphan roots
+  for (const emp of [...employees].sort(sortByName)) {
+    if (!visited.has(emp.id)) {
+      forest.push(buildNode(emp, 0, true));
+    }
+  }
+
+  return forest;
+}
+
+export function getHierarchyStats(employees: EmployeeRecord[]): HierarchyStats {
+  const forest = buildHierarchyForest(employees);
+  let maxDepth = 0;
+  let orphanCount = 0;
+  let inactiveManagerCount = 0;
+
+  function walk(node: HierarchyNode) {
+    maxDepth = Math.max(maxDepth, node.depth + 1);
+    if (node.isOrphanRoot) {
+      orphanCount += 1;
+    }
+    if (node.hasInactiveManager) {
+      inactiveManagerCount += 1;
+    }
+    for (const child of node.children) {
+      walk(child);
+    }
+  }
+
+  for (const root of forest) {
+    walk(root);
+  }
+
+  return {
+    totalEmployees: employees.length,
+    totalActive: employees.filter((e) => e.active).length,
+    rootCount: forest.length,
+    maxDepth,
+    orphanCount,
+    inactiveManagerCount,
+  };
+}
+
+export function applyEmployeeSave(
+  dataset: DemoDataset,
+  input: EmployeeFormInput,
+  editingId: string | null | undefined,
+  actorId: string,
+  actorName: string,
+  timestamp: string
+): { ok: boolean; error?: string; dataset: DemoDataset; savedId?: string } {
+  const errors = validateEmployeeForm(input, dataset.employees, dataset.departments, editingId);
+  const firstError = Object.values(errors)[0];
+  if (firstError) {
+    return { ok: false, error: firstError, dataset };
+  }
+
+  const department = dataset.departments.find((d) => d.id === input.departmentId);
+  const trimmedSub = input.subDepartment.trim();
+  const validSub =
+    department && department.subDepartments.includes(trimmedSub) ? trimmedSub : undefined;
+
+  if (editingId) {
+    const existing = dataset.employees.find((e) => e.id === editingId);
+    if (!existing) {
+      return { ok: false, error: 'Employee record not found.', dataset };
+    }
+    const updated: EmployeeRecord = {
+      ...existing,
+      employeeCode: input.employeeCode.trim(),
+      name: input.name.trim(),
+      email: input.email.trim(),
+      phone: input.phone.trim(),
+      departmentId: input.departmentId,
+      subDepartment: validSub,
+      designation: input.designation.trim(),
+      role: input.role,
+      managerId: input.managerId || null,
+      teamLeaderId: input.teamLeaderId || null,
+      active: input.active,
+    };
+
+    return {
+      ok: true,
+      savedId: existing.id,
+      dataset: {
+        ...dataset,
+        employees: dataset.employees.map((e) => (e.id === existing.id ? updated : e)),
+        activities: [
+          {
+            id: `ACT-${Date.now()}`,
+            actorId,
+            actorName,
+            departmentId: updated.departmentId,
+            action: 'Employee Updated',
+            detail: `Updated profile for ${updated.name} (${updated.employeeCode}).`,
+            timestamp,
+          },
+          ...dataset.activities,
+        ],
+      },
+    };
+  }
+
+  const newId = generateNextEmployeeId(dataset.employees);
+  const created: EmployeeRecord = {
+    id: newId,
+    employeeCode: input.employeeCode.trim(),
+    name: input.name.trim(),
+    email: input.email.trim(),
+    phone: input.phone.trim(),
+    departmentId: input.departmentId,
+    subDepartment: validSub,
+    designation: input.designation.trim(),
+    role: input.role,
+    managerId: input.managerId || null,
+    teamLeaderId: input.teamLeaderId || null,
+    active: input.active,
+  };
+
+  return {
+    ok: true,
+    savedId: newId,
+    dataset: {
+      ...dataset,
+      employees: [...dataset.employees, created],
+      activities: [
+        {
+          id: `ACT-${Date.now()}`,
+          actorId,
+          actorName,
+          departmentId: created.departmentId,
+          action: 'Employee Added',
+          detail: `Added sample employee ${created.name} (${created.employeeCode}) to ${department?.name ?? 'department'}.`,
+          timestamp,
+        },
+        ...dataset.activities,
+      ],
+    },
+  };
+}
+
+export function applyEmployeeToggleActive(
+  dataset: DemoDataset,
+  employeeId: string,
+  actorId: string,
+  actorName: string,
+  timestamp: string
+): { ok: boolean; error?: string; dataset: DemoDataset; nextActive?: boolean } {
+  const target = dataset.employees.find((e) => e.id === employeeId);
+  if (!target) {
+    return { ok: false, error: 'Employee not found.', dataset };
+  }
+  const nextActive = !target.active;
+  return {
+    ok: true,
+    nextActive,
+    dataset: {
+      ...dataset,
+      employees: dataset.employees.map((e) =>
+        e.id === employeeId ? { ...e, active: nextActive } : e
+      ),
+      activities: [
+        {
+          id: `ACT-${Date.now()}`,
+          actorId,
+          actorName,
+          departmentId: target.departmentId,
+          action: nextActive ? 'Employee Reactivated' : 'Employee Deactivated',
+          detail: `${target.name} (${target.employeeCode}) marked ${nextActive ? 'Active' : 'Inactive'}.`,
+          timestamp,
+        },
+        ...dataset.activities,
+      ],
+    },
+  };
+}
+
+export function applyDepartmentSave(
+  dataset: DemoDataset,
+  input: DepartmentFormInput,
+  editingId: string | null | undefined,
+  actorId: string,
+  actorName: string,
+  timestamp: string
+): { ok: boolean; error?: string; dataset: DemoDataset; savedId?: string } {
+  const errors = validateDepartmentForm(input, dataset.departments, dataset.employees, editingId);
+  const firstError = Object.values(errors)[0];
+  if (firstError) {
+    return { ok: false, error: firstError, dataset };
+  }
+
+  const normalizedSubs = normalizeSubDepartments(input.subDepartments);
+
+  if (editingId) {
+    const existing = dataset.departments.find((d) => d.id === editingId);
+    if (!existing) {
+      return { ok: false, error: 'Department not found.', dataset };
+    }
+    const updated: DepartmentRecord = {
+      ...existing,
+      name: input.name.trim(),
+      managerId: input.managerId,
+      subDepartments: normalizedSubs,
+      active: input.active,
+    };
+
+    // Keep employee subDepartment consistent if a sub-department was removed
+    const validSet = new Set(normalizedSubs);
+    const updatedEmployees = dataset.employees.map((emp) => {
+      if (emp.departmentId === existing.id && emp.subDepartment && !validSet.has(emp.subDepartment)) {
+        return { ...emp, subDepartment: undefined };
+      }
+      return emp;
+    });
+
+    return {
+      ok: true,
+      savedId: existing.id,
+      dataset: {
+        ...dataset,
+        departments: dataset.departments.map((d) => (d.id === existing.id ? updated : d)),
+        employees: updatedEmployees,
+        activities: [
+          {
+            id: `ACT-${Date.now()}`,
+            actorId,
+            actorName,
+            departmentId: updated.id,
+            action: 'Department Updated',
+            detail: `Updated ${updated.name} (${normalizedSubs.length} sub-departments).`,
+            timestamp,
+          },
+          ...dataset.activities,
+        ],
+      },
+    };
+  }
+
+  const newId = generateNextDepartmentId(dataset.departments);
+  const created: DepartmentRecord = {
+    id: newId,
+    name: input.name.trim(),
+    managerId: input.managerId || dataset.employees[0]?.id || '',
+    subDepartments: normalizedSubs,
+    active: input.active,
+  };
+
+  return {
+    ok: true,
+    savedId: newId,
+    dataset: {
+      ...dataset,
+      departments: [...dataset.departments, created],
+      activities: [
+        {
+          id: `ACT-${Date.now()}`,
+          actorId,
+          actorName,
+          departmentId: created.id,
+          action: 'Department Created',
+          detail: `Created department ${created.name}.`,
+          timestamp,
+        },
+        ...dataset.activities,
+      ],
+    },
+  };
+}
+
+export function applyDepartmentToggleActive(
+  dataset: DemoDataset,
+  departmentId: string,
+  actorId: string,
+  actorName: string,
+  timestamp: string
+): { ok: boolean; error?: string; dataset: DemoDataset; nextActive?: boolean } {
+  const target = dataset.departments.find((d) => d.id === departmentId);
+  if (!target) {
+    return { ok: false, error: 'Department not found.', dataset };
+  }
+  const nextActive = !target.active;
+  return {
+    ok: true,
+    nextActive,
+    dataset: {
+      ...dataset,
+      departments: dataset.departments.map((d) =>
+        d.id === departmentId ? { ...d, active: nextActive } : d
+      ),
+      activities: [
+        {
+          id: `ACT-${Date.now()}`,
+          actorId,
+          actorName,
+          departmentId: target.id,
+          action: nextActive ? 'Department Reactivated' : 'Department Deactivated',
+          detail: `${target.name} marked ${nextActive ? 'Active' : 'Inactive'}.`,
+          timestamp,
+        },
+        ...dataset.activities,
+      ],
+    },
+  };
+}
+
+export function applyReportingUpdate(
+  dataset: DemoDataset,
+  employeeId: string,
+  managerId: string | null,
+  teamLeaderId: string | null,
+  actorId: string,
+  actorName: string,
+  timestamp: string
+): { ok: boolean; error?: string; dataset: DemoDataset } {
+  const target = dataset.employees.find((e) => e.id === employeeId);
+  if (!target) {
+    return { ok: false, error: 'Employee not found.', dataset };
+  }
+
+  if (managerId) {
+    if (!dataset.employees.some((e) => e.id === managerId)) {
+      return { ok: false, error: 'Selected reporting manager does not exist.', dataset };
+    }
+    if (wouldCreateReportingCycle(dataset.employees, employeeId, managerId)) {
+      return {
+        ok: false,
+        error: 'Cannot assign this manager because it creates a circular reporting loop.',
+        dataset,
+      };
+    }
+  }
+
+  if (teamLeaderId) {
+    if (!dataset.employees.some((e) => e.id === teamLeaderId)) {
+      return { ok: false, error: 'Selected team leader does not exist.', dataset };
+    }
+    if (teamLeaderId === employeeId) {
+      return { ok: false, error: 'An employee cannot be their own team leader.', dataset };
+    }
+  }
+
+  const nextManagerName = managerId
+    ? dataset.employees.find((e) => e.id === managerId)?.name ?? 'Manager'
+    : 'Top-Level (No Manager)';
+
+  return {
+    ok: true,
+    dataset: {
+      ...dataset,
+      employees: dataset.employees.map((e) =>
+        e.id === employeeId ? { ...e, managerId, teamLeaderId } : e
+      ),
+      activities: [
+        {
+          id: `ACT-${Date.now()}`,
+          actorId,
+          actorName,
+          departmentId: target.departmentId,
+          action: 'Reporting Line Updated',
+          detail: `${target.name} now reports to ${nextManagerName}.`,
+          timestamp,
+        },
+        ...dataset.activities,
+      ],
+    },
+  };
+}

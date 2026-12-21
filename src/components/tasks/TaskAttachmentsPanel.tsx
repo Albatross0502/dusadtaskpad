@@ -15,6 +15,11 @@ import {
   formatFileSize,
   getTaskAttachments,
 } from '../../utils/taskWorkspace';
+import {
+  MAX_INDEXEDDB_ATTACHMENT_BYTES,
+  getFileBlob,
+  saveFileBlob,
+} from '../../utils/fileStore';
 import { Button } from '../ui/Button';
 import { Surface } from '../ui/StateDisplay';
 
@@ -64,8 +69,9 @@ export function TaskAttachmentsPanel({
       return;
     }
 
+    const attId = `ATT-${Date.now()}`;
     const baseAttachment: TaskAttachmentRecord = {
-      id: `ATT-${Date.now()}`,
+      id: attId,
       name: file.name,
       sizeBytes: file.size,
       mimeType: file.type || 'application/octet-stream',
@@ -81,6 +87,7 @@ export function TaskAttachmentsPanel({
         onAddAttachment({
           ...baseAttachment,
           dataUrl: result,
+          storageKind: 'localstorage',
         });
       };
       reader.onerror = () => {
@@ -90,12 +97,52 @@ export function TaskAttachmentsPanel({
       return;
     }
 
+    if (file.size <= MAX_INDEXEDDB_ATTACHMENT_BYTES) {
+      void saveFileBlob(attId, file, {
+        name: file.name,
+        mimeType: baseAttachment.mimeType,
+        sizeBytes: file.size,
+      }).then((res) => {
+        if (res.ok) {
+          onAddAttachment({
+            ...baseAttachment,
+            storageKind: 'indexeddb',
+            previewNote: 'Stored locally in browser IndexedDB on this device.',
+          });
+        } else {
+          onAddAttachment({
+            ...baseAttachment,
+            storageKind: 'metadata',
+            previewNote: `Stored as metadata only (${res.error ?? 'IndexedDB unavailable'}).`,
+          });
+        }
+      });
+      return;
+    }
+
     onAddAttachment({
       ...baseAttachment,
+      storageKind: 'metadata',
       previewNote: `Stored as metadata only (exceeds ${formatFileSize(
-        MAX_INLINE_ATTACHMENT_BYTES
-      )} LocalStorage preview cap). Full IndexedDB storage arrives in Phase F12.`,
+        MAX_INDEXEDDB_ATTACHMENT_BYTES
+      )} browser demo cap).`,
     });
+  }
+
+  async function handleDownloadStoredBlob(att: TaskAttachmentRecord) {
+    const blob = await getFileBlob(att.id);
+    if (!blob) {
+      setUploadError('Could not find local IndexedDB copy for this file.');
+      return;
+    }
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = att.name;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   const isPreviewImage = Boolean(previewItem?.dataUrl && previewItem.mimeType.startsWith('image/'));
@@ -117,7 +164,7 @@ export function TaskAttachmentsPanel({
             Attachments ({attachments.length})
           </h3>
           <p className="mt-0.5 text-[11px] text-charcoal-500">
-            Files ≤ 350 KB preview in LocalStorage.
+            ≤ 350 KB LocalStorage · up to 5 MB IndexedDB.
           </p>
         </div>
         <label
@@ -172,7 +219,12 @@ export function TaskAttachmentsPanel({
                       {att.name}
                     </button>
                     <p className="mt-0.5 text-[11px] tabular-nums text-charcoal-500">
-                      {formatFileSize(att.sizeBytes)} · {att.dataUrl ? 'Preview ready' : 'Metadata only'}
+                      {formatFileSize(att.sizeBytes)} ·{' '}
+                      {att.dataUrl
+                        ? 'Preview ready'
+                        : att.storageKind === 'indexeddb'
+                          ? 'IndexedDB'
+                          : 'Metadata only'}
                     </p>
                   </div>
                 </div>
@@ -248,14 +300,14 @@ export function TaskAttachmentsPanel({
                   <p className="font-medium text-charcoal-900">Inline preview not available</p>
                   <p className="mt-1.5 text-xs leading-relaxed text-charcoal-600">
                     {previewItem.previewNote ??
-                      'Your browser stores this file as a demonstration reference. Download it if local data is present, or wait for IndexedDB document management in Phase F12.'}
+                      'Your browser stores this file locally for demonstration only. Open Documents → Task Attachments for full preview and library filters.'}
                   </p>
                 </div>
               )}
             </div>
 
             <div className="flex items-center justify-end gap-2 border-t border-charcoal-100 px-5 py-3">
-              {previewItem.dataUrl && (
+              {previewItem.dataUrl ? (
                 <a
                   href={previewItem.dataUrl}
                   download={previewItem.name}
@@ -264,7 +316,16 @@ export function TaskAttachmentsPanel({
                   <Download className="h-3.5 w-3.5" aria-hidden="true" />
                   Download
                 </a>
-              )}
+              ) : previewItem.storageKind === 'indexeddb' ? (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  icon={<Download className="h-3.5 w-3.5" aria-hidden="true" />}
+                  onClick={() => void handleDownloadStoredBlob(previewItem)}
+                >
+                  Download
+                </Button>
+              ) : null}
               <Button variant="secondary" size="sm" onClick={() => setPreviewItem(null)}>
                 Close
               </Button>
