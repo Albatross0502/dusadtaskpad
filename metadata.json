@@ -1,0 +1,6 @@
+{
+  "name": "DUSAD TASKPAD",
+  "description": "Company Work Management & Employee Performance System for DUSAD AGROFOOD PVT. LTD. (Frontend-Only Demonstration).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

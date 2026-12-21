@@ -1,0 +1,85 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Structural brand palette: Charcoal Navy, Muted Gold, Muted Forest Green */
+  --color-charcoal-950: #0F141B;
+  --color-charcoal-900: #161D26;
+  --color-charcoal-800: #1F2936;
+  --color-charcoal-700: #2C3848;
+  --color-charcoal-600: #425166;
+  --color-charcoal-500: #5B6B80;
+  --color-charcoal-400: #7B8A9E;
+  --color-charcoal-300: #A5B1C2;
+  --color-charcoal-200: #D1D8E0;
+  --color-charcoal-100: #E8ECF0;
+  --color-charcoal-50: #F4F6F8;
+
+  --color-brand-green: #2D6A4F;
+  --color-brand-green-hover: #245640;
+  --color-brand-green-soft: #EBF3EF;
+  --color-brand-green-text: #1E4A37;
+
+  --color-brand-gold: #B08938;
+  --color-brand-gold-soft: #F7F1E3;
+  --color-brand-gold-text: #7A5C1F;
+
+  /* Semantic state palette */
+  --color-status-success: #1E6B47;
+  --color-status-warning: #9A5B13;
+  --color-status-danger: #B42318;
+  --color-status-info: #255387;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: #F4F6F8;
+    color: #161D26;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    margin: 0;
+    overflow-x: hidden;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid #2D6A4F;
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+  }
+}

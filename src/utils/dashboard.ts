@@ -1,0 +1,247 @@
+import type {
+  DashboardFilters,
+  DemoDataset,
+  DepartmentRecord,
+  EmployeeRecord,
+  TaskRecord,
+} from '../types/domain';
+
+export interface TaskSummaryMetrics {
+  total: number;
+  open: number;
+  notStarted: number;
+  inProgress: number;
+  awaitingApproval: number;
+  returned: number;
+  onHold: number;
+  completed: number;
+  verifiedCompleted: number;
+  overdue: number;
+  dueToday: number;
+  completionRate: number;
+  verificationRate: number;
+}
+
+export interface DepartmentSummaryRow {
+  departmentId: string;
+  departmentName: string;
+  total: number;
+  open: number;
+  overdue: number;
+  awaitingApproval: number;
+  completed: number;
+  verifiedCompleted: number;
+  completionPercent: number;
+}
+
+export interface EmployeeSummaryRow {
+  employeeId: string;
+  employeeName: string;
+  departmentName: string;
+  designation: string;
+  total: number;
+  inProgress: number;
+  awaitingApproval: number;
+  returned: number;
+  overdue: number;
+  completed: number;
+  verifiedCompleted: number;
+}
+
+export function toIsoDate(date: Date = new Date()): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+export function addDaysIso(baseIso: string, days: number): string {
+  const [y, m, d] = baseIso.split('-').map(Number);
+  const dt = new Date(y, m - 1, d + days);
+  return toIsoDate(dt);
+}
+
+export function isTaskOverdue(task: TaskRecord, todayIso: string): boolean {
+  if (task.status === 'Completed') {
+    return false;
+  }
+  return task.dueDate < todayIso;
+}
+
+export function isTaskDueToday(task: TaskRecord, todayIso: string): boolean {
+  return task.status !== 'Completed' && task.dueDate === todayIso;
+}
+
+export function isTaskUpcoming(task: TaskRecord, todayIso: string, windowDays = 7): boolean {
+  if (task.status === 'Completed') {
+    return false;
+  }
+  const endIso = addDaysIso(todayIso, windowDays);
+  return task.dueDate >= todayIso && task.dueDate <= endIso;
+}
+
+export function filterTasks(
+  tasks: TaskRecord[],
+  filters: DashboardFilters,
+  todayIso: string
+): TaskRecord[] {
+  return tasks.filter((task) => {
+    if (filters.departmentId !== 'all' && task.departmentId !== filters.departmentId) {
+      return false;
+    }
+    if (filters.employeeId !== 'all') {
+      const assigned =
+        task.assigneeId === filters.employeeId ||
+        task.additionalAssigneeIds.includes(filters.employeeId);
+      if (!assigned) {
+        return false;
+      }
+    }
+    if (filters.category !== 'All' && task.category !== filters.category) {
+      return false;
+    }
+    if (filters.dateRange === 'today' && task.dueDate !== todayIso) {
+      return false;
+    }
+    if (filters.dateRange === 'overdue' && !isTaskOverdue(task, todayIso)) {
+      return false;
+    }
+    if (filters.dateRange === 'next_7_days') {
+      const endIso = addDaysIso(todayIso, 7);
+      if (task.dueDate < todayIso || task.dueDate > endIso) {
+        return false;
+      }
+    }
+    if (filters.dateRange === 'this_month') {
+      if (!task.dueDate.startsWith(todayIso.slice(0, 7))) {
+        return false;
+      }
+    }
+    return true;
+  });
+}
+
+export function computeTaskSummary(tasks: TaskRecord[], todayIso: string): TaskSummaryMetrics {
+  const total = tasks.length;
+  const completed = tasks.filter((t) => t.status === 'Completed').length;
+  const verifiedCompleted = tasks.filter(
+    (t) => t.status === 'Completed' && t.verifiedApproved
+  ).length;
+  const inProgress = tasks.filter((t) => t.status === 'In Progress').length;
+  const awaitingApproval = tasks.filter((t) => t.status === 'Under Review').length;
+  const returned = tasks.filter((t) => t.status === 'Changes Requested').length;
+  const notStarted = tasks.filter(
+    (t) => t.status === 'Assigned' || t.status === 'Not Started'
+  ).length;
+  const onHold = tasks.filter((t) => t.status === 'On Hold').length;
+  const overdue = tasks.filter((t) => isTaskOverdue(t, todayIso)).length;
+  const dueToday = tasks.filter((t) => isTaskDueToday(t, todayIso)).length;
+  const open = total - completed;
+
+  return {
+    total,
+    open,
+    notStarted,
+    inProgress,
+    awaitingApproval,
+    returned,
+    onHold,
+    completed,
+    verifiedCompleted,
+    overdue,
+    dueToday,
+    completionRate: total === 0 ? 0 : Math.round((completed / total) * 100),
+    verificationRate: total === 0 ? 0 : Math.round((verifiedCompleted / total) * 100),
+  };
+}
+
+export function computeDepartmentSummaries(
+  departments: DepartmentRecord[],
+  tasks: TaskRecord[],
+  todayIso: string
+): DepartmentSummaryRow[] {
+  return departments.map((dept) => {
+    const deptTasks = tasks.filter((t) => t.departmentId === dept.id);
+    const metrics = computeTaskSummary(deptTasks, todayIso);
+    return {
+      departmentId: dept.id,
+      departmentName: dept.name,
+      total: metrics.total,
+      open: metrics.open,
+      overdue: metrics.overdue,
+      awaitingApproval: metrics.awaitingApproval,
+      completed: metrics.completed,
+      verifiedCompleted: metrics.verifiedCompleted,
+      completionPercent: metrics.completionRate,
+    };
+  });
+}
+
+export function computeEmployeeSummaries(
+  employees: EmployeeRecord[],
+  departments: DepartmentRecord[],
+  tasks: TaskRecord[],
+  todayIso: string
+): EmployeeSummaryRow[] {
+  const deptMap = new Map(departments.map((d) => [d.id, d.name]));
+
+  return employees
+    .map((emp) => {
+      const assigned = tasks.filter(
+        (t) => t.assigneeId === emp.id || t.additionalAssigneeIds.includes(emp.id)
+      );
+      const metrics = computeTaskSummary(assigned, todayIso);
+      return {
+        employeeId: emp.id,
+        employeeName: emp.name,
+        departmentName: deptMap.get(emp.departmentId) ?? 'Unassigned',
+        designation: emp.designation,
+        total: metrics.total,
+        inProgress: metrics.inProgress,
+        awaitingApproval: metrics.awaitingApproval,
+        returned: metrics.returned,
+        overdue: metrics.overdue,
+        completed: metrics.completed,
+        verifiedCompleted: metrics.verifiedCompleted,
+      };
+    })
+    .filter((row) => row.total > 0);
+}
+
+export function findEmployeeByDemoUserId(
+  dataset: DemoDataset,
+  demoUserId: string
+): EmployeeRecord | undefined {
+  return dataset.employees.find((emp) => emp.linkedDemoUserId === demoUserId);
+}
+
+export interface BrowserStorageHealth {
+  available: boolean;
+  keysCount: number;
+  approxBytes: number;
+}
+
+export function inspectLocalStorageHealth(): BrowserStorageHealth {
+  try {
+    const ls = window.localStorage;
+    let totalBytes = 0;
+    for (let i = 0; i < ls.length; i += 1) {
+      const key = ls.key(i);
+      if (key) {
+        const val = ls.getItem(key) ?? '';
+        totalBytes += (key.length + val.length) * 2;
+      }
+    }
+    return {
+      available: true,
+      keysCount: ls.length,
+      approxBytes: totalBytes,
+    };
+  } catch {
+    return {
+      available: false,
+      keysCount: 0,
+      approxBytes: 0,
+    };
+  }
+}

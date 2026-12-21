@@ -1,0 +1,309 @@
+import { useMemo, useState, type FormEvent } from 'react';
+import { Search } from 'lucide-react';
+import type {
+  DemoDataset,
+  DemoUser,
+  TaskPriority,
+  TaskRecord,
+  TaskStatus,
+} from '../../types/domain';
+import { isTaskOverdue } from '../../utils/dashboard';
+import {
+  TASK_BOARD_COLUMNS,
+  getBoardTransitionAction,
+  getValidBoardDestinations,
+} from '../../utils/planning';
+import { canPerformWorkflowAction, type TaskWorkflowAction } from '../../utils/taskWorkspace';
+import { Button } from '../ui/Button';
+import { Surface } from '../ui/StateDisplay';
+import { PriorityText } from '../dashboards/DashboardShared';
+
+interface StatusBoardViewProps {
+  dataset: DemoDataset;
+  authorisedTasks: TaskRecord[];
+  currentUser: DemoUser;
+  actorId: string;
+  todayIso: string;
+  onViewTask: (task: TaskRecord) => void;
+  onWorkflowAction: (taskId: string, action: TaskWorkflowAction, note: string) => void;
+}
+
+export function StatusBoardView({
+  dataset,
+  authorisedTasks,
+  currentUser,
+  actorId,
+  todayIso,
+  onViewTask,
+  onWorkflowAction,
+}: StatusBoardViewProps) {
+  const [searchQuery, setSearchQuery] = useState('');
+  const [departmentFilter, setDepartmentFilter] = useState('all');
+  const [priorityFilter, setPriorityFilter] = useState<'All' | TaskPriority>('All');
+  const [pendingReturn, setPendingReturn] = useState<{ task: TaskRecord; action: TaskWorkflowAction } | null>(null);
+  const [returnReason, setReturnReason] = useState('');
+  const [returnError, setReturnError] = useState<string | null>(null);
+
+  const empName = useMemo(
+    () => new Map(dataset.employees.map((e) => [e.id, e.name])),
+    [dataset.employees]
+  );
+
+  const filteredTasks = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return authorisedTasks.filter((t) => {
+      if (departmentFilter !== 'all' && t.departmentId !== departmentFilter) {
+        return false;
+      }
+      if (priorityFilter !== 'All' && t.priority !== priorityFilter) {
+        return false;
+      }
+      if (q) {
+        const assignee = empName.get(t.assigneeId) ?? '';
+        if (!`${t.id} ${t.title} ${assignee}`.toLowerCase().includes(q)) {
+          return false;
+        }
+      }
+      return true;
+    });
+  }, [authorisedTasks, departmentFilter, priorityFilter, searchQuery, empName]);
+
+  function handleMove(task: TaskRecord, targetStatus: TaskStatus) {
+    const action = getBoardTransitionAction(task.status, targetStatus);
+    if (!action) {
+      return;
+    }
+    if (action === 'return') {
+      setPendingReturn({ task, action });
+      setReturnReason('');
+      setReturnError(null);
+      return;
+    }
+    onWorkflowAction(task.id, action, '');
+  }
+
+  function submitReturnModal(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!pendingReturn) {
+      return;
+    }
+    if (!returnReason.trim()) {
+      setReturnError('A clear return reason is required when moving a task to Changes Requested.');
+      return;
+    }
+    onWorkflowAction(pendingReturn.task.id, pendingReturn.action, returnReason.trim());
+    setPendingReturn(null);
+    setReturnReason('');
+    setReturnError(null);
+  }
+
+  return (
+    <div className="flex flex-col gap-5">
+      <div>
+        <p className="text-xs font-medium text-brand-gold-text">
+          7-Column Workflow Board · {filteredTasks.length} tasks shown
+        </p>
+        <h2 className="mt-0.5 font-display text-xl font-semibold text-charcoal-900">
+          Status Board
+        </h2>
+        <p className="mt-1 text-sm text-charcoal-500">
+          Transitions enforce workflow rules and simulated permissions for{' '}
+          <strong className="text-charcoal-800">{currentUser.roleLabel}</strong>. Moving to Changes
+          Requested requires a return reason.
+        </p>
+      </div>
+
+      {/* Filters */}
+      <Surface className="p-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="relative lg:col-span-2">
+            <label htmlFor="board-search" className="sr-only">
+              Search status board tasks
+            </label>
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-charcoal-400"
+              aria-hidden="true"
+            />
+            <input
+              id="board-search"
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search by ID, title, or assignee..."
+              className="h-9 w-full rounded-lg border border-charcoal-200 bg-charcoal-50 pl-9 pr-3 text-xs text-charcoal-900 placeholder:text-charcoal-400 focus:border-brand-green focus:bg-white"
+            />
+          </div>
+          <select
+            aria-label="Filter board by department"
+            value={departmentFilter}
+            onChange={(e) => setDepartmentFilter(e.target.value)}
+            className="h-9 rounded-lg border border-charcoal-200 bg-white px-2.5 text-xs text-charcoal-900 focus:border-brand-green"
+          >
+            <option value="all">All Departments</option>
+            {dataset.departments.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Filter board by priority"
+            value={priorityFilter}
+            onChange={(e) => setPriorityFilter(e.target.value as 'All' | TaskPriority)}
+            className="h-9 rounded-lg border border-charcoal-200 bg-white px-2.5 text-xs text-charcoal-900 focus:border-brand-green"
+          >
+            <option value="All">All Priorities</option>
+            <option value="High">High</option>
+            <option value="Medium">Medium</option>
+            <option value="Low">Low</option>
+          </select>
+        </div>
+      </Surface>
+
+      {/* Scrollable 7-Column Board */}
+      <div className="overflow-x-auto pb-2">
+        <div className="grid min-w-[1480px] grid-cols-7 gap-3">
+          {TASK_BOARD_COLUMNS.map((status) => {
+            const colTasks = filteredTasks.filter((t) => t.status === status);
+            return (
+              <section
+                key={status}
+                aria-label={`${status} column`}
+                className="flex flex-col rounded-xl border border-charcoal-200 bg-charcoal-100/50 p-2.5"
+              >
+                <div className="flex items-center justify-between px-1 pb-2.5">
+                  <h3 className="text-xs font-semibold text-charcoal-800">{status}</h3>
+                  <span className="font-mono text-[11px] font-semibold tabular-nums text-charcoal-500">
+                    {colTasks.length}
+                  </span>
+                </div>
+
+                <div className="flex flex-col gap-2">
+                  {colTasks.length === 0 ? (
+                    <p className="rounded-lg border border-dashed border-charcoal-200 px-2.5 py-4 text-center text-[11px] text-charcoal-400">
+                      No tasks
+                    </p>
+                  ) : (
+                    colTasks.map((task) => {
+                      const overdue = isTaskOverdue(task, todayIso);
+                      const validTargets = getValidBoardDestinations(task.status).filter((dest) => {
+                        const action = getBoardTransitionAction(task.status, dest);
+                        return (
+                          action !== null &&
+                          canPerformWorkflowAction(task, action, currentUser.role, actorId)
+                        );
+                      });
+
+                      return (
+                        <article
+                          key={task.id}
+                          className="rounded-lg border border-charcoal-200 bg-white p-3"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-mono text-[10px] tabular-nums text-charcoal-500">
+                              {task.id}
+                            </span>
+                            <PriorityText priority={task.priority} />
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => onViewTask(task)}
+                            className="mt-1.5 block text-left text-xs font-semibold leading-snug text-charcoal-900 hover:text-brand-green"
+                          >
+                            {task.title}
+                          </button>
+                          <p className="mt-1.5 truncate text-[11px] text-charcoal-500">
+                            {empName.get(task.assigneeId) ?? 'Unassigned'}
+                          </p>
+                          <p
+                            className={`mt-0.5 font-mono text-[10px] tabular-nums ${
+                              overdue ? 'font-semibold text-status-danger' : 'text-charcoal-400'
+                            }`}
+                          >
+                            Due {task.dueDate}
+                            {overdue ? ' · Overdue' : ''}
+                          </p>
+
+                          {validTargets.length > 0 && (
+                            <select
+                              aria-label={`Move ${task.id} to status`}
+                              value=""
+                              onChange={(e) => {
+                                const val = e.target.value as TaskStatus;
+                                if (val) {
+                                  handleMove(task, val);
+                                }
+                              }}
+                              className="mt-2.5 h-8 w-full rounded-md border border-charcoal-200 bg-charcoal-50 px-2 text-[11px] text-charcoal-700 focus:border-brand-green focus:bg-white"
+                            >
+                              <option value="">Move to…</option>
+                              {validTargets.map((target) => (
+                                <option key={target} value={target}>
+                                  {target}
+                                </option>
+                              ))}
+                            </select>
+                          )}
+                        </article>
+                      );
+                    })
+                  )}
+                </div>
+              </section>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Mandatory Return Reason Modal */}
+      {pendingReturn && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="board-return-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-charcoal-950/60 p-4"
+        >
+          <form
+            onSubmit={submitReturnModal}
+            noValidate
+            className="w-full max-w-md rounded-xl border border-charcoal-200 bg-white p-6 shadow-xl"
+          >
+            <h3 id="board-return-title" className="font-display text-lg font-semibold text-charcoal-900">
+              Return {pendingReturn.task.id} for Correction
+            </h3>
+            <p className="mt-1 text-xs text-charcoal-600">{pendingReturn.task.title}</p>
+            <label htmlFor="board-return-reason" className="mt-4 block text-sm font-medium text-charcoal-900">
+              Return Reason (Required)
+            </label>
+            <textarea
+              id="board-return-reason"
+              rows={3}
+              value={returnReason}
+              onChange={(e) => {
+                setReturnReason(e.target.value);
+                if (returnError) {
+                  setReturnError(null);
+                }
+              }}
+              placeholder="Explain what needs correction (English or Hindi)..."
+              className="mt-1.5 w-full rounded-lg border border-charcoal-200 px-3 py-2 text-sm text-charcoal-900 focus:border-brand-green"
+            />
+            {returnError && (
+              <p role="alert" className="mt-1.5 text-xs text-status-danger">
+                {returnError}
+              </p>
+            )}
+            <div className="mt-5 flex justify-end gap-2">
+              <Button variant="secondary" size="sm" onClick={() => setPendingReturn(null)}>
+                Cancel
+              </Button>
+              <Button type="submit" variant="danger" size="sm">
+                Confirm Return
+              </Button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}
