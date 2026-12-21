@@ -6,6 +6,7 @@ import {
   validateSystemSettings,
   type AdminRouteId,
   type SystemSettings,
+  type SystemSettingsErrors,
 } from '../../utils/admin';
 import { Button } from '../ui/Button';
 import { Surface } from '../ui/StateDisplay';
@@ -45,7 +46,7 @@ export function AdminSettingsView({
   const [allowMultiLevelApproval, setAllowMultiLevelApproval] = useState(
     settings.allowMultiLevelApproval
   );
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [errors, setErrors] = useState<SystemSettingsErrors>({});
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();

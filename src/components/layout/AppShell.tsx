@@ -247,7 +247,7 @@ export function AppShell({
             className="flex min-h-9 w-full items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-charcoal-300 transition-colors hover:bg-white/5 hover:text-white"
           >
             <Layers className="h-3.5 w-3.5 shrink-0 text-brand-gold" aria-hidden="true" />
-            <span className="truncate">Phase F1 Foundation</span>
+            <span className="truncate">Foundation Archive</span>
           </button>
           <p className="mt-2 truncate px-2 text-[11px] text-charcoal-400">
             {COMPANY_NAME}

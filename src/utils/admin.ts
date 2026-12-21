@@ -334,10 +334,17 @@ export function getDefaultSystemSettings(): SystemSettings {
   };
 }
 
+export interface SystemSettingsErrors {
+  companyName?: string;
+  appTitle?: string;
+  defaultTaskDueTime?: string;
+  dueSoonWarningDays?: string;
+}
+
 export function validateSystemSettings(
   input: Omit<SystemSettings, 'updatedAt' | 'updatedBy'>
-): Record<string, string> {
-  const errors: Record<string, string> = {};
+): SystemSettingsErrors {
+  const errors: SystemSettingsErrors = {};
   if (!input.companyName.trim()) {
     errors.companyName = 'Company name is required.';
   }
