@@ -86,10 +86,13 @@ export function AdminSettingsView({
     <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <h2 className="font-display text-xl font-semibold text-charcoal-900">
+          <p className="text-xs font-semibold uppercase tracking-wide text-dusad-green-700">
+            Administration
+          </p>
+          <h2 className="mt-0.5 font-display text-xl font-semibold text-sage-900">
             System Settings
           </h2>
-          <p className="mt-1 text-sm text-charcoal-500">
+          <p className="mt-1 text-sm text-sage-700">
             Configure local demonstration defaults for company labels, task creation, reminders, and
             approval rules.
           </p>
@@ -104,10 +107,10 @@ export function AdminSettingsView({
         </Button>
       </div>
 
-      <div className="flex items-start gap-2.5 rounded-lg border border-charcoal-200 bg-charcoal-50/70 px-3.5 py-2.5 text-xs text-charcoal-600">
-        <Info className="mt-0.5 h-4 w-4 shrink-0 text-charcoal-500" aria-hidden="true" />
+      <div className="flex items-start gap-2.5 rounded-lg border border-sage-500/80 bg-sage-100 px-3.5 py-2.5 text-xs text-sage-800">
+        <Info className="mt-0.5 h-4 w-4 shrink-0 text-dusad-green-700" aria-hidden="true" />
         <p>
-          <span className="font-semibold text-charcoal-800">Local preference store:</span> Settings
+          <span className="font-semibold text-sage-900">Local preference store:</span> Settings
           persist in browser <span className="font-mono">LocalStorage</span> and apply to this
           device only. Last updated: <span className="font-mono">{settings.updatedAt}</span> by{' '}
           {settings.updatedBy}.
@@ -119,10 +122,10 @@ export function AdminSettingsView({
       <form onSubmit={handleSubmit} className="flex flex-col gap-5">
         {/* Identity */}
         <Surface className="p-5">
-          <h3 className="font-display text-base font-semibold text-charcoal-900">
+          <h3 className="font-display text-base font-semibold text-sage-900">
             Company &amp; Application Identity
           </h3>
-          <p className="mt-0.5 text-xs text-charcoal-500">
+          <p className="mt-0.5 text-xs text-sage-700">
             Display labels used inside this workspace demonstration. The supplied company logo is
             preserved separately.
           </p>
@@ -130,7 +133,7 @@ export function AdminSettingsView({
             <div>
               <label
                 htmlFor="setting-company-name"
-                className="block text-xs font-semibold text-charcoal-700"
+                className="block text-xs font-semibold text-sage-800"
               >
                 Company Name
               </label>
@@ -139,7 +142,7 @@ export function AdminSettingsView({
                 type="text"
                 value={companyName}
                 onChange={(e) => setCompanyName(e.target.value)}
-                className="mt-1.5 h-10 w-full rounded-lg border border-charcoal-200 bg-white px-3 text-sm text-charcoal-900 focus:border-brand-green"
+                className="mt-1.5 h-10 w-full rounded-lg border border-sage-500 bg-white px-3 text-sm text-sage-900 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
               />
               {errors.companyName && (
                 <p className="mt-1 text-xs text-status-danger">{errors.companyName}</p>
@@ -148,7 +151,7 @@ export function AdminSettingsView({
             <div>
               <label
                 htmlFor="setting-app-title"
-                className="block text-xs font-semibold text-charcoal-700"
+                className="block text-xs font-semibold text-sage-800"
               >
                 Application Title
               </label>
@@ -157,7 +160,7 @@ export function AdminSettingsView({
                 type="text"
                 value={appTitle}
                 onChange={(e) => setAppTitle(e.target.value)}
-                className="mt-1.5 h-10 w-full rounded-lg border border-charcoal-200 bg-white px-3 text-sm text-charcoal-900 focus:border-brand-green"
+                className="mt-1.5 h-10 w-full rounded-lg border border-sage-500 bg-white px-3 text-sm text-sage-900 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
               />
               {errors.appTitle && (
                 <p className="mt-1 text-xs text-status-danger">{errors.appTitle}</p>
@@ -168,10 +171,10 @@ export function AdminSettingsView({
 
         {/* Task Defaults */}
         <Surface className="p-5">
-          <h3 className="font-display text-base font-semibold text-charcoal-900">
+          <h3 className="font-display text-base font-semibold text-sage-900">
             Task Defaults &amp; Reminders
           </h3>
-          <p className="mt-0.5 text-xs text-charcoal-500">
+          <p className="mt-0.5 text-xs text-sage-700">
             Task Category (Daily, Weekly, Monthly, Other) remains strictly separate from Recurrence
             Frequency (None, Daily, Weekly, Monthly, Yearly).
           </p>
@@ -179,7 +182,7 @@ export function AdminSettingsView({
             <div>
               <label
                 htmlFor="setting-default-category"
-                className="block text-xs font-semibold text-charcoal-700"
+                className="block text-xs font-semibold text-sage-800"
               >
                 Default Category
               </label>
@@ -187,7 +190,7 @@ export function AdminSettingsView({
                 id="setting-default-category"
                 value={defaultTaskCategory}
                 onChange={(e) => setDefaultTaskCategory(e.target.value as TaskCategory)}
-                className="mt-1.5 h-10 w-full rounded-lg border border-charcoal-200 bg-white px-3 text-sm text-charcoal-900 focus:border-brand-green"
+                className="mt-1.5 h-10 w-full rounded-lg border border-sage-500 bg-white px-3 text-sm text-sage-900 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
               >
                 {CATEGORIES.map((c) => (
                   <option key={c} value={c}>
@@ -199,7 +202,7 @@ export function AdminSettingsView({
             <div>
               <label
                 htmlFor="setting-default-priority"
-                className="block text-xs font-semibold text-charcoal-700"
+                className="block text-xs font-semibold text-sage-800"
               >
                 Default Priority
               </label>
@@ -207,7 +210,7 @@ export function AdminSettingsView({
                 id="setting-default-priority"
                 value={defaultTaskPriority}
                 onChange={(e) => setDefaultTaskPriority(e.target.value as TaskPriority)}
-                className="mt-1.5 h-10 w-full rounded-lg border border-charcoal-200 bg-white px-3 text-sm text-charcoal-900 focus:border-brand-green"
+                className="mt-1.5 h-10 w-full rounded-lg border border-sage-500 bg-white px-3 text-sm text-sage-900 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
               >
                 {PRIORITIES.map((p) => (
                   <option key={p} value={p}>
@@ -219,7 +222,7 @@ export function AdminSettingsView({
             <div>
               <label
                 htmlFor="setting-due-time"
-                className="block text-xs font-semibold text-charcoal-700"
+                className="block text-xs font-semibold text-sage-800"
               >
                 Default Due Time
               </label>
@@ -228,7 +231,7 @@ export function AdminSettingsView({
                 type="time"
                 value={defaultTaskDueTime}
                 onChange={(e) => setDefaultTaskDueTime(e.target.value)}
-                className="mt-1.5 h-10 w-full rounded-lg border border-charcoal-200 bg-white px-3 font-mono text-sm text-charcoal-900 focus:border-brand-green"
+                className="mt-1.5 h-10 w-full rounded-lg border border-sage-500 bg-white px-3 font-mono text-sm text-sage-900 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
               />
               {errors.defaultTaskDueTime && (
                 <p className="mt-1 text-xs text-status-danger">{errors.defaultTaskDueTime}</p>
@@ -237,7 +240,7 @@ export function AdminSettingsView({
             <div>
               <label
                 htmlFor="setting-warning-days"
-                className="block text-xs font-semibold text-charcoal-700"
+                className="block text-xs font-semibold text-sage-800"
               >
                 Due-Soon Warning (Days)
               </label>
@@ -248,7 +251,7 @@ export function AdminSettingsView({
                 max={14}
                 value={dueSoonWarningDays}
                 onChange={(e) => setDueSoonWarningDays(e.target.value)}
-                className="mt-1.5 h-10 w-full rounded-lg border border-charcoal-200 bg-white px-3 font-mono text-sm tabular-nums text-charcoal-900 focus:border-brand-green"
+                className="mt-1.5 h-10 w-full rounded-lg border border-sage-500 bg-white px-3 font-mono text-sm tabular-nums text-sage-900 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
               />
               {errors.dueSoonWarningDays && (
                 <p className="mt-1 text-xs text-status-danger">{errors.dueSoonWarningDays}</p>
@@ -259,16 +262,16 @@ export function AdminSettingsView({
 
         {/* Workflow Rules */}
         <Surface className="p-5">
-          <h3 className="font-display text-base font-semibold text-charcoal-900">
+          <h3 className="font-display text-base font-semibold text-sage-900">
             Workflow &amp; Review Rules
           </h3>
-          <div className="mt-3 divide-y divide-charcoal-100">
+          <div className="mt-3 divide-y divide-sage-500/45">
             <label className="flex cursor-pointer items-start justify-between gap-4 py-3 first:pt-1">
               <div>
-                <p className="text-sm font-medium text-charcoal-900">
+                <p className="text-sm font-medium text-sage-900">
                   Require Mandatory Reason When Returning Tasks
                 </p>
-                <p className="text-xs text-charcoal-500">
+                <p className="text-xs text-sage-700">
                   Reviewers must enter remarks when returning work or rejecting incomplete tasks.
                 </p>
               </div>
@@ -276,15 +279,15 @@ export function AdminSettingsView({
                 type="checkbox"
                 checked={requireReturnReason}
                 onChange={(e) => setRequireReturnReason(e.target.checked)}
-                className="mt-1 h-4 w-4 shrink-0 rounded border-charcoal-300 accent-brand-green"
+                className="mt-1 h-4 w-4 shrink-0 rounded border-sage-500 accent-brand-green focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-green/30"
               />
             </label>
             <label className="flex cursor-pointer items-start justify-between gap-4 py-3 last:pb-1">
               <div>
-                <p className="text-sm font-medium text-charcoal-900">
+                <p className="text-sm font-medium text-sage-900">
                   Enable Multi-Level Approval Chains
                 </p>
-                <p className="text-xs text-charcoal-500">
+                <p className="text-xs text-sage-700">
                   Allows tasks to pass sequentially through Reviewer, Manager, and Director stages.
                 </p>
               </div>
@@ -292,7 +295,7 @@ export function AdminSettingsView({
                 type="checkbox"
                 checked={allowMultiLevelApproval}
                 onChange={(e) => setAllowMultiLevelApproval(e.target.checked)}
-                className="mt-1 h-4 w-4 shrink-0 rounded border-charcoal-300 accent-brand-green"
+                className="mt-1 h-4 w-4 shrink-0 rounded border-sage-500 accent-brand-green focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-green/30"
               />
             </label>
           </div>

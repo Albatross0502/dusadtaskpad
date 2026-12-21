@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
+import { ChevronRight } from 'lucide-react';
 import type { TaskPriority, TaskRecord, TaskStatus } from '../../types/domain';
+import type { DepartmentSummaryRow, TaskSummaryMetrics } from '../../utils/dashboard';
 import { Surface } from '../ui/StateDisplay';
 
 interface KpiCardProps {
@@ -7,13 +9,28 @@ interface KpiCardProps {
   value: number | string;
   subtext?: string;
   tone?: 'neutral' | 'success' | 'warning' | 'danger';
+  icon?: ReactNode;
   onClick?: () => void;
 }
 
+const TONE_ACCENT_BAR: Record<NonNullable<KpiCardProps['tone']>, string> = {
+  neutral: 'bg-grad-leaf',
+  success: 'bg-brand-green',
+  warning: 'bg-brand-orange',
+  danger: 'bg-status-danger',
+};
+
+const TONE_ICON_BOX: Record<NonNullable<KpiCardProps['tone']>, string> = {
+  neutral: 'bg-sage-100 text-sage-800 border-sage-300',
+  success: 'bg-dusad-green-100 text-dusad-green-700 border-brand-green/20',
+  warning: 'bg-brand-orange-soft text-brand-orange-text border-dusad-warm-200',
+  danger: 'bg-status-danger/8 text-status-danger border-status-danger/20',
+};
+
 const TONE_VALUE_CLASS: Record<NonNullable<KpiCardProps['tone']>, string> = {
-  neutral: 'text-charcoal-900',
+  neutral: 'text-sage-900',
   success: 'text-status-success',
-  warning: 'text-status-warning',
+  warning: 'text-dusad-warm-700',
   danger: 'text-status-danger',
 };
 
@@ -22,15 +39,31 @@ export function KpiCard({
   value,
   subtext,
   tone = 'neutral',
+  icon,
   onClick,
 }: KpiCardProps) {
   const inner = (
     <>
-      <p className="text-xs font-medium text-charcoal-500">{label}</p>
-      <p className={`mt-2 font-mono text-2xl font-semibold tabular-nums ${TONE_VALUE_CLASS[tone]}`}>
-        {value}
-      </p>
-      {subtext && <p className="mt-1 truncate text-xs text-charcoal-500">{subtext}</p>}
+      <div className={`h-[3px] w-full shrink-0 ${TONE_ACCENT_BAR[tone]}`} aria-hidden="true" />
+      <div className="flex flex-1 flex-col p-4">
+        <div className="flex items-start justify-between gap-2">
+          <p className="text-xs font-medium leading-snug text-sage-700">{label}</p>
+          {icon && (
+            <span
+              className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border ${TONE_ICON_BOX[tone]}`}
+              aria-hidden="true"
+            >
+              {icon}
+            </span>
+          )}
+        </div>
+        <div className="mt-2.5 flex items-baseline justify-between gap-2">
+          <p className={`font-mono text-2xl font-semibold leading-none tabular-nums ${TONE_VALUE_CLASS[tone]}`}>
+            {value}
+          </p>
+        </div>
+        {subtext && <p className="mt-1.5 truncate text-[11px] text-sage-700">{subtext}</p>}
+      </div>
     </>
   );
 
@@ -39,22 +72,59 @@ export function KpiCard({
       <button
         type="button"
         onClick={onClick}
-        className="w-full rounded-xl border border-charcoal-100 bg-white p-4 text-left transition-colors hover:border-charcoal-300 sm:p-5"
+        className="surface-card flex h-full w-full flex-col overflow-hidden text-left transition-all duration-150 hover:border-brand-green/50 hover:shadow-[0_10px_28px_rgba(15,41,26,0.1)]"
       >
         {inner}
       </button>
     );
   }
 
-  return <Surface className="p-4 sm:p-5">{inner}</Surface>;
+  return (
+    <Surface className="flex h-full flex-col overflow-hidden">{inner}</Surface>
+  );
+}
+
+export function DashboardHero({
+  eyebrow,
+  title,
+  description,
+  actions,
+}: {
+  eyebrow: string;
+  title: string;
+  description: string;
+  actions?: ReactNode;
+}) {
+  return (
+    <div className="bg-grad-hero flex flex-col gap-3 rounded-xl border border-sage-500 px-5 py-4 shadow-[0_4px_16px_rgba(15,41,26,0.04)] sm:flex-row sm:items-center sm:justify-between">
+      <div className="min-w-0">
+        <div className="flex flex-col gap-0.5 text-[11px] sm:flex-row sm:flex-wrap sm:items-center sm:gap-2">
+          <span className="font-semibold uppercase tracking-wider text-dusad-green-700">
+            {eyebrow}
+          </span>
+          <span className="hidden text-sage-700 sm:inline" aria-hidden="true">
+            ·
+          </span>
+          <span className="font-medium text-brand-orange-text">Demonstration Data</span>
+        </div>
+        <h2 className="mt-1 font-display text-lg font-semibold text-sage-900 sm:text-xl">
+          {title}
+        </h2>
+        <p className="mt-0.5 text-xs text-sage-700">{description}</p>
+      </div>
+      {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+    </div>
+  );
 }
 
 export function DemoDataNote({ scopeLabel }: { scopeLabel: string }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-charcoal-200 bg-white px-4 py-2.5 text-xs text-charcoal-600">
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-sage-500 bg-white px-4 py-2.5 text-xs text-sage-800 shadow-[0_2px_10px_rgba(15,41,26,0.03)]">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="font-semibold text-brand-gold-text">Demonstration Data</span>
-        <span aria-hidden="true">·</span>
+        <span className="font-semibold text-brand-orange-text">Demonstration Data</span>
+        <span aria-hidden="true" className="text-sage-500">
+          ·
+        </span>
         <span>
           {scopeLabel} All figures are calculated live from fictional browser-side records.
         </span>
@@ -64,14 +134,20 @@ export function DemoDataNote({ scopeLabel }: { scopeLabel: string }) {
 }
 
 export function PriorityText({ priority }: { priority: TaskPriority }) {
-  const color =
+  const style =
     priority === 'High'
-      ? 'text-status-danger'
+      ? 'text-status-danger bg-status-danger/8 border-status-danger/20'
       : priority === 'Medium'
-        ? 'text-status-warning'
-        : 'text-charcoal-600';
+        ? 'text-brand-orange-text bg-brand-orange-soft border-dusad-warm-200'
+        : 'text-sage-800 bg-sage-100 border-sage-500';
 
-  return <span className={`text-xs font-semibold ${color}`}>{priority}</span>;
+  return (
+    <span
+      className={`inline-flex items-center rounded-md border px-1.5 py-0.5 text-[11px] font-semibold leading-none ${style}`}
+    >
+      {priority}
+    </span>
+  );
 }
 
 export function StatusText({ status, overdue }: { status: TaskStatus; overdue?: boolean }) {
@@ -80,15 +156,177 @@ export function StatusText({ status, overdue }: { status: TaskStatus; overdue?: 
     : status === 'Completed'
       ? 'text-status-success'
       : status === 'Under Review' || status === 'Changes Requested'
-        ? 'text-status-warning'
+        ? 'text-dusad-warm-700'
         : status === 'In Progress'
-          ? 'text-status-info'
-          : 'text-charcoal-700';
+          ? 'text-dusad-green-700'
+          : 'text-sage-800';
 
   return (
     <span className={`text-xs font-semibold ${color}`}>
       {overdue ? `${status} (Overdue)` : status}
     </span>
+  );
+}
+
+export function TaskStatusBreakdownBar({
+  summary,
+  title = 'Task Status Distribution',
+  subtitle = 'Live breakdown across workflow statuses',
+  columns = 3,
+}: {
+  summary: TaskSummaryMetrics;
+  title?: string;
+  subtitle?: string;
+  columns?: 2 | 3;
+}) {
+  const segments = [
+    { key: 'completed', label: 'Completed', count: summary.completed, color: '#008A2E' },
+    { key: 'progress', label: 'In Progress', count: summary.inProgress, color: '#7BC943' },
+    { key: 'review', label: 'Under Review', count: summary.awaitingApproval, color: '#F58634' },
+    { key: 'returned', label: 'Returned', count: summary.returned, color: '#ED3237' },
+    { key: 'hold', label: 'On Hold', count: summary.onHold, color: '#647A6D' },
+    { key: 'open', label: 'Not Started', count: summary.notStarted, color: '#CFE0D4' },
+  ];
+
+  const total = summary.total;
+
+  return (
+    <Surface className="flex h-full flex-col overflow-hidden">
+      <PanelHeader
+        title={title}
+        subtitle={subtitle}
+        action={
+          <span className="font-mono text-xs font-semibold tabular-nums text-dusad-green-700">
+            {summary.completionRate}% complete
+          </span>
+        }
+      />
+      <div className="flex flex-1 flex-col justify-between gap-4 p-5">
+        <div>
+          {total === 0 ? (
+            <div className="flex h-4 w-full items-center justify-center rounded-full bg-sage-300/70 text-[10px] font-medium text-sage-700">
+              No tasks in scope
+            </div>
+          ) : (
+            <div
+              role="img"
+              aria-label={`Task breakdown across ${total} tasks`}
+              className="flex h-3.5 w-full overflow-hidden rounded-full bg-sage-300/70"
+            >
+              {segments.map((seg) => {
+                if (seg.count === 0) return null;
+                const pct = (seg.count / total) * 100;
+                return (
+                  <div
+                    key={seg.key}
+                    title={`${seg.label}: ${seg.count} (${Math.round(pct)}%)`}
+                    style={{ width: `${pct}%`, backgroundColor: seg.color }}
+                    className="h-full transition-[width] duration-300 first:rounded-l-full last:rounded-r-full"
+                  />
+                );
+              })}
+            </div>
+          )}
+
+          <dl
+            className={`mt-4 grid gap-x-4 gap-y-2.5 ${
+              columns === 2 ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-2 sm:grid-cols-3'
+            }`}
+          >
+            {segments.map((seg) => {
+              const pct = total === 0 ? 0 : Math.round((seg.count / total) * 100);
+              return (
+                <div
+                  key={seg.key}
+                  className="flex items-center justify-between gap-2 rounded-lg border border-sage-300/80 bg-sage-100/60 px-2.5 py-2"
+                >
+                  <dt className="flex min-w-0 items-center gap-2 text-xs text-sage-800">
+                    <span
+                      className="h-2.5 w-2.5 shrink-0 rounded-[3px]"
+                      style={{ backgroundColor: seg.color }}
+                      aria-hidden="true"
+                    />
+                    <span className="truncate">{seg.label}</span>
+                  </dt>
+                  <dd className="shrink-0 font-mono text-xs font-semibold tabular-nums text-sage-900">
+                    {seg.count}
+                    <span className="ml-1 text-[10px] font-normal text-sage-700">({pct}%)</span>
+                  </dd>
+                </div>
+              );
+            })}
+          </dl>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-sage-300 pt-3 text-[11px] text-sage-700">
+          <span>
+            Verified completions:{' '}
+            <strong className="font-mono tabular-nums text-status-success">
+              {summary.verifiedCompleted}
+            </strong>{' '}
+            of{' '}
+            <strong className="font-mono tabular-nums text-sage-900">{summary.completed}</strong>
+          </span>
+          <span>
+            Past deadline:{' '}
+            <strong className="font-mono tabular-nums text-status-danger">
+              {summary.overdue}
+            </strong>
+          </span>
+        </div>
+      </div>
+    </Surface>
+  );
+}
+
+export function DepartmentCompletionChart({
+  rows,
+  onViewAll,
+}: {
+  rows: DepartmentSummaryRow[];
+  onViewAll?: () => void;
+}) {
+  return (
+    <Surface className="flex h-full flex-col overflow-hidden">
+      <PanelHeader
+        title="Department Completion Snapshot"
+        subtitle="Percentage of completed tasks by department"
+        action={
+          onViewAll && (
+            <button
+              type="button"
+              onClick={onViewAll}
+              className="inline-flex min-h-8 items-center text-xs font-semibold text-brand-green hover:underline"
+            >
+              View Performance
+            </button>
+          )
+        }
+      />
+      <div className="flex flex-1 flex-col justify-center gap-3 p-5">
+        {rows.length === 0 ? (
+          <p className="py-4 text-center text-xs text-sage-700">No department data matches.</p>
+        ) : (
+          rows.map((row) => (
+            <div key={row.departmentId} className="flex flex-col gap-1">
+              <div className="flex items-baseline justify-between gap-2 text-xs">
+                <span className="truncate font-medium text-sage-900">{row.departmentName}</span>
+                <span className="shrink-0 font-mono text-[11px] tabular-nums text-sage-700">
+                  {row.completed}/{row.total} ·{' '}
+                  <strong className="text-dusad-green-700">{row.completionPercent}%</strong>
+                </span>
+              </div>
+              <div className="h-2 w-full overflow-hidden rounded-full bg-sage-300/80">
+                <div
+                  className="bg-grad-leaf h-full rounded-full transition-[width] duration-300"
+                  style={{ width: `${row.completionPercent}%` }}
+                />
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+    </Surface>
   );
 }
 
@@ -106,11 +344,11 @@ export function TaskCompactList({
   onSelectTask: (task: TaskRecord) => void;
 }) {
   if (tasks.length === 0) {
-    return <p className="px-6 py-8 text-center text-sm text-charcoal-500">{emptyText}</p>;
+    return <p className="px-5 py-7 text-center text-xs text-sage-700">{emptyText}</p>;
   }
 
   return (
-    <ul className="divide-y divide-charcoal-100">
+    <ul className="divide-y divide-sage-300/80">
       {tasks.map((task) => {
         const overdue = task.status !== 'Completed' && task.dueDate < todayIso;
         return (
@@ -118,25 +356,33 @@ export function TaskCompactList({
             <button
               type="button"
               onClick={() => onSelectTask(task)}
-              className="flex w-full flex-col gap-1.5 px-6 py-3.5 text-left transition-colors hover:bg-charcoal-50/70 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
+              className="group flex w-full items-center justify-between gap-3 px-5 py-3 text-left transition-colors hover:bg-sage-100/85"
             >
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium text-charcoal-900">{task.title}</p>
-                <p className="mt-0.5 truncate text-xs text-charcoal-500">
-                  <span className="font-mono tabular-nums">{task.id}</span> · {getSubtitle(task)}
+                <p className="truncate text-sm font-medium text-sage-900 group-hover:text-dusad-green-700">
+                  {task.title}
                 </p>
+                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-sage-700">
+                  <span className="font-mono text-[11px] tabular-nums">{task.id}</span>
+                  <span aria-hidden="true">·</span>
+                  <span className="truncate">{getSubtitle(task)}</span>
+                </div>
+                <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs">
+                  <PriorityText priority={task.priority} />
+                  <StatusText status={task.status} overdue={overdue} />
+                  <span
+                    className={`font-mono text-[11px] tabular-nums ${
+                      overdue ? 'font-semibold text-status-danger' : 'text-sage-700'
+                    }`}
+                  >
+                    Due {task.dueDate}
+                  </span>
+                </div>
               </div>
-              <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-                <PriorityText priority={task.priority} />
-                <span className="text-charcoal-300" aria-hidden="true">
-                  ·
-                </span>
-                <StatusText status={task.status} overdue={overdue} />
-                <span className="text-charcoal-300" aria-hidden="true">
-                  ·
-                </span>
-                <span className="font-mono tabular-nums text-charcoal-600">{task.dueDate}</span>
-              </div>
+              <ChevronRight
+                className="h-4 w-4 shrink-0 text-sage-500 transition-transform group-hover:translate-x-0.5 group-hover:text-brand-green"
+                aria-hidden="true"
+              />
             </button>
           </li>
         );
@@ -149,16 +395,25 @@ export function PanelHeader({
   title,
   subtitle,
   action,
+  icon,
 }: {
   title: string;
   subtitle?: string;
   action?: ReactNode;
+  icon?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-2 border-b border-charcoal-100 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
-      <div>
-        <h2 className="text-base font-semibold text-charcoal-900">{title}</h2>
-        {subtitle && <p className="mt-0.5 text-xs text-charcoal-500">{subtitle}</p>}
+    <div className="flex flex-col gap-2 border-b border-sage-300 bg-sage-100/45 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex min-w-0 items-start gap-2.5">
+        {icon && (
+          <span className="mt-0.5 shrink-0 text-brand-green" aria-hidden="true">
+            {icon}
+          </span>
+        )}
+        <div className="min-w-0">
+          <h2 className="text-sm font-semibold text-sage-900 sm:text-[15px]">{title}</h2>
+          {subtitle && <p className="mt-0.5 text-xs text-sage-700">{subtitle}</p>}
+        </div>
       </div>
       {action && <div className="shrink-0">{action}</div>}
     </div>

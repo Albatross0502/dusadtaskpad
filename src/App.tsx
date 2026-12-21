@@ -1268,10 +1268,10 @@ export default function App() {
       {feedback && (
         <div
           role={feedback.type === 'error' ? 'alert' : 'status'}
-          className={`mb-5 flex items-center justify-between gap-3 rounded-lg border px-4 py-3 text-sm ${
+          className={`anim-banner-enter mb-5 flex items-center justify-between gap-3 rounded-lg border px-4 py-3 text-sm ${
             feedback.type === 'success'
-              ? 'border-brand-green/25 bg-brand-green-soft text-brand-green-text'
-              : 'border-red-200 bg-red-50 text-status-danger'
+              ? 'border-brand-green/25 bg-dusad-green-100 text-dusad-green-700'
+              : 'border-status-danger/35 bg-status-danger/8 text-status-danger'
           }`}
         >
           <div className="flex items-center gap-2">

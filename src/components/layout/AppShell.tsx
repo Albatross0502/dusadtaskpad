@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
   BarChart3,
   Bell,
@@ -18,6 +18,8 @@ import {
   LogOut,
   Menu,
   MessageSquare,
+  PanelLeftClose,
+  PanelLeftOpen,
   Paperclip,
   Search,
   Settings,
@@ -35,6 +37,7 @@ import type {
 } from '../../types/domain';
 import { formatHeaderDate, searchNavigation } from '../../utils/navigation';
 import { CompanyLogo } from '../ui/CompanyLogo';
+import { Tooltip } from '../ui/Tooltip';
 
 const ICON_MAP: Record<NavGroupConfig['iconName'], typeof LayoutDashboard> = {
   LayoutDashboard,
@@ -88,6 +91,7 @@ export function AppShell({
   children,
 }: AppShellProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [expandedGroupIds, setExpandedGroupIds] = useState<string[]>([activeGroup.id]);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
@@ -96,6 +100,19 @@ export function AppShell({
 
   const searchResults = searchNavigation(visibleGroups, searchQuery);
   const formattedDate = formatHeaderDate(new Date());
+
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setNotificationsOpen(false);
+        setProfileMenuOpen(false);
+        setSearchFocused(false);
+        setMobileMenuOpen(false);
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
 
   function toggleGroup(groupId: string) {
     setExpandedGroupIds((prev) =>
@@ -119,10 +136,18 @@ export function AppShell({
     setSearchFocused(false);
   }
 
-  const hasOpenPopover = notificationsOpen || profileMenuOpen || (searchFocused && searchQuery.trim().length > 0);
+  const hasOpenPopover =
+    notificationsOpen || profileMenuOpen || (searchFocused && searchQuery.trim().length > 0);
 
   return (
-    <div className="flex min-h-screen bg-charcoal-50 text-charcoal-900 print:bg-white">
+    <div className="flex min-h-screen bg-[#EEF5F0] text-sage-900 print:bg-white">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-lg focus:bg-dusad-green-900 focus:px-4 focus:py-2.5 focus:text-sm focus:font-semibold focus:text-white focus:shadow-lg"
+      >
+        Skip to main content
+      </a>
+
       {/* Click-outside backdrop for header popovers */}
       {hasOpenPopover && (
         <button
@@ -139,44 +164,81 @@ export function AppShell({
           type="button"
           aria-label="Close navigation menu"
           onClick={() => setMobileMenuOpen(false)}
-          className="fixed inset-0 z-30 bg-charcoal-950/60 lg:hidden"
+          className="anim-backdrop-enter fixed inset-0 z-30 bg-dusad-green-900/55 backdrop-blur-[1px] lg:hidden"
         />
       )}
 
-      {/* Persistent Left Sidebar */}
+      {/* Persistent Left Sidebar (Deep Pine Green #0F291A + Soft Mint White #DCECE1) */}
       <aside
         aria-label="Main navigation"
-        className={`no-print fixed inset-y-0 left-0 z-40 flex w-72 flex-col bg-charcoal-900 text-white transition-transform duration-200 lg:static lg:w-64 lg:translate-x-0 ${
-          mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
-        }`}
+        className={`no-print fixed inset-y-0 left-0 z-40 flex flex-col bg-dusad-green-900 text-[#DCECE1] transition-[transform,width,visibility] duration-200 ease-out lg:visible lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${
+          sidebarCollapsed ? 'w-72 lg:w-[74px]' : 'w-72 lg:w-64'
+        } ${mobileMenuOpen ? 'visible translate-x-0' : 'invisible -translate-x-full'}`}
       >
-        <div className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-4">
+        {/* Subtle fresh leaf top accent bar */}
+        <div className="bg-grad-leaf h-[3px] w-full shrink-0" aria-hidden="true" />
+
+        {/* Brand Area */}
+        <div
+          className={`flex items-center border-b border-white/10 py-3.5 ${
+            sidebarCollapsed ? 'justify-between px-4 lg:justify-center lg:px-2' : 'justify-between gap-2 px-4'
+          }`}
+        >
           <button
             type="button"
             onClick={() => handleSelectRoute(visibleGroups[0].items[0].id, visibleGroups[0].id)}
             className="flex min-w-0 items-center gap-3 text-left"
           >
             <CompanyLogo size="sm" />
-            <div className="min-w-0">
+            <div className={`min-w-0 ${sidebarCollapsed ? 'lg:hidden' : ''}`}>
               <p className="truncate font-display text-sm font-semibold tracking-wide text-white">
                 {APP_NAME}
               </p>
-              <p className="truncate text-[11px] text-charcoal-300">Demo Mode</p>
+              <p className="truncate text-[11px] text-[#9FC0AA]">Demo Workspace</p>
             </div>
           </button>
+
           <button
             type="button"
             aria-label="Close navigation drawer"
             onClick={() => setMobileMenuOpen(false)}
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-charcoal-300 hover:bg-white/10 hover:text-white lg:hidden"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[#DCECE1] transition-colors hover:bg-white/10 hover:text-white lg:hidden"
           >
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
+
+          {!sidebarCollapsed && (
+            <button
+              type="button"
+              aria-label="Collapse sidebar"
+              title="Collapse sidebar"
+              onClick={() => setSidebarCollapsed(true)}
+              className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#9FC0AA] transition-colors hover:bg-white/10 hover:text-white lg:inline-flex"
+            >
+              <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+            </button>
+          )}
         </div>
 
+        {/* Expand toggle when collapsed on desktop */}
+        {sidebarCollapsed && (
+          <div className="hidden justify-center border-b border-white/10 py-2 lg:flex">
+            <Tooltip label="Expand sidebar" position="right">
+              <button
+                type="button"
+                aria-label="Expand sidebar"
+                onClick={() => setSidebarCollapsed(false)}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#9FC0AA] transition-colors hover:bg-white/10 hover:text-white"
+              >
+                <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </Tooltip>
+          </div>
+        )}
+
         {/* Scrollable 13-Group Navigation */}
-        <nav className="flex-1 overflow-y-auto px-3 py-4">
-          <div className="flex flex-col gap-1">
+        <nav className={`flex-1 overflow-y-auto py-3 ${sidebarCollapsed ? 'px-3 lg:px-2' : 'px-3'}`}>
+          <div className="flex flex-col gap-0.5">
             {visibleGroups.map((group) => {
               const Icon = ICON_MAP[group.iconName];
               const isExpanded =
@@ -185,34 +247,53 @@ export function AppShell({
 
               return (
                 <div key={group.id} className="flex flex-col">
+                  {/* Expanded label button (mobile always, desktop when not collapsed) */}
                   <button
                     type="button"
                     aria-expanded={isExpanded}
-                    onClick={() => toggleGroup(group.id)}
-                    className={`flex min-h-9 items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm font-medium transition-colors ${
+                    onClick={() => {
+                      if (sidebarCollapsed && window.innerWidth >= 1024) {
+                        handleSelectRoute(group.items[0].id, group.id);
+                      } else {
+                        toggleGroup(group.id);
+                      }
+                    }}
+                    title={sidebarCollapsed ? group.label : undefined}
+                    className={`flex min-h-9 items-center rounded-lg px-2.5 py-1.5 text-left text-[13px] font-medium transition-colors ${
+                      sidebarCollapsed ? 'justify-between lg:justify-center' : 'justify-between gap-2'
+                    } ${
                       isGroupActive
-                        ? 'text-white'
-                        : 'text-charcoal-300 hover:bg-white/5 hover:text-white'
+                        ? 'bg-white/8 text-white'
+                        : 'text-[#DCECE1]/90 hover:bg-white/7 hover:text-white'
                     }`}
                   >
-                    <span className="flex min-w-0 items-center gap-2.5">
+                    <span className={`flex min-w-0 items-center ${sidebarCollapsed ? 'gap-2.5 lg:gap-0' : 'gap-2.5'}`}>
                       <Icon
                         className={`h-4 w-4 shrink-0 ${
-                          isGroupActive ? 'text-brand-gold' : 'text-charcoal-400'
+                          isGroupActive ? 'text-brand-lime' : 'text-[#9FC0AA]'
                         }`}
                         aria-hidden="true"
                       />
-                      <span className="truncate">{group.label}</span>
+                      <span className={`truncate ${sidebarCollapsed ? 'lg:hidden' : ''}`}>
+                        {group.label}
+                      </span>
                     </span>
-                    {isExpanded ? (
-                      <ChevronDown className="h-3.5 w-3.5 shrink-0 text-charcoal-400" aria-hidden="true" />
-                    ) : (
-                      <ChevronRight className="h-3.5 w-3.5 shrink-0 text-charcoal-400" aria-hidden="true" />
-                    )}
+                    <span className={sidebarCollapsed ? 'lg:hidden' : ''}>
+                      <ChevronRight
+                        className={`h-3.5 w-3.5 shrink-0 text-[#9FC0AA] transition-transform duration-150 ${
+                          isExpanded ? 'rotate-90' : ''
+                        }`}
+                        aria-hidden="true"
+                      />
+                    </span>
                   </button>
 
                   {isExpanded && (
-                    <div className="ml-6 mt-0.5 flex flex-col gap-0.5 border-l border-white/10 pl-2.5 pb-1.5">
+                    <div
+                      className={`anim-collapse-enter ml-5 mt-0.5 flex flex-col gap-0.5 border-l border-[#7BC943]/25 pb-1.5 pl-2.5 ${
+                        sidebarCollapsed ? 'lg:hidden' : ''
+                      }`}
+                    >
                       {group.items.map((item) => {
                         const isActive = item.id === activeItem.id;
                         return (
@@ -223,8 +304,8 @@ export function AppShell({
                             onClick={() => handleSelectRoute(item.id, group.id)}
                             className={`flex min-h-8 items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-xs transition-colors ${
                               isActive
-                                ? 'bg-charcoal-800 font-semibold text-white ring-1 ring-brand-gold/40'
-                                : 'text-charcoal-300 hover:bg-white/5 hover:text-white'
+                                ? 'bg-brand-green/35 font-semibold text-white ring-1 ring-brand-lime/45'
+                                : 'text-[#DCECE1]/85 hover:bg-white/7 hover:text-white'
                             }`}
                           >
                             <span className="truncate">{item.label}</span>
@@ -240,16 +321,25 @@ export function AppShell({
         </nav>
 
         {/* Sidebar Footer */}
-        <div className="border-t border-white/10 px-4 py-3">
+        <div className="border-t border-white/10 px-3 py-3">
           <button
             type="button"
             onClick={onOpenFoundation}
-            className="flex min-h-9 w-full items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-charcoal-300 transition-colors hover:bg-white/5 hover:text-white"
+            title={sidebarCollapsed ? 'Foundation Archive' : undefined}
+            className={`flex min-h-9 w-full items-center rounded-lg px-2 py-1.5 text-xs font-medium text-[#DCECE1]/90 transition-colors hover:bg-white/8 hover:text-white ${
+              sidebarCollapsed ? 'gap-2 lg:justify-center' : 'gap-2'
+            }`}
           >
-            <Layers className="h-3.5 w-3.5 shrink-0 text-brand-gold" aria-hidden="true" />
-            <span className="truncate">Foundation Archive</span>
+            <Layers className="h-3.5 w-3.5 shrink-0 text-brand-lime" aria-hidden="true" />
+            <span className={`truncate ${sidebarCollapsed ? 'lg:hidden' : ''}`}>
+              Foundation Archive
+            </span>
           </button>
-          <p className="mt-2 truncate px-2 text-[11px] text-charcoal-400">
+          <p
+            className={`mt-2 truncate px-2 text-[11px] text-[#9FC0AA] ${
+              sidebarCollapsed ? 'lg:hidden' : ''
+            }`}
+          >
             {COMPANY_NAME}
           </p>
         </div>
@@ -258,42 +348,47 @@ export function AppShell({
       {/* Main Column */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Top Header */}
-        <header className="no-print sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-charcoal-100 bg-white px-4 sm:px-6">
+        <header className="no-print sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-sage-500 bg-white px-4 shadow-[0_2px_12px_rgba(15,41,26,0.04)] sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
               aria-label="Open navigation menu"
               onClick={() => setMobileMenuOpen(true)}
-              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-charcoal-200 text-charcoal-700 hover:bg-charcoal-50 lg:hidden"
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-sage-500 bg-white text-sage-800 transition-colors hover:bg-sage-100 lg:hidden"
             >
               <Menu className="h-5 w-5" aria-hidden="true" />
             </button>
             <div className="min-w-0">
-              <nav aria-label="Breadcrumb" className="hidden items-center gap-1.5 text-[11px] text-charcoal-500 sm:flex">
+              <nav
+                aria-label="Breadcrumb"
+                className="hidden items-center gap-1.5 text-[11px] text-sage-700 sm:flex"
+              >
                 <button
                   type="button"
                   onClick={() => handleSelectRoute(activeGroup.items[0].id, activeGroup.id)}
-                  className="hover:text-charcoal-900"
+                  className="transition-colors hover:text-brand-green"
                 >
                   {activeGroup.label}
                 </button>
                 <span aria-hidden="true">/</span>
-                <span className="truncate text-charcoal-700">{activeItem.label}</span>
+                <span aria-current="page" className="truncate font-medium text-sage-900">
+                  {activeItem.label}
+                </span>
               </nav>
-              <h1 className="truncate font-display text-base font-semibold text-charcoal-900 sm:text-lg">
+              <h1 className="truncate font-display text-base font-semibold text-sage-900 sm:text-lg">
                 {activeItem.label}
               </h1>
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+          <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
             {/* Global Search */}
             <div className="relative hidden md:block">
               <label htmlFor="global-nav-search" className="sr-only">
                 Search screens and modules
               </label>
               <Search
-                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-charcoal-400"
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-sage-700"
                 aria-hidden="true"
               />
               <input
@@ -307,33 +402,33 @@ export function AppShell({
                 }}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search screens..."
-                className="h-9 w-52 rounded-lg border border-charcoal-200 bg-charcoal-50 pl-9 pr-3 text-xs text-charcoal-900 placeholder:text-charcoal-400 transition-colors focus:border-brand-green focus:bg-white lg:w-64"
+                className="h-9 w-40 rounded-lg border border-sage-500 bg-sage-100 pl-9 pr-3 text-xs text-sage-900 placeholder:text-sage-700/80 transition-colors focus:border-brand-green focus:bg-white focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none lg:w-64"
               />
 
               {searchFocused && searchQuery.trim().length > 0 && (
                 <div
                   role="listbox"
                   aria-label="Navigation search results"
-                  className="absolute right-0 top-11 z-30 w-80 overflow-hidden rounded-xl border border-charcoal-200 bg-white shadow-lg"
+                  className="anim-dropdown-enter absolute right-0 top-11 z-30 w-80 overflow-hidden rounded-xl border border-sage-500 bg-white shadow-[var(--shadow-popover)]"
                 >
                   {searchResults.length === 0 ? (
-                    <p className="px-4 py-3 text-xs text-charcoal-500">
+                    <p className="px-4 py-3 text-xs text-sage-700">
                       No screens match &ldquo;{searchQuery.trim()}&rdquo; for your role.
                     </p>
                   ) : (
-                    <ul className="max-h-72 divide-y divide-charcoal-100 overflow-y-auto">
+                    <ul className="max-h-72 divide-y divide-sage-300 overflow-y-auto">
                       {searchResults.map(({ group, item }) => (
                         <li key={item.id}>
                           <button
                             type="button"
                             onClick={() => handleSelectRoute(item.id, group.id)}
-                            className="flex w-full flex-col items-start px-4 py-2.5 text-left hover:bg-charcoal-50"
+                            className="flex w-full flex-col items-start px-4 py-2.5 text-left transition-colors hover:bg-sage-100"
                           >
-                            <span className="text-xs font-semibold text-charcoal-900">
+                            <span className="text-xs font-semibold text-sage-900">
                               {item.label}
                             </span>
-                            <span className="mt-0.5 text-[11px] text-charcoal-500">
-                              {group.label} · Phase {item.phase}
+                            <span className="mt-0.5 text-[11px] text-sage-700">
+                              {group.label} · {item.phase}
                             </span>
                           </button>
                         </li>
@@ -345,7 +440,7 @@ export function AppShell({
             </div>
 
             {/* Current Date */}
-            <span className="hidden whitespace-nowrap font-mono text-xs tabular-nums text-charcoal-500 xl:inline">
+            <span className="hidden whitespace-nowrap rounded-lg border border-sage-300 bg-sage-100 px-2.5 py-1.5 font-mono text-[11px] font-medium tabular-nums text-sage-800 xl:inline">
               {formattedDate}
             </span>
 
@@ -364,7 +459,7 @@ export function AppShell({
                   setProfileMenuOpen(false);
                   setSearchFocused(false);
                 }}
-                className="relative inline-flex h-10 w-10 items-center justify-center rounded-lg border border-charcoal-200 text-charcoal-700 hover:bg-charcoal-50"
+                className="relative inline-flex h-10 w-10 items-center justify-center rounded-lg border border-sage-500 bg-white text-sage-800 transition-colors hover:bg-sage-100"
               >
                 <Bell className="h-4 w-4" aria-hidden="true" />
                 {unreadNotificationCount > 0 && (
@@ -375,9 +470,9 @@ export function AppShell({
               </button>
 
               {notificationsOpen && (
-                <div className="absolute right-0 top-12 z-40 w-80 overflow-hidden rounded-xl border border-charcoal-200 bg-white shadow-lg">
-                  <div className="flex items-center justify-between gap-2 border-b border-charcoal-100 px-4 py-3">
-                    <p className="text-sm font-semibold text-charcoal-900">
+                <div className="anim-dropdown-enter fixed left-3 right-3 top-[4.25rem] z-40 overflow-hidden rounded-xl border border-sage-500 bg-white shadow-[var(--shadow-popover)] sm:absolute sm:left-auto sm:right-0 sm:top-12 sm:w-80">
+                  <div className="flex items-center justify-between gap-2 border-b border-sage-300 bg-sage-100/70 px-4 py-3">
+                    <p className="text-sm font-semibold text-sage-900">
                       Notifications
                       {unreadNotificationCount > 0 && (
                         <span className="ml-1.5 font-mono text-xs font-medium tabular-nums text-status-danger">
@@ -397,27 +492,27 @@ export function AppShell({
                   </div>
 
                   {notifications.length === 0 ? (
-                    <p className="px-4 py-6 text-center text-xs text-charcoal-500">
+                    <p className="px-4 py-6 text-center text-xs text-sage-700">
                       No in-session alerts for your demo account yet.
                     </p>
                   ) : (
-                    <ul className="max-h-72 divide-y divide-charcoal-100 overflow-y-auto">
+                    <ul className="max-h-72 divide-y divide-sage-300 overflow-y-auto">
                       {notifications.slice(0, 5).map((item) => (
                         <li
                           key={item.id}
                           className={`px-4 py-3 ${
-                            item.read ? 'bg-white' : 'bg-brand-green-soft/35'
+                            item.read ? 'bg-white' : 'bg-dusad-green-100/55'
                           }`}
                         >
                           <div className="flex items-start justify-between gap-2">
-                            <span className="text-[11px] font-semibold text-charcoal-800">
+                            <span className="text-[11px] font-semibold text-sage-900">
                               {item.category}
                             </span>
-                            <span className="shrink-0 font-mono text-[10px] tabular-nums text-charcoal-400">
+                            <span className="shrink-0 font-mono text-[10px] tabular-nums text-sage-700">
                               {item.createdAt}
                             </span>
                           </div>
-                          <p className="mt-0.5 text-xs leading-snug text-charcoal-600">
+                          <p className="mt-0.5 text-xs leading-snug text-sage-800">
                             {item.message}
                           </p>
                           <div className="mt-1.5 flex items-center gap-3">
@@ -437,7 +532,7 @@ export function AppShell({
                               <button
                                 type="button"
                                 onClick={() => onMarkNotificationRead(item.id, true)}
-                                className="text-[11px] font-medium text-charcoal-500 hover:text-charcoal-900"
+                                className="text-[11px] font-medium text-sage-700 hover:text-sage-900"
                               >
                                 Mark read
                               </button>
@@ -448,7 +543,7 @@ export function AppShell({
                     </ul>
                   )}
 
-                  <div className="border-t border-charcoal-100 bg-charcoal-50/70 px-4 py-2.5">
+                  <div className="border-t border-sage-300 bg-sage-100/70 px-4 py-2.5">
                     <button
                       type="button"
                       onClick={() => handleSelectRoute('comm-notifications', 'communication')}
@@ -472,37 +567,42 @@ export function AppShell({
                   setNotificationsOpen(false);
                   setSearchFocused(false);
                 }}
-                className="inline-flex h-10 items-center gap-2 rounded-lg border border-charcoal-200 bg-white px-2.5 text-left hover:bg-charcoal-50"
+                className="inline-flex h-10 items-center gap-2 rounded-lg border border-sage-500 bg-white px-2.5 text-left transition-colors hover:bg-sage-100"
               >
-                <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-charcoal-900 font-display text-[11px] font-semibold text-white">
+                <span className="bg-grad-primary inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md font-display text-[11px] font-semibold text-white">
                   {currentUser.initials}
                 </span>
-                <span className="hidden min-w-0 sm:block">
-                  <span className="block max-w-32 truncate text-xs font-semibold text-charcoal-900">
+                <span className="hidden min-w-0 lg:block">
+                  <span className="block max-w-44 truncate text-xs font-semibold text-sage-900">
                     {currentUser.name}
                   </span>
-                  <span className="block max-w-32 truncate text-[11px] text-charcoal-500">
+                  <span className="block max-w-44 truncate text-[11px] text-sage-700">
                     {currentUser.roleLabel}
                   </span>
                 </span>
-                <ChevronDown className="h-3.5 w-3.5 shrink-0 text-charcoal-400" aria-hidden="true" />
+                <ChevronDown
+                  className={`h-3.5 w-3.5 shrink-0 text-sage-700 transition-transform duration-150 ${
+                    profileMenuOpen ? 'rotate-180' : ''
+                  }`}
+                  aria-hidden="true"
+                />
               </button>
 
               {profileMenuOpen && (
-                <div className="absolute right-0 top-12 z-40 w-72 overflow-hidden rounded-xl border border-charcoal-200 bg-white shadow-lg">
-                  <div className="border-b border-charcoal-100 px-4 py-3">
-                    <p className="truncate text-sm font-semibold text-charcoal-900">
+                <div className="anim-dropdown-enter fixed left-3 right-3 top-[4.25rem] z-40 overflow-hidden rounded-xl border border-sage-500 bg-white shadow-[var(--shadow-popover)] sm:absolute sm:left-auto sm:right-0 sm:top-12 sm:w-72">
+                  <div className="border-b border-sage-300 bg-sage-100/70 px-4 py-3">
+                    <p className="truncate text-sm font-semibold text-sage-900">
                       {currentUser.name}
                     </p>
-                    <p className="truncate text-xs text-charcoal-500">{currentUser.email}</p>
-                    <p className="mt-1 text-[11px] font-medium text-brand-gold-text">
+                    <p className="truncate text-xs text-sage-700">{currentUser.email}</p>
+                    <p className="mt-1 text-[11px] font-semibold text-brand-orange-text">
                       Demo Role: {currentUser.roleLabel}
                     </p>
                   </div>
 
                   {/* Quick Role Switcher */}
-                  <div className="border-b border-charcoal-100 px-3 py-2">
-                    <p className="px-1 pb-1.5 text-[11px] font-semibold text-charcoal-500">
+                  <div className="border-b border-sage-300 px-3 py-2">
+                    <p className="px-1 pb-1.5 text-[11px] font-semibold text-sage-700">
                       Switch Demonstration Role
                     </p>
                     <div className="flex flex-col gap-0.5">
@@ -518,8 +618,8 @@ export function AppShell({
                             }}
                             className={`flex items-center justify-between rounded-md px-2 py-1.5 text-left text-xs transition-colors ${
                               isCurrent
-                                ? 'bg-brand-green-soft font-semibold text-brand-green-text'
-                                : 'text-charcoal-700 hover:bg-charcoal-50'
+                                ? 'bg-dusad-green-100 font-semibold text-dusad-green-700'
+                                : 'text-sage-800 hover:bg-sage-100'
                             }`}
                           >
                             <span className="truncate">{demoUser.roleLabel}</span>
@@ -538,9 +638,9 @@ export function AppShell({
                       <button
                         type="button"
                         onClick={() => handleSelectRoute('admin-settings', 'administration')}
-                        className="flex min-h-9 w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-xs text-charcoal-700 hover:bg-charcoal-50"
+                        className="flex min-h-9 w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-xs text-sage-800 transition-colors hover:bg-sage-100"
                       >
-                        <Settings className="h-3.5 w-3.5 text-charcoal-400" aria-hidden="true" />
+                        <Settings className="h-3.5 w-3.5 text-sage-700" aria-hidden="true" />
                         <span>Profile &amp; Settings</span>
                       </button>
                     )}
@@ -550,7 +650,7 @@ export function AppShell({
                         setProfileMenuOpen(false);
                         onSimulateSessionExpiry();
                       }}
-                      className="flex min-h-9 w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-xs text-status-warning hover:bg-amber-50"
+                      className="flex min-h-9 w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-xs text-brand-orange-text transition-colors hover:bg-brand-orange-soft"
                     >
                       <Clock className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Simulate Session Expiry</span>
@@ -561,7 +661,7 @@ export function AppShell({
                         setProfileMenuOpen(false);
                         onSignOut();
                       }}
-                      className="flex min-h-9 w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-xs text-status-danger hover:bg-red-50"
+                      className="flex min-h-9 w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-xs text-status-danger transition-colors hover:bg-status-danger/8"
                     >
                       <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Sign Out</span>
@@ -574,13 +674,13 @@ export function AppShell({
         </header>
 
         {/* Mobile Search Bar */}
-        <div className="no-print relative z-10 border-b border-charcoal-100 bg-white px-4 py-2 md:hidden">
+        <div className="no-print relative z-10 border-b border-sage-500 bg-white px-4 py-2 md:hidden">
           <div className="relative">
             <label htmlFor="mobile-nav-search" className="sr-only">
               Search screens and modules
             </label>
             <Search
-              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-charcoal-400"
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-sage-700"
               aria-hidden="true"
             />
             <input
@@ -594,28 +694,28 @@ export function AppShell({
               }}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search screens..."
-              className="h-9 w-full rounded-lg border border-charcoal-200 bg-charcoal-50 pl-9 pr-3 text-xs text-charcoal-900 placeholder:text-charcoal-400 focus:border-brand-green focus:bg-white"
+              className="h-9 w-full rounded-lg border border-sage-500 bg-sage-100 pl-9 pr-3 text-xs text-sage-900 placeholder:text-sage-700/80 focus:border-brand-green focus:bg-white focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none"
             />
             {searchFocused && searchQuery.trim().length > 0 && (
-              <div className="absolute left-0 right-0 top-10 z-30 overflow-hidden rounded-xl border border-charcoal-200 bg-white shadow-lg">
+              <div className="anim-dropdown-enter absolute left-0 right-0 top-10 z-30 overflow-hidden rounded-xl border border-sage-500 bg-white shadow-[var(--shadow-popover)]">
                 {searchResults.length === 0 ? (
-                  <p className="px-4 py-3 text-xs text-charcoal-500">
+                  <p className="px-4 py-3 text-xs text-sage-700">
                     No screens match &ldquo;{searchQuery.trim()}&rdquo;.
                   </p>
                 ) : (
-                  <ul className="max-h-60 divide-y divide-charcoal-100 overflow-y-auto">
+                  <ul className="max-h-60 divide-y divide-sage-300 overflow-y-auto">
                     {searchResults.map(({ group, item }) => (
                       <li key={item.id}>
                         <button
                           type="button"
                           onClick={() => handleSelectRoute(item.id, group.id)}
-                          className="flex w-full flex-col items-start px-4 py-2.5 text-left hover:bg-charcoal-50"
+                          className="flex w-full flex-col items-start px-4 py-2.5 text-left transition-colors hover:bg-sage-100"
                         >
-                          <span className="text-xs font-semibold text-charcoal-900">
+                          <span className="text-xs font-semibold text-sage-900">
                             {item.label}
                           </span>
-                          <span className="text-[11px] text-charcoal-500">
-                            {group.label} · Phase {item.phase}
+                          <span className="text-[11px] text-sage-700">
+                            {group.label} · {item.phase}
                           </span>
                         </button>
                       </li>
@@ -628,8 +728,14 @@ export function AppShell({
         </div>
 
         {/* Workspace Content */}
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 lg:py-8 print:max-w-none print:p-0">
-          {children}
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 focus:outline-none sm:px-6 lg:py-8 print:max-w-none print:p-0"
+        >
+          <div key={activeItem.id} className="anim-page-enter">
+            {children}
+          </div>
         </main>
       </div>
     </div>

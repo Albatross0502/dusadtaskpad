@@ -29,7 +29,7 @@ export function ApprovalsSubNav({
     <div
       role="tablist"
       aria-label="Approval queues"
-      className="flex flex-wrap items-center gap-1.5 border-b border-charcoal-200 pb-3"
+      className="flex flex-wrap items-center gap-1.5 border-b border-sage-300 pb-3"
     >
       {tabs
         .filter((t) => t.visible)
@@ -44,14 +44,14 @@ export function ApprovalsSubNav({
               onClick={() => onNavigate(tab.id)}
               className={`inline-flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-colors ${
                 active
-                  ? 'border-brand-green bg-brand-green-soft text-brand-green-text'
-                  : 'border-charcoal-200 bg-white text-charcoal-600 hover:bg-charcoal-50 hover:text-charcoal-900'
+                  ? 'border-brand-green bg-dusad-green-100 text-dusad-green-700'
+                  : 'border-sage-500/80 bg-white text-sage-800 hover:bg-sage-100 hover:text-sage-900'
               }`}
             >
               <span>{tab.label}</span>
               <span
                 className={`tabular-nums ${
-                  active ? 'text-brand-green-text/80' : 'text-charcoal-400'
+                  active ? 'font-semibold text-dusad-green-700/85' : 'text-sage-700'
                 }`}
               >
                 {tab.count}

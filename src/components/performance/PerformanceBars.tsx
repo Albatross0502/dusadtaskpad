@@ -2,10 +2,10 @@ import type { DistributionItem } from '../../utils/performance';
 
 const BAR_FILL: Record<DistributionItem['tone'], string> = {
   green: 'bg-brand-green',
-  gold: 'bg-brand-gold',
+  gold: 'bg-dusad-warm-500',
   danger: 'bg-status-danger',
-  info: 'bg-status-info',
-  slate: 'bg-charcoal-500',
+  info: 'bg-brand-lime',
+  slate: 'bg-sage-500',
 };
 
 interface BarListProps {
@@ -25,7 +25,7 @@ export function HorizontalBarList({
   emptyLabel = 'No records available for the selected window.',
 }: BarListProps) {
   if (items.length === 0) {
-    return <p className="py-4 text-sm text-charcoal-500">{emptyLabel}</p>;
+    return <p className="py-4 text-sm text-sage-700">{emptyLabel}</p>;
   }
 
   return (
@@ -36,17 +36,17 @@ export function HorizontalBarList({
           <li key={item.id} className="flex flex-col gap-1.5">
             <div className="flex items-baseline justify-between gap-3">
               <div className="min-w-0">
-                <p className="truncate text-sm font-medium text-charcoal-900">{item.label}</p>
+                <p className="truncate text-sm font-medium text-sage-900">{item.label}</p>
                 {item.sublabel && (
-                  <p className="truncate text-[11px] text-charcoal-500">{item.sublabel}</p>
+                  <p className="truncate text-[11px] text-sage-700">{item.sublabel}</p>
                 )}
               </div>
-              <span className="shrink-0 font-mono text-xs tabular-nums text-charcoal-700">
+              <span className="shrink-0 font-mono text-xs font-medium tabular-nums text-sage-800">
                 {item.valueText}
               </span>
             </div>
             <div
-              className="h-2 w-full overflow-hidden rounded-full bg-charcoal-100"
+              className="h-2 w-full overflow-hidden rounded-full bg-sage-300/75"
               role="progressbar"
               aria-label={item.label}
               aria-valuenow={clamped}

@@ -1,7 +1,7 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
 import { Loader2 } from 'lucide-react';
 
-export type ButtonVariant = 'primary' | 'secondary' | 'dark' | 'ghost' | 'danger';
+export type ButtonVariant = 'primary' | 'secondary' | 'orange' | 'dark' | 'ghost' | 'danger';
 export type ButtonSize = 'sm' | 'md';
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -13,15 +13,17 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary:
-    'bg-brand-green text-white hover:bg-brand-green-hover border border-transparent',
+    'btn-primary-elevated text-white border border-transparent',
   secondary:
-    'bg-white text-charcoal-900 border border-charcoal-200 hover:bg-charcoal-50 hover:border-charcoal-300',
+    'bg-white text-sage-900 border border-sage-500 hover:bg-sage-100 hover:border-brand-green/50',
+  orange:
+    'bg-brand-orange text-white hover:bg-brand-orange-hover border border-transparent shadow-sm',
   dark:
-    'bg-charcoal-900 text-white hover:bg-charcoal-800 border border-transparent',
+    'bg-dusad-green-900 text-white hover:bg-dusad-green-900/90 border border-transparent',
   ghost:
-    'bg-transparent text-charcoal-600 hover:bg-charcoal-100 hover:text-charcoal-900 border border-transparent',
+    'bg-transparent text-sage-800 hover:bg-sage-300/70 hover:text-sage-900 border border-transparent',
   danger:
-    'bg-status-danger text-white hover:opacity-90 border border-transparent',
+    'bg-status-danger text-white hover:opacity-92 border border-transparent shadow-sm',
 };
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {
@@ -46,7 +48,7 @@ export function Button({
     <button
       type={type}
       disabled={isDisabled}
-      className={`inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-lg font-medium transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60 ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${className}`}
+      className={`inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-lg font-medium transition-all duration-150 enabled:active:scale-[0.985] disabled:cursor-not-allowed disabled:opacity-55 disabled:shadow-none ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${className}`}
       {...props}
     >
       {loading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : icon}

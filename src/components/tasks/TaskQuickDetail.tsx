@@ -3,6 +3,7 @@ import { ArrowLeft, Pencil, Trash2 } from 'lucide-react';
 import type { DemoDataset, TaskRecord } from '../../types/domain';
 import { isTaskOverdue } from '../../utils/dashboard';
 import { Button } from '../ui/Button';
+import { Modal } from '../ui/Modal';
 import { EmptyState, Surface } from '../ui/StateDisplay';
 import { PriorityText, StatusText } from '../dashboards/DashboardShared';
 
@@ -75,153 +76,149 @@ export function TaskQuickDetail({
       </div>
 
       <Surface className="p-6">
-        <p className="font-mono text-xs tabular-nums text-brand-gold-text">{task.id}</p>
-        <h2 className="mt-1 font-display text-xl font-semibold text-charcoal-900">{task.title}</h2>
+        <p className="font-mono text-xs font-semibold tabular-nums text-dusad-green-700">{task.id}</p>
+        <h2 className="mt-1 font-display text-xl font-semibold text-sage-900">{task.title}</h2>
         <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
           <PriorityText priority={task.priority} />
-          <span className="text-charcoal-300" aria-hidden="true">
+          <span className="text-sage-500" aria-hidden="true">
             ·
           </span>
           <StatusText status={task.status} overdue={overdue} />
-          <span className="text-charcoal-300" aria-hidden="true">
+          <span className="text-sage-500" aria-hidden="true">
             ·
           </span>
-          <span className="text-charcoal-600">{task.category}</span>
-          <span className="text-charcoal-300" aria-hidden="true">
+          <span className="text-sage-700">{task.category}</span>
+          <span className="text-sage-500" aria-hidden="true">
             ·
           </span>
-          <span className="text-charcoal-600">
+          <span className="text-sage-700">
             {dept}
             {task.subDepartment ? ` / ${task.subDepartment}` : ''}
           </span>
         </div>
 
-        <p className="mt-5 text-sm leading-relaxed text-charcoal-700">{task.instructions}</p>
+        <p className="mt-5 text-sm leading-relaxed text-sage-800">{task.instructions}</p>
 
         {task.returnReason && (
-          <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+          <div className="mt-4 rounded-lg border border-dusad-warm-200 bg-brand-orange-soft px-4 py-3 text-xs text-[#7A3B08]">
             <span className="font-semibold">Return reason:</span> {task.returnReason}
           </div>
         )}
 
-        <dl className="mt-6 grid grid-cols-1 gap-4 border-t border-charcoal-100 pt-5 text-sm sm:grid-cols-2 lg:grid-cols-3">
+        <dl className="mt-6 grid grid-cols-1 gap-4 border-t border-sage-500/60 pt-5 text-sm sm:grid-cols-2 lg:grid-cols-3">
           <div>
-            <dt className="text-xs text-charcoal-500">Primary Assignee</dt>
-            <dd className="mt-0.5 font-medium text-charcoal-900">{empName(task.assigneeId)}</dd>
+            <dt className="text-xs text-sage-700">Primary Assignee</dt>
+            <dd className="mt-0.5 font-medium text-sage-900">{empName(task.assigneeId)}</dd>
           </div>
           <div>
-            <dt className="text-xs text-charcoal-500">Reviewer</dt>
-            <dd className="mt-0.5 font-medium text-charcoal-900">{empName(task.reviewerId)}</dd>
+            <dt className="text-xs text-sage-700">Reviewer</dt>
+            <dd className="mt-0.5 font-medium text-sage-900">{empName(task.reviewerId)}</dd>
           </div>
           <div>
-            <dt className="text-xs text-charcoal-500">Created By</dt>
-            <dd className="mt-0.5 font-medium text-charcoal-900">{empName(task.creatorId)}</dd>
+            <dt className="text-xs text-sage-700">Created By</dt>
+            <dd className="mt-0.5 font-medium text-sage-900">{empName(task.creatorId)}</dd>
           </div>
           <div>
-            <dt className="text-xs text-charcoal-500">Start Date</dt>
-            <dd className="mt-0.5 font-mono text-xs tabular-nums text-charcoal-900">
+            <dt className="text-xs text-sage-700">Start Date</dt>
+            <dd className="mt-0.5 font-mono text-xs tabular-nums text-sage-900">
               {task.startDate}
             </dd>
           </div>
           <div>
-            <dt className="text-xs text-charcoal-500">Deadline</dt>
-            <dd className="mt-0.5 font-mono text-xs tabular-nums text-charcoal-900">
+            <dt className="text-xs text-sage-700">Deadline</dt>
+            <dd className="mt-0.5 font-mono text-xs tabular-nums text-sage-900">
               {task.dueDate} at {task.dueTime}
             </dd>
           </div>
           <div>
-            <dt className="text-xs text-charcoal-500">Assignment Model</dt>
-            <dd className="mt-0.5 capitalize text-charcoal-900">{task.assignmentModel}</dd>
+            <dt className="text-xs text-sage-700">Assignment Model</dt>
+            <dd className="mt-0.5 capitalize text-sage-900">{task.assignmentModel}</dd>
           </div>
           {task.additionalAssigneeIds.length > 0 && (
             <div className="sm:col-span-2">
-              <dt className="text-xs text-charcoal-500">Additional Assignees</dt>
-              <dd className="mt-0.5 text-sm text-charcoal-900">
+              <dt className="text-xs text-sage-700">Additional Assignees</dt>
+              <dd className="mt-0.5 text-sm text-sage-900">
                 {task.additionalAssigneeIds.map((id) => empName(id)).join(', ')}
               </dd>
             </div>
           )}
           {task.taskType && (
             <div>
-              <dt className="text-xs text-charcoal-500">Task Type</dt>
-              <dd className="mt-0.5 text-charcoal-900">{task.taskType}</dd>
+              <dt className="text-xs text-sage-700">Task Type</dt>
+              <dd className="mt-0.5 text-sage-900">{task.taskType}</dd>
             </div>
           )}
           {task.recurrenceFrequency && (
             <div>
-              <dt className="text-xs text-charcoal-500">Recurrence</dt>
-              <dd className="mt-0.5 text-charcoal-900">{task.recurrenceFrequency}</dd>
+              <dt className="text-xs text-sage-700">Recurrence</dt>
+              <dd className="mt-0.5 text-sage-900">{task.recurrenceFrequency}</dd>
             </div>
           )}
           {task.requiredEvidence && (
             <div>
-              <dt className="text-xs text-charcoal-500">Required Evidence</dt>
-              <dd className="mt-0.5 text-charcoal-900">{task.requiredEvidence}</dd>
+              <dt className="text-xs text-sage-700">Required Evidence</dt>
+              <dd className="mt-0.5 text-sage-900">{task.requiredEvidence}</dd>
             </div>
           )}
           {task.attachmentMeta && (
             <div>
-              <dt className="text-xs text-charcoal-500">Attachment Reference</dt>
-              <dd className="mt-0.5 text-xs text-charcoal-900">
+              <dt className="text-xs text-sage-700">Attachment Reference</dt>
+              <dd className="mt-0.5 text-xs text-sage-900">
                 {task.attachmentMeta.name} ({(task.attachmentMeta.sizeBytes / 1024).toFixed(1)} KB)
               </dd>
             </div>
           )}
           {task.approvalChain && task.approvalChain.length > 0 && (
             <div className="sm:col-span-2">
-              <dt className="text-xs text-charcoal-500">Approval Sequence</dt>
-              <dd className="mt-0.5 text-xs text-charcoal-900">
+              <dt className="text-xs text-sage-700">Approval Sequence</dt>
+              <dd className="mt-0.5 text-xs text-sage-900">
                 {task.approvalChain.join(' → ')}
               </dd>
             </div>
           )}
           {task.notes && (
             <div className="sm:col-span-2 lg:col-span-3">
-              <dt className="text-xs text-charcoal-500">Additional Notes</dt>
-              <dd className="mt-0.5 text-xs text-charcoal-700">{task.notes}</dd>
+              <dt className="text-xs text-sage-700">Additional Notes</dt>
+              <dd className="mt-0.5 text-xs text-sage-800">{task.notes}</dd>
             </div>
           )}
         </dl>
       </Surface>
 
-      <div className="rounded-lg border border-charcoal-200 bg-white px-4 py-3 text-xs text-charcoal-600">
-        Interactive status actions (Start, Update Progress, Submit, Return, Approve), bilingual
-        discussions, file previews, and full activity timeline arrive in <strong className="text-charcoal-900">Phase F5</strong>.
+      <div className="rounded-lg border border-sage-500 bg-sage-100/70 px-4 py-3 text-xs text-sage-800">
+        Open this item in <strong className="text-sage-900">Task Details</strong> for interactive
+        workflow actions (Start, Update Progress, Submit, Return, Approve), bilingual discussions,
+        file previews, and the full activity timeline.
       </div>
 
-      {confirmOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="detail-delete-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-charcoal-950/60 p-4"
-        >
-          <div className="w-full max-w-md rounded-xl border border-charcoal-200 bg-white p-6 shadow-xl">
-            <h3 id="detail-delete-title" className="font-display text-lg font-semibold text-charcoal-900">
-              Delete Task {task.id}?
-            </h3>
-            <p className="mt-2 text-sm text-charcoal-600">
-              Remove <span className="font-medium text-charcoal-900">&ldquo;{task.title}&rdquo;</span>{' '}
-              from your local browser demonstration records? This cannot be undone.
-            </p>
-            <div className="mt-6 flex justify-end gap-2">
-              <Button variant="secondary" size="sm" onClick={() => setConfirmOpen(false)}>
-                Cancel
-              </Button>
-              <Button
-                variant="danger"
-                size="sm"
-                onClick={() => {
-                  setConfirmOpen(false);
-                  onDelete(task);
-                }}
-              >
-                Confirm Delete
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
+      <Modal
+        open={confirmOpen}
+        title={`Delete Task ${task.id}?`}
+        onClose={() => setConfirmOpen(false)}
+        maxWidthClass="max-w-md"
+        footer={
+          <>
+            <Button variant="secondary" size="sm" onClick={() => setConfirmOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              size="sm"
+              onClick={() => {
+                setConfirmOpen(false);
+                onDelete(task);
+              }}
+            >
+              Confirm Delete
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm text-sage-800">
+          Remove <span className="font-medium text-sage-900">&ldquo;{task.title}&rdquo;</span>{' '}
+          from your local browser demonstration records? This cannot be undone.
+        </p>
+      </Modal>
     </div>
   );
 }

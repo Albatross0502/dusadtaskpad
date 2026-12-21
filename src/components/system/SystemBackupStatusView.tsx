@@ -118,16 +118,19 @@ export function SystemBackupStatusView({
   return (
     <div className="flex flex-col gap-5">
       <div>
-        <h2 className="font-display text-xl font-semibold text-charcoal-900">
+        <p className="text-xs font-semibold uppercase tracking-wide text-dusad-green-700">
+          System
+        </p>
+        <h2 className="mt-0.5 font-display text-xl font-semibold text-sage-900">
           Backup &amp; Restore Status
         </h2>
-        <p className="mt-1 text-sm text-charcoal-500">
+        <p className="mt-1 text-sm text-sage-700">
           Export or restore manual JSON snapshots stored on your own device.
         </p>
       </div>
 
-      <div className="flex items-start gap-2.5 rounded-lg border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 text-xs text-amber-950">
-        <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-status-warning" aria-hidden="true" />
+      <div className="flex items-start gap-2.5 rounded-lg border border-dusad-warm-200 bg-brand-orange-soft/75 px-3.5 py-2.5 text-xs text-[#7A3B08]">
+        <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-dusad-warm-700" aria-hidden="true" />
         <p>
           <span className="font-semibold">No automated server backups exist:</span> Because DUSAD
           TASKPAD runs strictly inside the browser with no backend server, scheduled cloud backups,
@@ -141,38 +144,42 @@ export function SystemBackupStatusView({
 
       {/* Status Strip */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Surface className="p-4">
-          <p className="text-xs text-charcoal-500">Automated Backups</p>
-          <p className="mt-1 font-display text-lg font-semibold text-charcoal-900">Disabled</p>
-          <p className="mt-1 text-[11px] text-charcoal-500">Frontend demo mode only</p>
+        <Surface className="relative overflow-hidden p-4">
+          <span aria-hidden="true" className="absolute inset-x-0 top-0 h-[3px] bg-dusad-warm-500" />
+          <p className="text-xs text-sage-700">Automated Backups</p>
+          <p className="mt-1 font-display text-lg font-semibold text-sage-900">Disabled</p>
+          <p className="mt-1 text-[11px] text-sage-700">Frontend demo mode only</p>
         </Surface>
 
-        <Surface className="p-4">
-          <p className="text-xs text-charcoal-500">Last Manual Export</p>
-          <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-charcoal-900">
+        <Surface className="relative overflow-hidden p-4">
+          <span aria-hidden="true" className="absolute inset-x-0 top-0 h-[3px] bg-brand-green" />
+          <p className="text-xs text-sage-700">Last Manual Export</p>
+          <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-sage-900">
             {lastBackupMeta.lastExportAt ?? 'Never'}
           </p>
-          <p className="mt-1 truncate text-[11px] text-charcoal-500">
+          <p className="mt-1 truncate text-[11px] text-sage-700">
             {lastBackupMeta.lastExportFilename ?? 'No local JSON download recorded'}
           </p>
         </Surface>
 
-        <Surface className="p-4">
-          <p className="text-xs text-charcoal-500">Last Manual Restore</p>
-          <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-charcoal-900">
+        <Surface className="relative overflow-hidden p-4">
+          <span aria-hidden="true" className="absolute inset-x-0 top-0 h-[3px] bg-brand-lime" />
+          <p className="text-xs text-sage-700">Last Manual Restore</p>
+          <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-sage-900">
             {lastBackupMeta.lastRestoreAt ?? 'Never'}
           </p>
-          <p className="mt-1 truncate text-[11px] text-charcoal-500">
+          <p className="mt-1 truncate text-[11px] text-sage-700">
             {lastBackupMeta.lastRestoreBy
               ? `By ${lastBackupMeta.lastRestoreBy}`
               : 'No restore performed yet'}
           </p>
         </Surface>
 
-        <Surface className="p-4">
-          <p className="text-xs text-charcoal-500">IndexedDB File Blobs</p>
-          <p className="mt-1 font-display text-lg font-semibold text-charcoal-900">Excluded</p>
-          <p className="mt-1 text-[11px] text-charcoal-500">
+        <Surface className="relative overflow-hidden p-4">
+          <span aria-hidden="true" className="absolute inset-x-0 top-0 h-[3px] bg-sage-700" />
+          <p className="text-xs text-sage-700">IndexedDB File Blobs</p>
+          <p className="mt-1 font-display text-lg font-semibold text-sage-900">Excluded</p>
+          <p className="mt-1 text-[11px] text-sage-700">
             {counts.attachmentsIndexedDb} attachment(s) stay metadata-only
           </p>
         </Surface>
@@ -183,42 +190,42 @@ export function SystemBackupStatusView({
         <Surface className="flex flex-col justify-between gap-4 p-5">
           <div>
             <div className="flex items-center gap-2">
-              <Download className="h-4 w-4 text-brand-green" aria-hidden="true" />
-              <h3 className="font-display text-base font-semibold text-charcoal-900">
+              <Download className="h-4 w-4 text-dusad-green-700" aria-hidden="true" />
+              <h3 className="font-display text-base font-semibold text-sage-900">
                 Export Manual JSON Backup
               </h3>
             </div>
-            <p className="mt-1 text-xs text-charcoal-600">
+            <p className="mt-1 text-xs text-sage-800">
               Downloads a versioned <span className="font-mono">.json</span> file containing your
               current browser workspace state:
             </p>
-            <ul className="mt-3 space-y-1.5 text-xs text-charcoal-700">
+            <ul className="mt-3 space-y-1.5 text-xs text-sage-800">
               <li className="flex items-center gap-2">
-                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-brand-green" aria-hidden="true" />
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-dusad-green-700" aria-hidden="true" />
                 <span>
                   {counts.tasks} tasks, {counts.employees} employees, {counts.departments}{' '}
                   departments
                 </span>
               </li>
               <li className="flex items-center gap-2">
-                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-brand-green" aria-hidden="true" />
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-dusad-green-700" aria-hidden="true" />
                 <span>
                   {counts.recurringTemplates} recurring templates, {counts.comments} comments,{' '}
                   {counts.linkedDocuments} linked docs
                 </span>
               </li>
               <li className="flex items-center gap-2">
-                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-brand-green" aria-hidden="true" />
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-dusad-green-700" aria-hidden="true" />
                 <span>
                   {counts.activities} activity/audit events, {counts.notifications} notifications
                 </span>
               </li>
               <li className="flex items-center gap-2">
-                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-brand-green" aria-hidden="true" />
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-dusad-green-700" aria-hidden="true" />
                 <span>Simulated permission matrix, system settings, and notification preferences</span>
               </li>
             </ul>
-            <p className="mt-3 rounded-lg border border-charcoal-100 bg-charcoal-50/70 px-3 py-2 text-[11px] text-charcoal-600">
+            <p className="mt-3 rounded-lg border border-sage-500/60 bg-sage-100/80 px-3 py-2 text-[11px] text-sage-800">
               Not included: Binary file blobs inside browser <span className="font-mono">IndexedDB</span>{' '}
               (&gt; 350 KB) and your remembered demo login session.
             </p>
@@ -238,12 +245,12 @@ export function SystemBackupStatusView({
         <Surface className="flex flex-col justify-between gap-4 p-5">
           <div>
             <div className="flex items-center gap-2">
-              <Upload className="h-4 w-4 text-charcoal-700" aria-hidden="true" />
-              <h3 className="font-display text-base font-semibold text-charcoal-900">
+              <Upload className="h-4 w-4 text-sage-800" aria-hidden="true" />
+              <h3 className="font-display text-base font-semibold text-sage-900">
                 Restore from JSON Backup
               </h3>
             </div>
-            <p className="mt-1 text-xs text-charcoal-600">
+            <p className="mt-1 text-xs text-sage-800">
               Select a previously exported DUSAD TASKPAD <span className="font-mono">.json</span>{' '}
               file. Contents are validated and previewed before replacing local state.
             </p>
@@ -260,7 +267,7 @@ export function SystemBackupStatusView({
             {importError && (
               <div
                 role="alert"
-                className="mt-3 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-xs text-red-900"
+                className="mt-3 flex items-start gap-2 rounded-lg border border-status-danger/30 bg-status-danger/8 px-3 py-2.5 text-xs text-sage-900"
               >
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-status-danger" aria-hidden="true" />
                 <span>{importError}</span>
@@ -268,16 +275,16 @@ export function SystemBackupStatusView({
             )}
 
             {pendingRestore && pendingCounts && (
-              <div className="mt-3 rounded-lg border border-brand-green/40 bg-brand-green-soft/50 p-3.5 text-xs text-charcoal-800">
-                <div className="flex items-center gap-1.5 font-semibold text-charcoal-900">
-                  <FileJson className="h-4 w-4 text-brand-green-text" aria-hidden="true" />
+              <div className="mt-3 rounded-lg border border-brand-green/45 bg-dusad-green-100/55 p-3.5 text-xs text-sage-900">
+                <div className="flex items-center gap-1.5 font-semibold text-sage-900">
+                  <FileJson className="h-4 w-4 text-dusad-green-700" aria-hidden="true" />
                   <span className="break-all">{pendingRestore.filename}</span>
                 </div>
-                <p className="mt-1 font-mono text-[11px] text-charcoal-600">
+                <p className="mt-1 font-mono text-[11px] text-sage-700">
                   {formatBytes(pendingRestore.sizeBytes)} · Exported{' '}
                   {pendingRestore.payload.exportedAt} by {pendingRestore.payload.exportedBy}
                 </p>
-                <p className="mt-2 text-xs text-charcoal-700">
+                <p className="mt-2 text-xs text-sage-800">
                   Ready to restore{' '}
                   <span className="font-mono font-semibold">{pendingCounts.tasks}</span> tasks,{' '}
                   <span className="font-mono font-semibold">{pendingCounts.employees}</span>{' '}
@@ -302,7 +309,7 @@ export function SystemBackupStatusView({
               </div>
             )}
             {!pendingRestore && !importError && (
-              <p className="mt-3 rounded-lg border border-charcoal-100 bg-charcoal-50/70 px-3 py-2 text-[11px] leading-relaxed text-charcoal-600">
+              <p className="mt-3 rounded-lg border border-sage-500/60 bg-sage-100/80 px-3 py-2 text-[11px] leading-relaxed text-sage-800">
                 Accepts <span className="font-mono">.json</span> exports (format{' '}
                 <span className="font-mono">dusad-taskpad-backup</span>, schema v1). Restoring
                 replaces your active browser dataset, permissions, settings, and notification
@@ -328,11 +335,11 @@ export function SystemBackupStatusView({
 
       {/* Honest Demo vs Production Table */}
       <Surface className="overflow-hidden">
-        <div className="border-b border-charcoal-100 px-5 py-4">
-          <h3 className="font-display text-base font-semibold text-charcoal-900">
+        <div className="border-b border-sage-500/60 px-5 py-4">
+          <h3 className="font-display text-base font-semibold text-sage-900">
             Demonstration Mode vs Real Production Rollout
           </h3>
-          <p className="mt-0.5 text-xs text-charcoal-500">
+          <p className="mt-0.5 text-xs text-sage-700">
             Transparent summary of what this frontend demo provides versus what a live company
             deployment requires.
           </p>
@@ -340,37 +347,37 @@ export function SystemBackupStatusView({
         <div className="hidden overflow-x-auto md:block">
           <table className="w-full text-left text-xs">
             <thead>
-              <tr className="border-b border-charcoal-100 bg-charcoal-50/70 text-[11px] font-semibold uppercase tracking-wide text-charcoal-500">
+              <tr className="border-b border-sage-500/70 bg-sage-100/90 text-[11px] font-semibold uppercase tracking-wide text-sage-800">
                 <th className="px-5 py-2.5">Capability</th>
                 <th className="px-4 py-2.5">Current Browser Demo</th>
                 <th className="px-5 py-2.5">Live Production Requirement</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-charcoal-100 text-charcoal-700">
-              <tr>
-                <td className="px-5 py-3 font-semibold text-charcoal-900">Automated Backups</td>
+            <tbody className="divide-y divide-sage-500/45 text-sage-800">
+              <tr className="transition-colors hover:bg-sage-100/60">
+                <td className="px-5 py-3 font-semibold text-sage-900">Automated Backups</td>
                 <td className="px-4 py-3">Not available (manual JSON download only)</td>
                 <td className="px-5 py-3">Scheduled encrypted server snapshots &amp; retention</td>
               </tr>
-              <tr>
-                <td className="px-5 py-3 font-semibold text-charcoal-900">File Attachment Safety</td>
+              <tr className="transition-colors hover:bg-sage-100/60">
+                <td className="px-5 py-3 font-semibold text-sage-900">File Attachment Safety</td>
                 <td className="px-4 py-3">Browser IndexedDB (excluded from JSON backups)</td>
                 <td className="px-5 py-3">Versioned cloud object storage with access rules</td>
               </tr>
-              <tr>
-                <td className="px-5 py-3 font-semibold text-charcoal-900">Multi-Device Sync</td>
+              <tr className="transition-colors hover:bg-sage-100/60">
+                <td className="px-5 py-3 font-semibold text-sage-900">Multi-Device Sync</td>
                 <td className="px-4 py-3">None — isolated per browser profile</td>
                 <td className="px-5 py-3">Central API &amp; relational/document database</td>
               </tr>
-              <tr>
-                <td className="px-5 py-3 font-semibold text-charcoal-900">Authentication &amp; Audit</td>
+              <tr className="transition-colors hover:bg-sage-100/60">
+                <td className="px-5 py-3 font-semibold text-sage-900">Authentication &amp; Audit</td>
                 <td className="px-4 py-3">Demo switcher (<span className="font-mono">demo123</span>) &amp; editable local logs</td>
                 <td className="px-5 py-3">Server-verified auth, RBAC, and immutable audit trail</td>
               </tr>
             </tbody>
           </table>
         </div>
-        <div className="divide-y divide-charcoal-100 md:hidden">
+        <div className="divide-y divide-sage-500/45 md:hidden">
           {[
             {
               title: 'Automated Backups',
@@ -394,12 +401,12 @@ export function SystemBackupStatusView({
             },
           ].map((row) => (
             <div key={row.title} className="space-y-1.5 p-4 text-xs">
-              <p className="font-semibold text-charcoal-900">{row.title}</p>
-              <p className="text-charcoal-600">
-                <span className="font-medium text-charcoal-800">Demo:</span> {row.demo}
+              <p className="font-semibold text-sage-900">{row.title}</p>
+              <p className="text-sage-800">
+                <span className="font-medium text-sage-900">Demo:</span> {row.demo}
               </p>
-              <p className="text-charcoal-600">
-                <span className="font-medium text-brand-green-text">Production:</span> {row.prod}
+              <p className="text-sage-800">
+                <span className="font-medium text-dusad-green-700">Production:</span> {row.prod}
               </p>
             </div>
           ))}

@@ -1,4 +1,16 @@
 import { useMemo } from 'react';
+import {
+  AlertCircle,
+  AlertTriangle,
+  CalendarClock,
+  CheckCircle2,
+  CircleDot,
+  ClipboardList,
+  Clock,
+  MessageSquare,
+  Send,
+  TrendingUp,
+} from 'lucide-react';
 import type { DemoDataset, EmployeeRecord, TaskRecord } from '../../types/domain';
 import {
   computeTaskSummary,
@@ -7,7 +19,7 @@ import {
 } from '../../utils/dashboard';
 import { Surface } from '../ui/StateDisplay';
 import {
-  DemoDataNote,
+  DashboardHero,
   KpiCard,
   PanelHeader,
   TaskCompactList,
@@ -71,30 +83,50 @@ export function EmployeeDashboard({
     [dataset.comments, myTaskIds]
   );
 
+  const myDepartmentName = activeEmployee
+    ? deptNameById.get(activeEmployee.departmentId) ?? 'Assigned Department'
+    : 'Demo Workspace';
+
   function getSubtitle(task: TaskRecord): string {
     return `${task.category} · ${deptNameById.get(task.departmentId) ?? 'Department'}`;
   }
 
+  function getInitials(name: string): string {
+    return name
+      .split(' ')
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() ?? '')
+      .join('');
+  }
+
   return (
-    <div className="flex flex-col gap-6">
-      <DemoDataNote scopeLabel={`My Dashboard (${activeEmployee?.name ?? 'Employee'}).`} />
+    <div className="flex flex-col gap-5">
+      <DashboardHero
+        eyebrow={`My Dashboard · ${myDepartmentName}`}
+        title={activeEmployee?.name ?? 'Employee'}
+        description="Your personal deadlines, returned items, recent discussions, and provisional completion metrics."
+      />
 
       {/* Personal KPI Strip */}
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
+      <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-6">
         <KpiCard
           label="My Total Tasks"
           value={summary.total}
+          icon={<ClipboardList className="h-3.5 w-3.5" />}
           onClick={() => onNavigate('tasks-my')}
         />
         <KpiCard
           label="Pending"
           value={summary.notStarted}
           subtext="Not started"
+          icon={<CircleDot className="h-3.5 w-3.5" />}
           onClick={() => onNavigate('tasks-my')}
         />
         <KpiCard
           label="In Progress"
           value={summary.inProgress}
+          icon={<Clock className="h-3.5 w-3.5" />}
           onClick={() => onNavigate('tasks-my')}
         />
         <KpiCard
@@ -102,6 +134,7 @@ export function EmployeeDashboard({
           value={summary.awaitingApproval}
           subtext="Under review"
           tone="warning"
+          icon={<Send className="h-3.5 w-3.5" />}
           onClick={() => onNavigate('tasks-submitted')}
         />
         <KpiCard
@@ -109,6 +142,7 @@ export function EmployeeDashboard({
           value={summary.completed}
           subtext={`${summary.verifiedCompleted} verified`}
           tone="success"
+          icon={<CheckCircle2 className="h-3.5 w-3.5" />}
           onClick={() => onNavigate('tasks-completed')}
         />
         <KpiCard
@@ -116,32 +150,43 @@ export function EmployeeDashboard({
           value={summary.overdue}
           subtext="Past deadline"
           tone="danger"
+          icon={<AlertCircle className="h-3.5 w-3.5" />}
           onClick={() => onNavigate('tasks-overdue')}
         />
       </div>
 
-      {/* Returned Tasks Alert List */}
+      {/* Returned Tasks Alert List (Official DUSAD Warm Orange tokens) */}
       {returnedTasks.length > 0 && (
-        <Surface className="overflow-hidden border-amber-200">
-          <PanelHeader
-            title="Returned Tasks Needing Action"
-            subtitle="Review feedback and re-submit after corrections"
-            action={
-              <button
-                type="button"
-                onClick={() => onNavigate('tasks-returned')}
-                className="text-xs font-semibold text-status-warning hover:underline"
-              >
-                Open Returned Tasks
-              </button>
-            }
-          />
-          <ul className="divide-y divide-charcoal-100">
+        <Surface className="overflow-hidden border-dusad-warm-200">
+          <div className="flex flex-col gap-2 border-b border-dusad-warm-200 bg-brand-orange-soft px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-2.5">
+              <AlertTriangle
+                className="mt-0.5 h-4 w-4 shrink-0 text-dusad-warm-700"
+                aria-hidden="true"
+              />
+              <div>
+                <h2 className="text-sm font-semibold text-[#7A3B08]">
+                  Returned Tasks Needing Action ({returnedTasks.length})
+                </h2>
+                <p className="mt-0.5 text-xs text-brand-orange-text">
+                  Review feedback and re-submit after corrections
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('tasks-returned')}
+              className="shrink-0 text-xs font-semibold text-brand-orange-text hover:underline"
+            >
+              Open Returned Tasks
+            </button>
+          </div>
+          <ul className="divide-y divide-dusad-warm-200/70">
             {returnedTasks.map((task) => (
-              <li key={task.id} className="px-6 py-4">
+              <li key={task.id} className="px-5 py-3.5">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <p className="text-sm font-medium text-charcoal-900">
-                    <span className="mr-2 font-mono text-xs text-charcoal-500">{task.id}</span>
+                  <p className="text-sm font-medium text-sage-900">
+                    <span className="mr-2 font-mono text-xs text-sage-700">{task.id}</span>
                     {task.title}
                   </p>
                   <span className="font-mono text-xs tabular-nums text-status-danger">
@@ -149,7 +194,7 @@ export function EmployeeDashboard({
                   </span>
                 </div>
                 {task.returnReason && (
-                  <p className="mt-1 text-xs text-amber-900">
+                  <p className="mt-1 text-xs text-[#7A3B08]">
                     Reviewer note: {task.returnReason}
                   </p>
                 )}
@@ -160,16 +205,17 @@ export function EmployeeDashboard({
       )}
 
       {/* Today's Tasks & Upcoming Deadlines */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <Surface className="overflow-hidden">
           <PanelHeader
             title="Today's Tasks"
             subtitle={`Deadlines scheduled for ${todayIso}`}
+            icon={<Clock className="h-4 w-4" />}
             action={
               <button
                 type="button"
                 onClick={() => onNavigate('tasks-my')}
-                className="text-xs font-semibold text-brand-green hover:underline"
+                className="inline-flex min-h-8 items-center text-xs font-semibold text-brand-green hover:underline"
               >
                 My Tasks
               </button>
@@ -188,6 +234,7 @@ export function EmployeeDashboard({
           <PanelHeader
             title="Upcoming Deadlines (Next 7 Days)"
             subtitle="Plan ahead for daily, weekly, and monthly items"
+            icon={<CalendarClock className="h-4 w-4" />}
             action={
               <button
                 type="button"
@@ -209,57 +256,80 @@ export function EmployeeDashboard({
       </div>
 
       {/* Performance Overview & Recent Task Discussions */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <Surface className="p-6">
-          <div className="flex items-baseline justify-between gap-2">
-            <h2 className="text-base font-semibold text-charcoal-900">
-              Performance Overview (Provisional)
-            </h2>
-            <button
-              type="button"
-              onClick={() => onNavigate('perf-my')}
-              className="text-xs font-semibold text-brand-green hover:underline"
-            >
-              Details
-            </button>
-          </div>
-          <p className="mt-1 text-xs text-charcoal-500">
-            Calculated live from demo records. Verified completions are counted separately from
-            self-marked completions.
-          </p>
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+        <Surface className="overflow-hidden">
+          <PanelHeader
+            title="Performance Overview (Provisional)"
+            subtitle="Verified completions are counted separately from self-marked completions."
+            icon={<TrendingUp className="h-4 w-4" />}
+            action={
+              <button
+                type="button"
+                onClick={() => onNavigate('perf-my')}
+                className="text-xs font-semibold text-brand-green hover:underline"
+              >
+                Details
+              </button>
+            }
+          />
 
-          <dl className="mt-5 divide-y divide-charcoal-100 text-sm">
-            <div className="flex items-center justify-between py-2.5">
-              <dt className="text-charcoal-600">Completion Rate (Submitted/Closed)</dt>
-              <dd className="font-mono text-xs font-semibold tabular-nums text-charcoal-900">
-                {summary.completionRate}%
-              </dd>
+          <div className="flex flex-col gap-4 p-5">
+            <div className="flex flex-col gap-1.5">
+              <div className="flex items-baseline justify-between gap-2 text-xs">
+                <span className="font-medium text-sage-800">
+                  Completion Rate (Submitted / Closed)
+                </span>
+                <span className="font-mono font-semibold tabular-nums text-sage-900">
+                  {summary.completionRate}%
+                </span>
+              </div>
+              <div className="h-2 w-full overflow-hidden rounded-full bg-sage-300">
+                <div
+                  className="bg-grad-leaf h-full rounded-full transition-[width] duration-300"
+                  style={{ width: `${summary.completionRate}%` }}
+                />
+              </div>
             </div>
-            <div className="flex items-center justify-between py-2.5">
-              <dt className="text-charcoal-600">Verified / Approved Rate</dt>
-              <dd className="font-mono text-xs font-semibold tabular-nums text-status-success">
-                {summary.verificationRate}%
-              </dd>
+
+            <div className="flex flex-col gap-1.5">
+              <div className="flex items-baseline justify-between gap-2 text-xs">
+                <span className="font-medium text-sage-800">Verified / Approved Rate</span>
+                <span className="font-mono font-semibold tabular-nums text-status-success">
+                  {summary.verificationRate}%
+                </span>
+              </div>
+              <div className="h-2 w-full overflow-hidden rounded-full bg-sage-300">
+                <div
+                  className="h-full rounded-full bg-brand-green transition-[width] duration-300"
+                  style={{ width: `${summary.verificationRate}%` }}
+                />
+              </div>
             </div>
-            <div className="flex items-center justify-between py-2.5">
-              <dt className="text-charcoal-600">Returned for Correction</dt>
-              <dd className="font-mono text-xs font-semibold tabular-nums text-status-warning">
-                {summary.returned}
-              </dd>
-            </div>
-            <div className="flex items-center justify-between py-2.5">
-              <dt className="text-charcoal-600">Currently Overdue</dt>
-              <dd className="font-mono text-xs font-semibold tabular-nums text-status-danger">
-                {summary.overdue}
-              </dd>
-            </div>
-          </dl>
+
+            <dl className="grid grid-cols-2 gap-3 border-t border-sage-300 pt-4">
+              <div className="rounded-lg border border-dusad-warm-200 bg-brand-orange-soft/60 px-3.5 py-2.5">
+                <dt className="text-[11px] font-medium text-brand-orange-text">
+                  Returned for Correction
+                </dt>
+                <dd className="mt-0.5 font-mono text-lg font-semibold tabular-nums text-[#7A3B08]">
+                  {summary.returned}
+                </dd>
+              </div>
+              <div className="rounded-lg border border-status-danger/20 bg-status-danger/8 px-3.5 py-2.5">
+                <dt className="text-[11px] font-medium text-status-danger">Currently Overdue</dt>
+                <dd className="mt-0.5 font-mono text-lg font-semibold tabular-nums text-status-danger">
+                  {summary.overdue}
+                </dd>
+              </div>
+            </dl>
+          </div>
         </Surface>
 
         <Surface className="overflow-hidden">
           <PanelHeader
             title="Recent Task Discussions"
             subtitle="English and Hindi messages linked to your tasks"
+            icon={<MessageSquare className="h-4 w-4" />}
             action={
               <button
                 type="button"
@@ -271,25 +341,33 @@ export function EmployeeDashboard({
             }
           />
           {recentDiscussions.length === 0 ? (
-            <p className="px-6 py-8 text-center text-sm text-charcoal-500">
+            <p className="px-5 py-7 text-center text-xs text-sage-700">
               No recent comments on your assigned tasks.
             </p>
           ) : (
-            <ul className="divide-y divide-charcoal-100">
+            <ul className="divide-y divide-sage-300/80">
               {recentDiscussions.map((comment) => (
-                <li key={comment.id} className="px-6 py-3.5">
-                  <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <p className="text-xs font-semibold text-charcoal-900">
-                      {comment.authorName}{' '}
-                      <span className="font-mono font-normal text-charcoal-500">
-                        · {comment.taskId}
+                <li key={comment.id} className="flex gap-3 px-5 py-3.5">
+                  <span
+                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-dusad-green-100 font-display text-[11px] font-semibold text-dusad-green-700"
+                    aria-hidden="true"
+                  >
+                    {getInitials(comment.authorName)}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                      <p className="text-xs font-semibold text-sage-900">
+                        {comment.authorName}{' '}
+                        <span className="font-mono font-normal text-sage-700">
+                          · {comment.taskId}
+                        </span>
+                      </p>
+                      <span className="font-mono text-[11px] tabular-nums text-sage-700">
+                        {comment.createdAt}
                       </span>
-                    </p>
-                    <span className="font-mono text-[11px] tabular-nums text-charcoal-500">
-                      {comment.createdAt}
-                    </span>
+                    </div>
+                    <p className="mt-1 text-xs leading-relaxed text-sage-800">{comment.body}</p>
                   </div>
-                  <p className="mt-1 text-xs leading-relaxed text-charcoal-600">{comment.body}</p>
                 </li>
               ))}
             </ul>

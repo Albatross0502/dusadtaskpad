@@ -231,15 +231,18 @@ export function TaskDiscussionView({
     <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h2 className="font-display text-xl font-semibold text-charcoal-900">
+          <p className="text-xs font-semibold uppercase tracking-wide text-dusad-green-700">
+            Communication
+          </p>
+          <h2 className="mt-0.5 font-display text-xl font-semibold text-sage-900">
             Task Discussion
           </h2>
-          <p className="mt-1 text-sm text-charcoal-500">
+          <p className="mt-1 text-sm text-sage-700">
             Threaded English / Hindi conversations linked directly to demo tasks and browser
             LocalStorage notifications.
           </p>
         </div>
-        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-charcoal-500">
+        <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs font-medium text-sage-700">
           <Languages className="h-3.5 w-3.5 text-brand-green" aria-hidden="true" />
           <span>English &amp; Hindi supported</span>
         </span>
@@ -259,13 +262,13 @@ export function TaskDiscussionView({
             mobileShowThread ? 'hidden lg:flex' : 'flex'
           }`}
         >
-          <div className="border-b border-charcoal-100 p-4">
+          <div className="border-b border-sage-500/60 p-4">
             <div className="relative">
               <label htmlFor="discussion-search" className="sr-only">
                 Search discussion threads
               </label>
               <Search
-                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-charcoal-400"
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-sage-700"
                 aria-hidden="true"
               />
               <input
@@ -274,7 +277,7 @@ export function TaskDiscussionView({
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search task ID, title, or message..."
-                className="h-9 w-full rounded-lg border border-charcoal-200 bg-charcoal-50 pl-9 pr-3 text-xs text-charcoal-900 placeholder:text-charcoal-400 focus:border-brand-green focus:bg-white"
+                className="h-9 w-full rounded-lg border border-sage-500 bg-white pl-9 pr-3 text-xs text-sage-900 placeholder:text-sage-700/70 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
               />
             </div>
 
@@ -287,7 +290,7 @@ export function TaskDiscussionView({
                   id="discussion-mode"
                   value={mode}
                   onChange={(e) => setMode(e.target.value as ThreadFilterMode)}
-                  className="h-9 w-full rounded-lg border border-charcoal-200 bg-white px-2.5 text-xs text-charcoal-700 focus:border-brand-green"
+                  className="h-9 w-full rounded-lg border border-sage-500 bg-white px-2.5 text-xs text-sage-800 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
                 >
                   <option value="all">All Threads ({authorisedTasks.length})</option>
                   <option value="with_comments">With Comments</option>
@@ -302,7 +305,7 @@ export function TaskDiscussionView({
                   id="discussion-dept"
                   value={departmentId}
                   onChange={(e) => setDepartmentId(e.target.value)}
-                  className="h-9 w-full rounded-lg border border-charcoal-200 bg-white px-2.5 text-xs text-charcoal-700 focus:border-brand-green"
+                  className="h-9 w-full rounded-lg border border-sage-500 bg-white px-2.5 text-xs text-sage-800 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
                 >
                   <option value="All">All Departments</option>
                   {dataset.departments.map((dept) => (
@@ -315,7 +318,7 @@ export function TaskDiscussionView({
             </div>
           </div>
 
-          <div className="max-h-[540px] flex-1 divide-y divide-charcoal-100 overflow-y-auto">
+          <div className="max-h-[540px] flex-1 divide-y divide-sage-500/45 overflow-y-auto">
             {threads.length === 0 ? (
               <EmptyState
                 title="No matching threads"
@@ -338,13 +341,13 @@ export function TaskDiscussionView({
                     aria-current={isSelected ? 'true' : undefined}
                     className={`flex w-full flex-col gap-1.5 border-l-2 px-4 py-3 text-left transition-colors ${
                       isSelected
-                        ? 'border-l-brand-green bg-brand-green-soft/50'
-                        : 'border-l-transparent hover:bg-charcoal-50'
+                        ? 'border-l-brand-green bg-dusad-green-100/45'
+                        : 'border-l-transparent hover:bg-sage-100/70'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="flex items-center gap-2">
-                        <span className="font-mono text-[11px] font-semibold text-charcoal-500">
+                        <span className="font-mono text-[11px] font-semibold text-sage-700">
                           {thread.task.id}
                         </span>
                         {thread.overdue && (
@@ -353,28 +356,28 @@ export function TaskDiscussionView({
                           </span>
                         )}
                       </span>
-                      <span className="inline-flex items-center gap-1 font-mono text-[11px] tabular-nums text-charcoal-500">
+                      <span className="inline-flex items-center gap-1 font-mono text-[11px] tabular-nums text-sage-700">
                         <MessageSquare className="h-3 w-3" aria-hidden="true" />
                         {thread.commentCount}
                       </span>
                     </div>
-                    <p className="text-sm font-semibold leading-snug text-charcoal-900">
+                    <p className="text-sm font-semibold leading-snug text-sage-900">
                       {thread.task.title}
                     </p>
-                    <p className="text-xs text-charcoal-500">
+                    <p className="text-xs text-sage-700">
                       {thread.departmentName}
                       {thread.task.subDepartment ? ` · ${thread.task.subDepartment}` : ''} ·{' '}
                       {thread.task.status}
                     </p>
                     {thread.latestComment ? (
-                      <p className="line-clamp-1 text-xs text-charcoal-600">
-                        <span className="font-medium text-charcoal-800">
+                      <p className="line-clamp-1 text-xs text-sage-800">
+                        <span className="font-medium text-sage-900">
                           {thread.latestComment.authorName.replace(' (Demo)', '')}:
                         </span>{' '}
                         {thread.latestComment.body}
                       </p>
                     ) : (
-                      <p className="text-xs italic text-charcoal-400">No messages posted yet.</p>
+                      <p className="text-xs italic text-sage-700/80">No messages posted yet.</p>
                     )}
                   </button>
                 );
@@ -396,19 +399,19 @@ export function TaskDiscussionView({
             />
           ) : (
             <>
-              <div className="border-b border-charcoal-100 p-4 sm:p-5">
+              <div className="border-b border-sage-500/60 p-4 sm:p-5">
                 <button
                   type="button"
                   onClick={() => setMobileShowThread(false)}
-                  className="mb-3 inline-flex items-center gap-1.5 text-xs font-medium text-charcoal-600 hover:text-charcoal-900 lg:hidden"
+                  className="mb-3 inline-flex items-center gap-1.5 text-xs font-medium text-sage-800 hover:text-sage-900 lg:hidden"
                 >
                   <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Back to threads</span>
                 </button>
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                   <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-charcoal-500">
-                      <span className="font-mono font-semibold text-charcoal-700">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-sage-700">
+                      <span className="font-mono font-semibold text-sage-900">
                         {activeThread.task.id}
                       </span>
                       <span aria-hidden="true">·</span>
@@ -418,12 +421,12 @@ export function TaskDiscussionView({
                         Due {activeThread.task.dueDate} {activeThread.task.dueTime}
                       </span>
                     </div>
-                    <h3 className="mt-1 font-display text-base font-semibold text-charcoal-900 sm:text-lg">
+                    <h3 className="mt-1 font-display text-base font-semibold text-sage-900 sm:text-lg">
                       {activeThread.task.title}
                     </h3>
-                    <p className="mt-1 text-xs text-charcoal-500">
-                      Assignee: <strong className="font-medium text-charcoal-700">{activeThread.assigneeName}</strong> · Reviewer:{' '}
-                      <strong className="font-medium text-charcoal-700">{activeThread.reviewerName}</strong>
+                    <p className="mt-1 text-xs text-sage-700">
+                      Assignee: <strong className="font-medium text-sage-900">{activeThread.assigneeName}</strong> · Reviewer:{' '}
+                      <strong className="font-medium text-sage-900">{activeThread.reviewerName}</strong>
                     </p>
                   </div>
                   <Button
@@ -438,13 +441,13 @@ export function TaskDiscussionView({
               </div>
 
               {/* Message Feed */}
-              <div className="flex max-h-[360px] min-h-[240px] flex-1 flex-col gap-3 overflow-y-auto bg-charcoal-50/60 p-4 sm:p-5">
+              <div className="flex max-h-[360px] min-h-[240px] flex-1 flex-col gap-3 overflow-y-auto bg-sage-100/75 p-4 sm:p-5">
                 {activeComments.length === 0 ? (
                   <div className="my-auto text-center">
-                    <p className="text-sm font-medium text-charcoal-700">
+                    <p className="text-sm font-medium text-sage-900">
                       Start the discussion for {activeThread.task.id}
                     </p>
-                    <p className="mt-1 text-xs text-charcoal-500">
+                    <p className="mt-1 text-xs text-sage-700">
                       Post a message in English, Hindi, or both. Teammates in this demo session
                       receive a local notification.
                     </p>
@@ -457,20 +460,20 @@ export function TaskDiscussionView({
                         key={comment.id}
                         className={`flex flex-col gap-1 rounded-xl border p-3.5 ${
                           isMine
-                            ? 'ml-6 border-brand-green/25 bg-brand-green-soft/60 sm:ml-12'
-                            : 'mr-6 border-charcoal-200 bg-white sm:mr-12'
+                            ? 'ml-6 border-brand-green/25 bg-dusad-green-100/60 sm:ml-12'
+                            : 'mr-6 border-sage-500/70 bg-white sm:mr-12'
                         }`}
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-xs font-semibold text-charcoal-900">
+                          <span className="text-xs font-semibold text-sage-900">
                             {comment.authorName}
                             {isMine ? ' (You)' : ''}
                           </span>
-                          <span className="font-mono text-[11px] tabular-nums text-charcoal-500">
+                          <span className="font-mono text-[11px] tabular-nums text-sage-700">
                             {comment.createdAt}
                           </span>
                         </div>
-                        <p className="whitespace-pre-wrap text-sm leading-relaxed text-charcoal-800">
+                        <p className="whitespace-pre-wrap text-sm leading-relaxed text-sage-800">
                           {comment.body}
                         </p>
                       </article>
@@ -482,10 +485,10 @@ export function TaskDiscussionView({
               {/* Composer */}
               <form
                 onSubmit={handleSubmit}
-                className="border-t border-charcoal-100 bg-white p-4 sm:p-5"
+                className="border-t border-sage-500/60 bg-white p-4 sm:p-5"
               >
                 <div className="mb-2.5 flex flex-wrap items-center gap-1.5">
-                  <span className="mr-1 text-[11px] font-medium text-charcoal-500">
+                  <span className="mr-1 text-[11px] font-medium text-sage-700">
                     Quick starters:
                   </span>
                   {BILINGUAL_STARTERS.map((starter) => (
@@ -496,7 +499,7 @@ export function TaskDiscussionView({
                         setDraft(starter.text);
                         setFormError(null);
                       }}
-                      className="rounded-md border border-charcoal-200 bg-charcoal-50 px-2 py-1 text-[11px] font-medium text-charcoal-700 hover:border-brand-green/40 hover:bg-brand-green-soft hover:text-brand-green-text"
+                      className="rounded-md border border-sage-500/70 bg-sage-100 px-2 py-1 text-[11px] font-medium text-sage-800 transition-colors hover:border-brand-green/40 hover:bg-dusad-green-100/80 hover:text-dusad-green-700"
                     >
                       {starter.label}
                     </button>
@@ -517,7 +520,7 @@ export function TaskDiscussionView({
                     }
                   }}
                   placeholder="Write a task update in English or Hindi... / अंग्रेजी या हिंदी में संदेश लिखें..."
-                  className="w-full rounded-lg border border-charcoal-200 bg-white px-3 py-2 text-sm text-charcoal-900 placeholder:text-charcoal-400 focus:border-brand-green"
+                  className="w-full rounded-lg border border-sage-500 bg-white px-3 py-2 text-sm text-sage-900 placeholder:text-sage-700/70 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
                 />
 
                 {formError && (
@@ -536,7 +539,7 @@ export function TaskDiscussionView({
                       value={voiceLang}
                       onChange={(e) => setVoiceLang(e.target.value as 'en-IN' | 'hi-IN')}
                       disabled={listening}
-                      className="h-9 rounded-lg border border-charcoal-200 bg-white px-2.5 text-xs text-charcoal-700 disabled:opacity-60"
+                      className="h-9 rounded-lg border border-sage-500 bg-white px-2.5 text-xs text-sage-800 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20 disabled:opacity-60"
                     >
                       <option value="en-IN">Voice: English (IN)</option>
                       <option value="hi-IN">Voice: Hindi (हिंदी)</option>
@@ -567,7 +570,7 @@ export function TaskDiscussionView({
                   </Button>
                 </div>
 
-                <p className="mt-2.5 text-[11px] text-charcoal-500">
+                <p className="mt-2.5 text-[11px] text-sage-700">
                   {voiceNote ??
                     (speechSupported
                       ? 'Optional browser voice typing is available via your browser speech API. No audio is uploaded by this app.'

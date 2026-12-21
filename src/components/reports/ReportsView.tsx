@@ -264,10 +264,10 @@ export function ReportsView({
         const verified = taskRows.filter((t) => t.status === 'Completed' && t.verifiedApproved).length;
         const high = taskRows.filter((t) => t.priority === 'High' && t.status !== 'Completed').length;
         return [
-          { label: 'Matching Tasks', value: String(taskRows.length), sub: 'Current filter set' },
-          { label: 'Open / Active', value: String(taskRows.length - completed), sub: 'Not yet completed' },
-          { label: 'Completed / Verified', value: `${completed} / ${verified}`, sub: 'Submitted vs approved' },
-          { label: 'High Priority Open', value: String(high), sub: 'Needs close tracking' },
+          { label: 'Matching Tasks', value: String(taskRows.length), sub: 'Current filter set', bar: 'bg-brand-green' },
+          { label: 'Open / Active', value: String(taskRows.length - completed), sub: 'Not yet completed', bar: 'bg-sage-700' },
+          { label: 'Completed / Verified', value: `${completed} / ${verified}`, sub: 'Submitted vs approved', bar: 'bg-brand-lime' },
+          { label: 'High Priority Open', value: String(high), sub: 'Needs close tracking', bar: high > 0 ? 'bg-dusad-warm-500' : 'bg-sage-500' },
         ];
       }
       case 'reports-employees': {
@@ -280,10 +280,10 @@ export function ReportsView({
               )
             : 0;
         return [
-          { label: 'Employees Listed', value: String(employeeRows.length), sub: 'In current filter' },
-          { label: 'Task Assignments', value: String(totalTasks), sub: 'Incl. shared tasks' },
-          { label: 'Avg Completion (Prov.)', value: `${avgCompletion}%`, sub: 'Unweighted mean' },
-          { label: 'Total Overdue Items', value: String(totalOverdue), sub: 'Across listed staff' },
+          { label: 'Employees Listed', value: String(employeeRows.length), sub: 'In current filter', bar: 'bg-brand-green' },
+          { label: 'Task Assignments', value: String(totalTasks), sub: 'Incl. shared tasks', bar: 'bg-sage-700' },
+          { label: 'Avg Completion (Prov.)', value: `${avgCompletion}%`, sub: 'Unweighted mean', bar: 'bg-brand-lime' },
+          { label: 'Total Overdue Items', value: String(totalOverdue), sub: 'Across listed staff', bar: totalOverdue > 0 ? 'bg-status-danger' : 'bg-brand-lime' },
         ];
       }
       case 'reports-departments': {
@@ -291,10 +291,10 @@ export function ReportsView({
         const totalVerified = departmentRows.reduce((s, r) => s + r.metrics.verifiedApproved, 0);
         const totalOverdue = departmentRows.reduce((s, r) => s + r.metrics.overdue, 0);
         return [
-          { label: 'Departments', value: String(departmentRows.length), sub: 'Active / matching' },
-          { label: 'Total Tasks', value: String(totalTasks), sub: 'In selected window' },
-          { label: 'Verified Tasks', value: String(totalVerified), sub: 'Approved & verified' },
-          { label: 'Overdue Load', value: String(totalOverdue), sub: 'Open past deadline' },
+          { label: 'Departments', value: String(departmentRows.length), sub: 'Active / matching', bar: 'bg-brand-green' },
+          { label: 'Total Tasks', value: String(totalTasks), sub: 'In selected window', bar: 'bg-sage-700' },
+          { label: 'Verified Tasks', value: String(totalVerified), sub: 'Approved & verified', bar: 'bg-brand-lime' },
+          { label: 'Overdue Load', value: String(totalOverdue), sub: 'Open past deadline', bar: totalOverdue > 0 ? 'bg-status-danger' : 'bg-brand-lime' },
         ];
       }
       case 'reports-overdue': {
@@ -302,10 +302,10 @@ export function ReportsView({
         const highCount = overdueRows.filter((r) => r.task.priority === 'High').length;
         const depts = new Set(overdueRows.map((r) => r.task.departmentId)).size;
         return [
-          { label: 'Overdue Tasks', value: String(overdueRows.length), sub: 'Open past due date' },
-          { label: 'Max Days Overdue', value: `${maxDays}d`, sub: 'Oldest open item' },
-          { label: 'High Priority', value: String(highCount), sub: 'Urgent follow-up' },
-          { label: 'Departments Impacted', value: String(depts), sub: 'With overdue tasks' },
+          { label: 'Overdue Tasks', value: String(overdueRows.length), sub: 'Open past due date', bar: overdueRows.length > 0 ? 'bg-status-danger' : 'bg-brand-lime' },
+          { label: 'Max Days Overdue', value: `${maxDays}d`, sub: 'Oldest open item', bar: maxDays > 0 ? 'bg-dusad-warm-500' : 'bg-sage-500' },
+          { label: 'High Priority', value: String(highCount), sub: 'Urgent follow-up', bar: highCount > 0 ? 'bg-status-danger' : 'bg-sage-500' },
+          { label: 'Departments Impacted', value: String(depts), sub: 'With overdue tasks', bar: 'bg-sage-700' },
         ];
       }
       case 'reports-approvals': {
@@ -315,10 +315,10 @@ export function ReportsView({
         const returned = approvalQueueRows.filter((r) => r.queueState === 'Returned').length;
         const verified = approvalQueueRows.filter((r) => r.queueState === 'Verified Approved').length;
         return [
-          { label: 'Awaiting Action', value: String(pending), sub: 'Review or verify' },
-          { label: 'Returned', value: String(returned), sub: 'Correction requested' },
-          { label: 'Verified Approved', value: String(verified), sub: 'Signed off' },
-          { label: 'Approval Log Events', value: String(approvalHistoryRows.length), sub: 'Filtered actions' },
+          { label: 'Awaiting Action', value: String(pending), sub: 'Review or verify', bar: pending > 0 ? 'bg-dusad-warm-500' : 'bg-brand-lime' },
+          { label: 'Returned', value: String(returned), sub: 'Correction requested', bar: returned > 0 ? 'bg-status-danger' : 'bg-sage-500' },
+          { label: 'Verified Approved', value: String(verified), sub: 'Signed off', bar: 'bg-brand-green' },
+          { label: 'Approval Log Events', value: String(approvalHistoryRows.length), sub: 'Filtered actions', bar: 'bg-sage-700' },
         ];
       }
     }
@@ -332,12 +332,12 @@ export function ReportsView({
   return (
     <div className="flex flex-col gap-5">
       {/* Print-only executive header */}
-      <div className="hidden border-b border-charcoal-300 pb-3 print:block">
-        <p className="font-display text-lg font-bold text-charcoal-900">
+      <div className="hidden border-b border-sage-500 pb-3 print:block">
+        <p className="font-display text-lg font-bold text-sage-900">
           {COMPANY_NAME} — {APP_NAME}
         </p>
-        <p className="text-sm font-semibold text-charcoal-700">{meta.title}</p>
-        <p className="mt-0.5 text-xs text-charcoal-500">
+        <p className="text-sm font-semibold text-sage-800">{meta.title}</p>
+        <p className="mt-0.5 text-xs text-sage-700">
           Generated on {todayIso} · Demonstration Data (Provisional browser-local records)
         </p>
       </div>
@@ -345,8 +345,11 @@ export function ReportsView({
       {/* Screen Header */}
       <div className="no-print flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h2 className="font-display text-xl font-semibold text-charcoal-900">{meta.title}</h2>
-          <p className="mt-1 text-sm text-charcoal-500">{meta.subtitle}</p>
+          <p className="text-xs font-semibold uppercase tracking-wide text-dusad-green-700">
+            Reports
+          </p>
+          <h2 className="mt-0.5 font-display text-xl font-semibold text-sage-900">{meta.title}</h2>
+          <p className="mt-1 text-sm text-sage-700">{meta.subtitle}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button
@@ -368,10 +371,10 @@ export function ReportsView({
         </div>
       </div>
 
-      <div className="no-print flex items-start gap-2.5 rounded-lg border border-charcoal-200 bg-charcoal-50 px-3.5 py-2.5 text-xs text-charcoal-600">
-        <Info className="mt-0.5 h-4 w-4 shrink-0 text-charcoal-500" aria-hidden="true" />
+      <div className="no-print flex items-start gap-2.5 rounded-lg border border-sage-500/80 bg-sage-100 px-3.5 py-2.5 text-xs text-sage-800">
+        <Info className="mt-0.5 h-4 w-4 shrink-0 text-dusad-green-700" aria-hidden="true" />
         <p>
-          <strong className="font-semibold text-charcoal-800">Frontend export notice:</strong> CSV
+          <strong className="font-semibold text-sage-900">Frontend export notice:</strong> CSV
           files use UTF-8 encoding (supporting English &amp; Hindi text in Excel) and reflect your
           active filters over browser-local demonstration records.
         </p>
@@ -382,12 +385,13 @@ export function ReportsView({
       {/* KPI Strip */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {kpis.map((kpi) => (
-          <Surface key={kpi.label} className="p-4">
-            <p className="text-xs font-medium text-charcoal-500">{kpi.label}</p>
-            <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-charcoal-900">
+          <Surface key={kpi.label} className="relative overflow-hidden p-4">
+            <span aria-hidden="true" className={`absolute inset-x-0 top-0 h-[3px] ${kpi.bar}`} />
+            <p className="text-xs font-medium text-sage-700">{kpi.label}</p>
+            <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-sage-900">
               {kpi.value}
             </p>
-            <p className="mt-0.5 text-[11px] text-charcoal-500">{kpi.sub}</p>
+            <p className="mt-0.5 text-[11px] text-sage-700">{kpi.sub}</p>
           </Surface>
         ))}
       </div>
@@ -401,7 +405,7 @@ export function ReportsView({
                 Search report rows
               </label>
               <Search
-                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-charcoal-400"
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-sage-700"
                 aria-hidden="true"
               />
               <input
@@ -410,20 +414,20 @@ export function ReportsView({
                 value={filters.query}
                 onChange={(e) => setFilters((p) => ({ ...p, query: e.target.value }))}
                 placeholder="Search ID, title, employee, department..."
-                className="h-9 w-full rounded-lg border border-charcoal-200 bg-charcoal-50 pl-9 pr-3 text-xs text-charcoal-900 placeholder:text-charcoal-400 focus:border-brand-green focus:bg-white"
+                className="h-9 w-full rounded-lg border border-sage-500 bg-sage-100 pl-9 pr-3 text-xs text-sage-900 placeholder:text-sage-700/75 focus:border-brand-green focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-green/20"
               />
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
               {routeId === 'reports-approvals' && (
-                <div className="inline-flex overflow-hidden rounded-lg border border-charcoal-200 bg-charcoal-50 p-0.5">
+                <div className="inline-flex overflow-hidden rounded-lg border border-sage-500/70 bg-sage-300/70 p-0.5">
                   <button
                     type="button"
                     onClick={() => setFilters((p) => ({ ...p, approvalMode: 'queue' as ApprovalReportMode }))}
-                    className={`rounded-md px-2.5 py-1 text-xs font-medium ${
+                    className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-green/30 ${
                       filters.approvalMode === 'queue'
-                        ? 'bg-white text-charcoal-900 shadow-xs'
-                        : 'text-charcoal-500 hover:text-charcoal-800'
+                        ? 'bg-white text-dusad-green-700 shadow-xs'
+                        : 'text-sage-800 hover:text-sage-900'
                     }`}
                   >
                     Queue Summary
@@ -431,10 +435,10 @@ export function ReportsView({
                   <button
                     type="button"
                     onClick={() => setFilters((p) => ({ ...p, approvalMode: 'history' as ApprovalReportMode }))}
-                    className={`rounded-md px-2.5 py-1 text-xs font-medium ${
+                    className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-green/30 ${
                       filters.approvalMode === 'history'
-                        ? 'bg-white text-charcoal-900 shadow-xs'
-                        : 'text-charcoal-500 hover:text-charcoal-800'
+                        ? 'bg-white text-dusad-green-700 shadow-xs'
+                        : 'text-sage-800 hover:text-sage-900'
                     }`}
                   >
                     Action History
@@ -457,7 +461,7 @@ export function ReportsView({
               aria-label="Filter by department"
               value={filters.departmentId}
               onChange={(e) => setFilters((p) => ({ ...p, departmentId: e.target.value }))}
-              className="h-9 rounded-lg border border-charcoal-200 bg-white px-2.5 text-xs text-charcoal-700"
+              className="h-9 rounded-lg border border-sage-500 bg-white px-2.5 text-xs text-sage-800 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
             >
               <option value="All">All Departments</option>
               {dataset.departments.map((d) => (
@@ -472,7 +476,7 @@ export function ReportsView({
                 aria-label="Filter by employee"
                 value={filters.employeeId}
                 onChange={(e) => setFilters((p) => ({ ...p, employeeId: e.target.value }))}
-                className="h-9 rounded-lg border border-charcoal-200 bg-white px-2.5 text-xs text-charcoal-700"
+                className="h-9 rounded-lg border border-sage-500 bg-white px-2.5 text-xs text-sage-800 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
               >
                 <option value="All">All Employees</option>
                 {dataset.employees.map((e) => (
@@ -490,7 +494,7 @@ export function ReportsView({
                 onChange={(e) =>
                   setFilters((p) => ({ ...p, category: e.target.value as 'All' | TaskCategory }))
                 }
-                className="h-9 rounded-lg border border-charcoal-200 bg-white px-2.5 text-xs text-charcoal-700"
+                className="h-9 rounded-lg border border-sage-500 bg-white px-2.5 text-xs text-sage-800 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
               >
                 <option value="All">All Categories</option>
                 <option value="Daily">Daily</option>
@@ -507,7 +511,7 @@ export function ReportsView({
                 onChange={(e) =>
                   setFilters((p) => ({ ...p, priority: e.target.value as 'All' | TaskPriority }))
                 }
-                className="h-9 rounded-lg border border-charcoal-200 bg-white px-2.5 text-xs text-charcoal-700"
+                className="h-9 rounded-lg border border-sage-500 bg-white px-2.5 text-xs text-sage-800 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
               >
                 <option value="All">All Priorities</option>
                 <option value="High">High</option>
@@ -523,7 +527,7 @@ export function ReportsView({
                 onChange={(e) =>
                   setFilters((p) => ({ ...p, status: e.target.value as 'All' | TaskStatus }))
                 }
-                className="h-9 rounded-lg border border-charcoal-200 bg-white px-2.5 text-xs text-charcoal-700"
+                className="h-9 rounded-lg border border-sage-500 bg-white px-2.5 text-xs text-sage-800 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
               >
                 <option value="All">All Statuses</option>
                 {ALL_STATUSES.map((s) => (
@@ -541,7 +545,7 @@ export function ReportsView({
                 onChange={(e) =>
                   setFilters((p) => ({ ...p, preset: e.target.value as TaskReportPreset }))
                 }
-                className="h-9 rounded-lg border border-charcoal-200 bg-white px-2.5 text-xs text-charcoal-700"
+                className="h-9 rounded-lg border border-sage-500 bg-white px-2.5 text-xs text-sage-800 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
               >
                 <option value="all">Preset: All Tasks</option>
                 <option value="completed_verified">Completed &amp; Verified</option>
@@ -559,7 +563,7 @@ export function ReportsView({
                 type="date"
                 value={filters.dateFrom}
                 onChange={(e) => setFilters((p) => ({ ...p, dateFrom: e.target.value }))}
-                className="h-9 w-full rounded-lg border border-charcoal-200 bg-white px-2 text-xs text-charcoal-700"
+                className="h-9 w-full rounded-lg border border-sage-500 bg-white px-2 text-xs text-sage-800 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
                 title="From date"
               />
             </div>
@@ -573,7 +577,7 @@ export function ReportsView({
                 type="date"
                 value={filters.dateTo}
                 onChange={(e) => setFilters((p) => ({ ...p, dateTo: e.target.value }))}
-                className="h-9 w-full rounded-lg border border-charcoal-200 bg-white px-2 text-xs text-charcoal-700"
+                className="h-9 w-full rounded-lg border border-sage-500 bg-white px-2 text-xs text-sage-800 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
                 title="To date"
               />
             </div>
@@ -596,7 +600,7 @@ export function ReportsView({
               <div className="hidden overflow-x-auto md:block">
                 <table className="w-full text-left text-sm">
                   <thead>
-                    <tr className="border-b border-charcoal-100 bg-charcoal-50/70 text-[11px] font-semibold uppercase tracking-wide text-charcoal-500">
+                    <tr className="border-b border-sage-500/70 bg-sage-100/90 text-[11px] font-semibold uppercase tracking-wide text-sage-800">
                       <th className="px-4 py-3">Task</th>
                       <th className="px-3 py-3">Department</th>
                       <th className="whitespace-nowrap px-3 py-3">Category</th>
@@ -606,41 +610,41 @@ export function ReportsView({
                       <th className="whitespace-nowrap px-4 py-3 text-right">Due</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-charcoal-100">
+                  <tbody className="divide-y divide-sage-500/45">
                     {taskRows.map((task) => (
-                      <tr key={task.id} className="hover:bg-charcoal-50/60">
+                      <tr key={task.id} className="transition-colors hover:bg-sage-100/70">
                         <td className="px-4 py-3">
                           <button
                             type="button"
                             onClick={() => onOpenTask(task)}
-                            className="text-left hover:text-brand-green"
+                            className="group text-left focus:outline-none focus-visible:underline"
                           >
-                            <span className="font-mono text-[11px] font-semibold text-charcoal-500">
+                            <span className="font-mono text-[11px] font-semibold text-sage-700 group-hover:text-dusad-green-700">
                               {task.id}
                             </span>
-                            <span className="block min-w-[190px] max-w-[280px] text-sm font-medium leading-snug text-charcoal-900">
+                            <span className="block min-w-[190px] max-w-[280px] text-sm font-medium leading-snug text-sage-900 group-hover:text-dusad-green-700">
                               {task.title}
                             </span>
                           </button>
                         </td>
-                        <td className="px-3 py-3 text-xs text-charcoal-600">
+                        <td className="px-3 py-3 text-xs text-sage-800">
                           {deptMap.get(task.departmentId) ?? task.departmentId}
                           {task.subDepartment ? ` · ${task.subDepartment}` : ''}
                         </td>
-                        <td className="whitespace-nowrap px-3 py-3 text-xs text-charcoal-700">{task.category}</td>
-                        <td className="whitespace-nowrap px-3 py-3 text-xs font-medium text-charcoal-700">{task.priority}</td>
-                        <td className="whitespace-nowrap px-3 py-3 text-xs text-charcoal-700">
+                        <td className="whitespace-nowrap px-3 py-3 text-xs text-sage-800">{task.category}</td>
+                        <td className="whitespace-nowrap px-3 py-3 text-xs font-medium text-sage-800">{task.priority}</td>
+                        <td className="whitespace-nowrap px-3 py-3 text-xs text-sage-800">
                           {task.status}
                           {task.status === 'Completed' && (
-                            <span className="ml-1 text-[11px] text-charcoal-500">
+                            <span className="ml-1 text-[11px] text-sage-700">
                               ({task.verifiedApproved ? 'Verified' : 'Pending'})
                             </span>
                           )}
                         </td>
-                        <td className="px-3 py-3 text-xs text-charcoal-600">
+                        <td className="px-3 py-3 text-xs text-sage-800">
                           {empMap.get(task.assigneeId) ?? 'Unassigned'}
                         </td>
-                        <td className="whitespace-nowrap px-4 py-3 text-right font-mono text-xs tabular-nums text-charcoal-600">
+                        <td className="whitespace-nowrap px-4 py-3 text-right font-mono text-xs tabular-nums text-sage-700">
                           {task.dueDate}
                         </td>
                       </tr>
@@ -648,19 +652,19 @@ export function ReportsView({
                   </tbody>
                 </table>
               </div>
-              <ul className="divide-y divide-charcoal-100 md:hidden">
+              <ul className="divide-y divide-sage-500/45 md:hidden">
                 {taskRows.map((task) => (
                   <li key={task.id} className="p-4">
                     <button
                       type="button"
                       onClick={() => onOpenTask(task)}
-                      className="flex w-full flex-col gap-1 text-left"
+                      className="flex w-full flex-col gap-1 text-left focus:outline-none focus-visible:underline"
                     >
-                      <span className="font-mono text-[11px] font-semibold text-charcoal-500">
+                      <span className="font-mono text-[11px] font-semibold text-sage-700">
                         {task.id} · {task.category} · {task.priority}
                       </span>
-                      <span className="text-sm font-semibold text-charcoal-900">{task.title}</span>
-                      <span className="text-xs text-charcoal-500">
+                      <span className="text-sm font-semibold text-sage-900">{task.title}</span>
+                      <span className="text-xs text-sage-700">
                         {deptMap.get(task.departmentId) ?? task.departmentId} · {task.status} · Due {task.dueDate}
                       </span>
                     </button>
@@ -684,7 +688,7 @@ export function ReportsView({
               <div className="hidden overflow-x-auto md:block">
                 <table className="w-full text-left text-sm">
                   <thead>
-                    <tr className="border-b border-charcoal-100 bg-charcoal-50/70 text-[11px] font-semibold uppercase tracking-wide text-charcoal-500">
+                    <tr className="border-b border-sage-500/70 bg-sage-100/90 text-[11px] font-semibold uppercase tracking-wide text-sage-800">
                       <th className="px-4 py-3">Employee</th>
                       <th className="px-4 py-3">Department</th>
                       <th className="px-4 py-3 text-right">Total</th>
@@ -694,27 +698,27 @@ export function ReportsView({
                       <th className="px-4 py-3 text-right">Comp. %</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-charcoal-100">
+                  <tbody className="divide-y divide-sage-500/45">
                     {employeeRows.map((row) => (
-                      <tr key={row.employeeId} className="hover:bg-charcoal-50/60">
+                      <tr key={row.employeeId} className="transition-colors hover:bg-sage-100/70">
                         <td className="px-4 py-3">
-                          <p className="font-medium text-charcoal-900">{row.name}</p>
-                          <p className="text-[11px] text-charcoal-500">{row.employeeCode} · {row.designation}</p>
+                          <p className="font-medium text-sage-900">{row.name}</p>
+                          <p className="text-[11px] text-sage-700">{row.employeeCode} · {row.designation}</p>
                         </td>
-                        <td className="px-4 py-3 text-xs text-charcoal-600">{row.departmentName}</td>
-                        <td className="px-4 py-3 text-right font-mono text-xs tabular-nums">{row.metrics.total}</td>
-                        <td className="px-4 py-3 text-right font-mono text-xs tabular-nums">{row.metrics.open}</td>
-                        <td className="px-4 py-3 text-right font-mono text-xs tabular-nums">
+                        <td className="px-4 py-3 text-xs text-sage-800">{row.departmentName}</td>
+                        <td className="px-4 py-3 text-right font-mono text-xs tabular-nums text-sage-900">{row.metrics.total}</td>
+                        <td className="px-4 py-3 text-right font-mono text-xs tabular-nums text-sage-800">{row.metrics.open}</td>
+                        <td className="px-4 py-3 text-right font-mono text-xs tabular-nums text-sage-800">
                           {row.metrics.completed} / {row.metrics.verifiedApproved}
                         </td>
                         <td
                           className={`px-4 py-3 text-right font-mono text-xs font-semibold tabular-nums ${
-                            row.metrics.overdue > 0 ? 'text-status-danger' : 'text-charcoal-500'
+                            row.metrics.overdue > 0 ? 'text-status-danger' : 'text-sage-700'
                           }`}
                         >
                           {row.metrics.overdue}
                         </td>
-                        <td className="px-4 py-3 text-right font-mono text-xs font-semibold tabular-nums text-brand-green-text">
+                        <td className="px-4 py-3 text-right font-mono text-xs font-semibold tabular-nums text-dusad-green-700">
                           {row.metrics.completionRate}%
                         </td>
                       </tr>
@@ -722,12 +726,12 @@ export function ReportsView({
                   </tbody>
                 </table>
               </div>
-              <ul className="divide-y divide-charcoal-100 md:hidden">
+              <ul className="divide-y divide-sage-500/45 md:hidden">
                 {employeeRows.map((row) => (
                   <li key={row.employeeId} className="flex flex-col gap-1 p-4">
-                    <p className="text-sm font-semibold text-charcoal-900">{row.name}</p>
-                    <p className="text-xs text-charcoal-500">{row.departmentName} · {row.designation}</p>
-                    <p className="font-mono text-xs tabular-nums text-charcoal-700">
+                    <p className="text-sm font-semibold text-sage-900">{row.name}</p>
+                    <p className="text-xs text-sage-700">{row.departmentName} · {row.designation}</p>
+                    <p className="font-mono text-xs tabular-nums text-sage-800">
                       Total {row.metrics.total} · Done {row.metrics.completed}/{row.metrics.verifiedApproved} · Overdue {row.metrics.overdue} · {row.metrics.completionRate}%
                     </p>
                   </li>
@@ -750,7 +754,7 @@ export function ReportsView({
               <div className="hidden overflow-x-auto md:block">
                 <table className="w-full text-left text-sm">
                   <thead>
-                    <tr className="border-b border-charcoal-100 bg-charcoal-50/70 text-[11px] font-semibold uppercase tracking-wide text-charcoal-500">
+                    <tr className="border-b border-sage-500/70 bg-sage-100/90 text-[11px] font-semibold uppercase tracking-wide text-sage-800">
                       <th className="px-4 py-3">Department</th>
                       <th className="px-4 py-3">Head</th>
                       <th className="px-4 py-3 text-right">Staff</th>
@@ -761,25 +765,25 @@ export function ReportsView({
                       <th className="px-4 py-3 text-right">Comp. %</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-charcoal-100">
+                  <tbody className="divide-y divide-sage-500/45">
                     {departmentRows.map((row) => (
-                      <tr key={row.departmentId} className="hover:bg-charcoal-50/60">
-                        <td className="px-4 py-3 font-medium text-charcoal-900">{row.departmentName}</td>
-                        <td className="px-4 py-3 text-xs text-charcoal-600">{row.headName}</td>
-                        <td className="px-4 py-3 text-right font-mono text-xs tabular-nums">{row.activeStaff}</td>
-                        <td className="px-4 py-3 text-right font-mono text-xs tabular-nums">{row.metrics.total}</td>
-                        <td className="px-4 py-3 text-right font-mono text-xs tabular-nums">{row.metrics.open}</td>
-                        <td className="px-4 py-3 text-right font-mono text-xs tabular-nums">
+                      <tr key={row.departmentId} className="transition-colors hover:bg-sage-100/70">
+                        <td className="px-4 py-3 font-medium text-sage-900">{row.departmentName}</td>
+                        <td className="px-4 py-3 text-xs text-sage-800">{row.headName}</td>
+                        <td className="px-4 py-3 text-right font-mono text-xs tabular-nums text-sage-800">{row.activeStaff}</td>
+                        <td className="px-4 py-3 text-right font-mono text-xs tabular-nums text-sage-900">{row.metrics.total}</td>
+                        <td className="px-4 py-3 text-right font-mono text-xs tabular-nums text-sage-800">{row.metrics.open}</td>
+                        <td className="px-4 py-3 text-right font-mono text-xs tabular-nums text-sage-800">
                           {row.metrics.completed} / {row.metrics.verifiedApproved}
                         </td>
                         <td
                           className={`px-4 py-3 text-right font-mono text-xs font-semibold tabular-nums ${
-                            row.metrics.overdue > 0 ? 'text-status-danger' : 'text-charcoal-500'
+                            row.metrics.overdue > 0 ? 'text-status-danger' : 'text-sage-700'
                           }`}
                         >
                           {row.metrics.overdue}
                         </td>
-                        <td className="px-4 py-3 text-right font-mono text-xs font-semibold tabular-nums text-brand-green-text">
+                        <td className="px-4 py-3 text-right font-mono text-xs font-semibold tabular-nums text-dusad-green-700">
                           {row.metrics.completionRate}%
                         </td>
                       </tr>
@@ -787,12 +791,12 @@ export function ReportsView({
                   </tbody>
                 </table>
               </div>
-              <ul className="divide-y divide-charcoal-100 md:hidden">
+              <ul className="divide-y divide-sage-500/45 md:hidden">
                 {departmentRows.map((row) => (
                   <li key={row.departmentId} className="flex flex-col gap-1 p-4">
-                    <p className="text-sm font-semibold text-charcoal-900">{row.departmentName}</p>
-                    <p className="text-xs text-charcoal-500">Head: {row.headName} · {row.activeStaff} active staff</p>
-                    <p className="font-mono text-xs tabular-nums text-charcoal-700">
+                    <p className="text-sm font-semibold text-sage-900">{row.departmentName}</p>
+                    <p className="text-xs text-sage-700">Head: {row.headName} · {row.activeStaff} active staff</p>
+                    <p className="font-mono text-xs tabular-nums text-sage-800">
                       Total {row.metrics.total} · Done {row.metrics.completed}/{row.metrics.verifiedApproved} · Overdue {row.metrics.overdue} · {row.metrics.completionRate}%
                     </p>
                   </li>
@@ -815,7 +819,7 @@ export function ReportsView({
               <div className="hidden overflow-x-auto md:block">
                 <table className="w-full text-left text-sm">
                   <thead>
-                    <tr className="border-b border-charcoal-100 bg-charcoal-50/70 text-[11px] font-semibold uppercase tracking-wide text-charcoal-500">
+                    <tr className="border-b border-sage-500/70 bg-sage-100/90 text-[11px] font-semibold uppercase tracking-wide text-sage-800">
                       <th className="px-4 py-3">Task</th>
                       <th className="px-4 py-3">Department</th>
                       <th className="px-4 py-3">Priority</th>
@@ -825,33 +829,33 @@ export function ReportsView({
                       <th className="whitespace-nowrap px-4 py-3 text-right">Progress</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-charcoal-100">
+                  <tbody className="divide-y divide-sage-500/45">
                     {overdueRows.map((row) => (
-                      <tr key={row.task.id} className="hover:bg-charcoal-50/60">
+                      <tr key={row.task.id} className="transition-colors hover:bg-sage-100/70">
                         <td className="px-4 py-3">
                           <button
                             type="button"
                             onClick={() => onOpenTask(row.task)}
-                            className="text-left hover:text-brand-green"
+                            className="group text-left focus:outline-none focus-visible:underline"
                           >
-                            <span className="font-mono text-[11px] font-semibold text-charcoal-500">
+                            <span className="font-mono text-[11px] font-semibold text-sage-700 group-hover:text-dusad-green-700">
                               {row.task.id}
                             </span>
-                            <span className="block min-w-[200px] max-w-[340px] font-medium leading-snug text-charcoal-900">
+                            <span className="block min-w-[200px] max-w-[340px] font-medium leading-snug text-sage-900 group-hover:text-dusad-green-700">
                               {row.task.title}
                             </span>
                           </button>
                         </td>
-                        <td className="px-4 py-3 text-xs text-charcoal-600">{row.departmentName}</td>
-                        <td className="whitespace-nowrap px-4 py-3 text-xs font-medium text-charcoal-700">{row.task.priority}</td>
-                        <td className="px-4 py-3 text-xs text-charcoal-600">{row.assigneeName}</td>
-                        <td className="whitespace-nowrap px-4 py-3 font-mono text-xs tabular-nums text-charcoal-600">
+                        <td className="px-4 py-3 text-xs text-sage-800">{row.departmentName}</td>
+                        <td className="whitespace-nowrap px-4 py-3 text-xs font-medium text-sage-800">{row.task.priority}</td>
+                        <td className="px-4 py-3 text-xs text-sage-800">{row.assigneeName}</td>
+                        <td className="whitespace-nowrap px-4 py-3 font-mono text-xs tabular-nums text-sage-700">
                           {row.task.dueDate}
                         </td>
                         <td className="whitespace-nowrap px-4 py-3 text-right font-mono text-xs font-semibold tabular-nums text-status-danger">
                           {row.daysOverdue}d
                         </td>
-                        <td className="whitespace-nowrap px-4 py-3 text-right font-mono text-xs tabular-nums text-charcoal-700">
+                        <td className="whitespace-nowrap px-4 py-3 text-right font-mono text-xs tabular-nums text-sage-800">
                           {row.task.progressPercent}%
                         </td>
                       </tr>
@@ -859,24 +863,24 @@ export function ReportsView({
                   </tbody>
                 </table>
               </div>
-              <ul className="divide-y divide-charcoal-100 md:hidden">
+              <ul className="divide-y divide-sage-500/45 md:hidden">
                 {overdueRows.map((row) => (
                   <li key={row.task.id} className="p-4">
                     <button
                       type="button"
                       onClick={() => onOpenTask(row.task)}
-                      className="flex w-full flex-col gap-1 text-left"
+                      className="flex w-full flex-col gap-1 text-left focus:outline-none focus-visible:underline"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-[11px] font-semibold text-charcoal-500">
+                        <span className="font-mono text-[11px] font-semibold text-sage-700">
                           {row.task.id} · {row.task.priority}
                         </span>
                         <span className="font-mono text-xs font-semibold tabular-nums text-status-danger">
                           {row.daysOverdue}d overdue
                         </span>
                       </div>
-                      <span className="text-sm font-semibold text-charcoal-900">{row.task.title}</span>
-                      <span className="text-xs text-charcoal-500">
+                      <span className="text-sm font-semibold text-sage-900">{row.task.title}</span>
+                      <span className="text-xs text-sage-700">
                         {row.assigneeName} · {row.departmentName} · Due {row.task.dueDate}
                       </span>
                     </button>
@@ -900,7 +904,7 @@ export function ReportsView({
               <div className="hidden overflow-x-auto md:block">
                 <table className="w-full text-left text-sm">
                   <thead>
-                    <tr className="border-b border-charcoal-100 bg-charcoal-50/70 text-[11px] font-semibold uppercase tracking-wide text-charcoal-500">
+                    <tr className="border-b border-sage-500/70 bg-sage-100/90 text-[11px] font-semibold uppercase tracking-wide text-sage-800">
                       <th className="px-4 py-3">Task</th>
                       <th className="px-4 py-3">Department</th>
                       <th className="px-4 py-3">Queue State</th>
@@ -909,28 +913,28 @@ export function ReportsView({
                       <th className="px-4 py-3">Due</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-charcoal-100">
+                  <tbody className="divide-y divide-sage-500/45">
                     {approvalQueueRows.map((row) => (
-                      <tr key={row.task.id} className="hover:bg-charcoal-50/60">
+                      <tr key={row.task.id} className="transition-colors hover:bg-sage-100/70">
                         <td className="px-4 py-3">
                           <button
                             type="button"
                             onClick={() => onOpenTask(row.task)}
-                            className="text-left hover:text-brand-green"
+                            className="group text-left focus:outline-none focus-visible:underline"
                           >
-                            <span className="font-mono text-[11px] font-semibold text-charcoal-500">
+                            <span className="font-mono text-[11px] font-semibold text-sage-700 group-hover:text-dusad-green-700">
                               {row.task.id}
                             </span>
-                            <span className="block max-w-[260px] truncate font-medium text-charcoal-900">
+                            <span className="block max-w-[260px] truncate font-medium text-sage-900 group-hover:text-dusad-green-700">
                               {row.task.title}
                             </span>
                           </button>
                         </td>
-                        <td className="px-4 py-3 text-xs text-charcoal-600">{row.departmentName}</td>
-                        <td className="px-4 py-3 text-xs font-medium text-charcoal-800">{row.queueState}</td>
-                        <td className="px-4 py-3 text-xs text-charcoal-600">{row.assigneeName}</td>
-                        <td className="px-4 py-3 text-xs text-charcoal-600">{row.reviewerName}</td>
-                        <td className="px-4 py-3 font-mono text-xs tabular-nums text-charcoal-600">
+                        <td className="px-4 py-3 text-xs text-sage-800">{row.departmentName}</td>
+                        <td className="px-4 py-3 text-xs font-medium text-sage-900">{row.queueState}</td>
+                        <td className="px-4 py-3 text-xs text-sage-800">{row.assigneeName}</td>
+                        <td className="px-4 py-3 text-xs text-sage-800">{row.reviewerName}</td>
+                        <td className="px-4 py-3 font-mono text-xs tabular-nums text-sage-700">
                           {row.task.dueDate}
                         </td>
                       </tr>
@@ -938,19 +942,19 @@ export function ReportsView({
                   </tbody>
                 </table>
               </div>
-              <ul className="divide-y divide-charcoal-100 md:hidden">
+              <ul className="divide-y divide-sage-500/45 md:hidden">
                 {approvalQueueRows.map((row) => (
                   <li key={row.task.id} className="p-4">
                     <button
                       type="button"
                       onClick={() => onOpenTask(row.task)}
-                      className="flex w-full flex-col gap-1 text-left"
+                      className="flex w-full flex-col gap-1 text-left focus:outline-none focus-visible:underline"
                     >
-                      <span className="font-mono text-[11px] font-semibold text-charcoal-500">
+                      <span className="font-mono text-[11px] font-semibold text-sage-700">
                         {row.task.id} · {row.queueState}
                       </span>
-                      <span className="text-sm font-semibold text-charcoal-900">{row.task.title}</span>
-                      <span className="text-xs text-charcoal-500">
+                      <span className="text-sm font-semibold text-sage-900">{row.task.title}</span>
+                      <span className="text-xs text-sage-700">
                         Reviewer: {row.reviewerName} · Due {row.task.dueDate}
                       </span>
                     </button>
@@ -970,29 +974,29 @@ export function ReportsView({
               onAction={handleResetFilters}
             />
           ) : (
-            <ul className="divide-y divide-charcoal-100">
+            <ul className="divide-y divide-sage-500/45">
               {approvalHistoryRows.map((act) => {
                 const targetTask = act.taskId ? taskMap.get(act.taskId) : undefined;
                 return (
                   <li key={act.id} className="flex flex-col gap-1 p-4 sm:flex-row sm:items-start sm:justify-between">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-x-2 text-xs">
-                        <span className="font-semibold text-charcoal-900">{act.action}</span>
+                        <span className="font-semibold text-sage-900">{act.action}</span>
                         {act.taskId && (
                           <button
                             type="button"
                             onClick={() => targetTask && onOpenTask(targetTask)}
-                            className="font-mono font-semibold text-brand-green hover:underline"
+                            className="font-mono font-semibold text-dusad-green-700 hover:underline focus:outline-none focus-visible:underline"
                           >
                             {act.taskId}
                           </button>
                         )}
-                        <span className="text-charcoal-400">·</span>
-                        <span className="text-charcoal-600">{act.actorName}</span>
+                        <span className="text-sage-700/60">·</span>
+                        <span className="text-sage-800">{act.actorName}</span>
                       </div>
-                      <p className="mt-1 text-sm text-charcoal-700">{act.detail}</p>
+                      <p className="mt-1 text-sm text-sage-800">{act.detail}</p>
                     </div>
-                    <span className="shrink-0 font-mono text-[11px] tabular-nums text-charcoal-500">
+                    <span className="shrink-0 font-mono text-[11px] tabular-nums text-sage-700">
                       {act.timestamp}
                     </span>
                   </li>

@@ -7,7 +7,6 @@ import {
   Paperclip,
   Trash2,
   Upload,
-  X,
 } from 'lucide-react';
 import type { TaskAttachmentRecord, TaskRecord } from '../../types/domain';
 import {
@@ -21,6 +20,7 @@ import {
   saveFileBlob,
 } from '../../utils/fileStore';
 import { Button } from '../ui/Button';
+import { Modal } from '../ui/Modal';
 import { Surface } from '../ui/StateDisplay';
 
 interface TaskAttachmentsPanelProps {
@@ -160,16 +160,16 @@ export function TaskAttachmentsPanel({
     <Surface className="p-5">
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
-          <h3 className="text-sm font-semibold text-charcoal-900">
+          <h3 className="text-sm font-semibold text-sage-900">
             Attachments ({attachments.length})
           </h3>
-          <p className="mt-0.5 text-[11px] text-charcoal-500">
+          <p className="mt-0.5 text-[11px] text-sage-700">
             ≤ 350 KB LocalStorage · up to 5 MB IndexedDB.
           </p>
         </div>
         <label
           htmlFor={`ws-attach-${task.id}`}
-          className="inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border border-charcoal-200 bg-white px-3 text-xs font-medium text-charcoal-800 transition-colors hover:bg-charcoal-50"
+          className="inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border border-sage-500 bg-white px-3 text-xs font-medium text-sage-900 transition-colors hover:border-brand-green/50 hover:bg-sage-100"
         >
           <Upload className="h-3.5 w-3.5" aria-hidden="true" />
           Attach File
@@ -189,21 +189,21 @@ export function TaskAttachmentsPanel({
       )}
 
       {attachments.length === 0 ? (
-        <div className="mt-4 rounded-lg border border-dashed border-charcoal-200 bg-charcoal-50/60 px-4 py-5 text-center">
-          <Paperclip className="mx-auto h-5 w-5 text-charcoal-400" aria-hidden="true" />
-          <p className="mt-1.5 text-xs font-medium text-charcoal-700">No files attached yet</p>
-          <p className="mt-0.5 text-[11px] text-charcoal-500">
+        <div className="mt-4 rounded-lg border border-dashed border-sage-500 bg-sage-100/60 px-4 py-5 text-center">
+          <Paperclip className="mx-auto h-5 w-5 text-sage-700" aria-hidden="true" />
+          <p className="mt-1.5 text-xs font-medium text-sage-800">No files attached yet</p>
+          <p className="mt-0.5 text-[11px] text-sage-700">
             Attach a report, PDF, CSV, or image to demonstrate completion evidence.
           </p>
         </div>
       ) : (
-        <ul className="mt-4 divide-y divide-charcoal-100">
+        <ul className="mt-4 divide-y divide-sage-500/45">
           {attachments.map((att) => {
             const isImg = att.mimeType.startsWith('image/');
             return (
               <li key={att.id} className="flex items-start justify-between gap-2 py-2.5 first:pt-0 last:pb-0">
                 <div className="flex min-w-0 items-start gap-2.5">
-                  <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-charcoal-50 text-charcoal-500">
+                  <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-dusad-green-100/70 text-dusad-green-700">
                     {isImg ? (
                       <ImageIcon className="h-4 w-4" aria-hidden="true" />
                     ) : (
@@ -214,11 +214,11 @@ export function TaskAttachmentsPanel({
                     <button
                       type="button"
                       onClick={() => setPreviewItem(att)}
-                      className="block max-w-full truncate text-left text-xs font-medium text-charcoal-900 hover:text-brand-green"
+                      className="block max-w-full truncate text-left text-xs font-medium text-sage-900 hover:text-brand-green"
                     >
                       {att.name}
                     </button>
-                    <p className="mt-0.5 text-[11px] tabular-nums text-charcoal-500">
+                    <p className="mt-0.5 text-[11px] tabular-nums text-sage-700">
                       {formatFileSize(att.sizeBytes)} ·{' '}
                       {att.dataUrl
                         ? 'Preview ready'
@@ -233,7 +233,7 @@ export function TaskAttachmentsPanel({
                     type="button"
                     aria-label={`Preview attachment ${att.name}`}
                     onClick={() => setPreviewItem(att)}
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-md text-charcoal-500 hover:bg-charcoal-100 hover:text-charcoal-900"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-md text-sage-700 transition-colors hover:bg-sage-300/70 hover:text-sage-900"
                   >
                     <Eye className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
@@ -241,7 +241,7 @@ export function TaskAttachmentsPanel({
                     type="button"
                     aria-label={`Remove attachment ${att.name}`}
                     onClick={() => setConfirmRemove(att)}
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-md text-charcoal-500 hover:bg-red-50 hover:text-status-danger"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-md text-sage-700 transition-colors hover:bg-status-danger/8 hover:text-status-danger"
                   >
                     <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
@@ -253,121 +253,99 @@ export function TaskAttachmentsPanel({
       )}
 
       {/* Preview Modal */}
-      {previewItem && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="att-preview-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-charcoal-950/60 p-4"
-        >
-          <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-charcoal-200 bg-white shadow-xl">
-            <div className="flex items-start justify-between gap-3 border-b border-charcoal-100 px-5 py-4">
-              <div className="min-w-0">
-                <h4
-                  id="att-preview-title"
-                  className="truncate font-display text-base font-semibold text-charcoal-900"
-                >
-                  {previewItem.name}
-                </h4>
-                <p className="mt-0.5 text-xs tabular-nums text-charcoal-500">
-                  {formatFileSize(previewItem.sizeBytes)} · {previewItem.mimeType} · Added by{' '}
-                  {previewItem.uploadedByName} ({previewItem.uploadedAt})
-                </p>
-              </div>
-              <button
-                type="button"
-                aria-label="Close preview"
-                onClick={() => setPreviewItem(null)}
-                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-charcoal-500 hover:bg-charcoal-100 hover:text-charcoal-900"
+      <Modal
+        open={Boolean(previewItem)}
+        title={previewItem?.name ?? 'Attachment Preview'}
+        subtitle={
+          previewItem
+            ? `${formatFileSize(previewItem.sizeBytes)} · ${previewItem.mimeType} · Added by ${previewItem.uploadedByName} (${previewItem.uploadedAt})`
+            : undefined
+        }
+        onClose={() => setPreviewItem(null)}
+        maxWidthClass="max-w-2xl"
+        footer={
+          <>
+            {previewItem?.dataUrl ? (
+              <a
+                href={previewItem.dataUrl}
+                download={previewItem.name}
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-sage-500 bg-white px-3 text-xs font-medium text-sage-900 transition-colors hover:border-brand-green/50 hover:bg-sage-100"
               >
-                <X className="h-4 w-4" aria-hidden="true" />
-              </button>
-            </div>
-
-            <div className="flex-1 overflow-auto p-5">
-              {isPreviewImage && previewItem.dataUrl ? (
-                <img
-                  src={previewItem.dataUrl}
-                  alt={previewItem.name}
-                  className="mx-auto max-h-[55vh] rounded-lg border border-charcoal-200 object-contain"
-                />
-              ) : decodedText !== null ? (
-                <pre className="max-h-[55vh] overflow-auto rounded-lg border border-charcoal-200 bg-charcoal-50 p-4 font-mono text-xs leading-relaxed text-charcoal-800 whitespace-pre-wrap">
-                  {decodedText}
-                </pre>
-              ) : (
-                <div className="rounded-lg border border-charcoal-200 bg-charcoal-50 p-5 text-sm text-charcoal-700">
-                  <p className="font-medium text-charcoal-900">Inline preview not available</p>
-                  <p className="mt-1.5 text-xs leading-relaxed text-charcoal-600">
-                    {previewItem.previewNote ??
-                      'Your browser stores this file locally for demonstration only. Open Documents → Task Attachments for full preview and library filters.'}
-                  </p>
-                </div>
-              )}
-            </div>
-
-            <div className="flex items-center justify-end gap-2 border-t border-charcoal-100 px-5 py-3">
-              {previewItem.dataUrl ? (
-                <a
-                  href={previewItem.dataUrl}
-                  download={previewItem.name}
-                  className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-charcoal-200 bg-white px-3 text-xs font-medium text-charcoal-800 hover:bg-charcoal-50"
-                >
-                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                  Download
-                </a>
-              ) : previewItem.storageKind === 'indexeddb' ? (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  icon={<Download className="h-3.5 w-3.5" aria-hidden="true" />}
-                  onClick={() => void handleDownloadStoredBlob(previewItem)}
-                >
-                  Download
-                </Button>
-              ) : null}
-              <Button variant="secondary" size="sm" onClick={() => setPreviewItem(null)}>
-                Close
+                <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                Download
+              </a>
+            ) : previewItem?.storageKind === 'indexeddb' ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={<Download className="h-3.5 w-3.5" aria-hidden="true" />}
+                onClick={() => void handleDownloadStoredBlob(previewItem)}
+              >
+                Download
               </Button>
+            ) : null}
+            <Button variant="secondary" size="sm" onClick={() => setPreviewItem(null)}>
+              Close
+            </Button>
+          </>
+        }
+      >
+        {previewItem && (
+          isPreviewImage && previewItem.dataUrl ? (
+            <img
+              src={previewItem.dataUrl}
+              alt={previewItem.name}
+              className="mx-auto max-h-[55vh] rounded-lg border border-sage-500 object-contain"
+            />
+          ) : decodedText !== null ? (
+            <pre className="max-h-[55vh] overflow-auto whitespace-pre-wrap rounded-lg border border-sage-500 bg-sage-100 p-4 font-mono text-xs leading-relaxed text-sage-900">
+              {decodedText}
+            </pre>
+          ) : (
+            <div className="rounded-lg border border-sage-500 bg-sage-100 p-5 text-sm text-sage-800">
+              <p className="font-medium text-sage-900">Inline preview not available</p>
+              <p className="mt-1.5 text-xs leading-relaxed text-sage-700">
+                {previewItem.previewNote ??
+                  'Your browser stores this file locally for demonstration only. Open Documents → Task Attachments for full preview and library filters.'}
+              </p>
             </div>
-          </div>
-        </div>
-      )}
+          )
+        )}
+      </Modal>
 
       {/* Remove Confirmation Modal */}
-      {confirmRemove && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="att-remove-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-charcoal-950/60 p-4"
-        >
-          <div className="w-full max-w-md rounded-xl border border-charcoal-200 bg-white p-6 shadow-xl">
-            <h4 id="att-remove-title" className="font-display text-lg font-semibold text-charcoal-900">
-              Remove Attachment?
-            </h4>
-            <p className="mt-2 text-sm text-charcoal-600">
-              Remove <span className="font-medium text-charcoal-900">{confirmRemove.name}</span> from{' '}
-              {task.id}? This only updates your local browser demonstration records.
-            </p>
-            <div className="mt-6 flex justify-end gap-2">
-              <Button variant="secondary" size="sm" onClick={() => setConfirmRemove(null)}>
-                Cancel
-              </Button>
-              <Button
-                variant="danger"
-                size="sm"
-                onClick={() => {
+      <Modal
+        open={Boolean(confirmRemove)}
+        title="Remove Attachment?"
+        onClose={() => setConfirmRemove(null)}
+        maxWidthClass="max-w-md"
+        footer={
+          <>
+            <Button variant="secondary" size="sm" onClick={() => setConfirmRemove(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              size="sm"
+              onClick={() => {
+                if (confirmRemove) {
                   onRemoveAttachment(confirmRemove.id);
-                  setConfirmRemove(null);
-                }}
-              >
-                Confirm Remove
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
+                }
+                setConfirmRemove(null);
+              }}
+            >
+              Confirm Remove
+            </Button>
+          </>
+        }
+      >
+        {confirmRemove && (
+          <p className="text-sm text-sage-800">
+            Remove <span className="font-medium text-sage-900">{confirmRemove.name}</span> from{' '}
+            {task.id}? This only updates your local browser demonstration records.
+          </p>
+        )}
+      </Modal>
     </Surface>
   );
 }

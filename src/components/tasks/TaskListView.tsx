@@ -22,6 +22,7 @@ import {
   type TaskSortField,
 } from '../../utils/tasks';
 import { Button } from '../ui/Button';
+import { Modal } from '../ui/Modal';
 import { EmptyState, Surface } from '../ui/StateDisplay';
 import { PriorityText, StatusText } from '../dashboards/DashboardShared';
 
@@ -141,13 +142,13 @@ export function TaskListView({
       {/* Header Toolbar */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-xs font-medium text-brand-gold-text">
+          <p className="text-xs font-semibold text-dusad-green-700">
             {filteredAndSorted.length} {filteredAndSorted.length === 1 ? 'task' : 'tasks'} shown
           </p>
-          <h2 className="mt-0.5 font-display text-xl font-semibold text-charcoal-900">
+          <h2 className="mt-0.5 font-display text-xl font-semibold text-sage-900">
             {title}
           </h2>
-          <p className="mt-1 text-sm text-charcoal-500">{subtitle}</p>
+          <p className="mt-1 text-sm text-sage-700">{subtitle}</p>
         </div>
         <Button
           variant="primary"
@@ -171,7 +172,7 @@ export function TaskListView({
               Search tasks
             </label>
             <Search
-              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-charcoal-400"
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-sage-700"
               aria-hidden="true"
             />
             <input
@@ -180,7 +181,7 @@ export function TaskListView({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search by ID, title, or assignee..."
-              className="h-9 w-full rounded-lg border border-charcoal-200 bg-charcoal-50 pl-9 pr-3 text-xs text-charcoal-900 placeholder:text-charcoal-400 focus:border-brand-green focus:bg-white"
+              className="h-9 w-full rounded-lg border border-sage-500 bg-sage-100/60 pl-9 pr-3 text-xs text-sage-900 placeholder:text-sage-700/75 focus:border-brand-green focus:bg-white focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none"
             />
           </div>
 
@@ -188,7 +189,7 @@ export function TaskListView({
             aria-label="Filter by department"
             value={departmentFilter}
             onChange={(e) => setDepartmentFilter(e.target.value)}
-            className="h-9 rounded-lg border border-charcoal-200 bg-white px-2.5 text-xs text-charcoal-900 focus:border-brand-green"
+            className="h-9 rounded-lg border border-sage-500 bg-white px-2.5 text-xs text-sage-900 transition-colors focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
           >
             <option value="all">All Departments</option>
             {dataset.departments.map((dept) => (
@@ -203,7 +204,7 @@ export function TaskListView({
               aria-label="Filter by category"
               value={categoryFilter}
               onChange={(e) => setCategoryFilter(e.target.value as 'All' | TaskCategory)}
-              className="h-9 rounded-lg border border-charcoal-200 bg-white px-2.5 text-xs text-charcoal-900 focus:border-brand-green"
+              className="h-9 rounded-lg border border-sage-500 bg-white px-2.5 text-xs text-sage-900 transition-colors focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
             >
               <option value="All">All Categories</option>
               <option value="Daily">Daily</option>
@@ -218,7 +219,7 @@ export function TaskListView({
               aria-label="Filter by priority"
               value={priorityFilter}
               onChange={(e) => setPriorityFilter(e.target.value as 'All' | TaskPriority)}
-              className="h-9 rounded-lg border border-charcoal-200 bg-white px-2 text-xs text-charcoal-900 focus:border-brand-green"
+              className="h-9 rounded-lg border border-sage-500 bg-white px-2 text-xs text-sage-900 transition-colors focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
             >
               <option value="All">Priority</option>
               <option value="High">High</option>
@@ -229,7 +230,7 @@ export function TaskListView({
               aria-label="Filter by status"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as 'All' | TaskStatus)}
-              className="h-9 rounded-lg border border-charcoal-200 bg-white px-2 text-xs text-charcoal-900 focus:border-brand-green"
+              className="h-9 rounded-lg border border-sage-500 bg-white px-2 text-xs text-sage-900 transition-colors focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
             >
               <option value="All">Status</option>
               <option value="Assigned">Assigned</option>
@@ -259,13 +260,13 @@ export function TaskListView({
             <div className="hidden overflow-x-auto md:block">
               <table className="w-full border-collapse text-left text-sm">
                 <thead>
-                  <tr className="border-b border-charcoal-100 bg-charcoal-50/70 text-xs font-semibold text-charcoal-600">
+                  <tr className="border-b border-sage-500/70 bg-sage-100/90 text-xs font-semibold text-sage-800">
                     <th className="whitespace-nowrap pl-4 pr-2 py-3">ID</th>
                     <th className="px-3 py-3">
                       <button
                         type="button"
                         onClick={() => toggleSort('title')}
-                        className="whitespace-nowrap font-semibold hover:text-charcoal-900"
+                        className="whitespace-nowrap font-semibold hover:text-sage-900"
                       >
                         Task <SortIndicator field="title" />
                       </button>
@@ -276,7 +277,7 @@ export function TaskListView({
                       <button
                         type="button"
                         onClick={() => toggleSort('priority')}
-                        className="whitespace-nowrap font-semibold hover:text-charcoal-900"
+                        className="whitespace-nowrap font-semibold hover:text-sage-900"
                       >
                         Priority <SortIndicator field="priority" />
                       </button>
@@ -285,7 +286,7 @@ export function TaskListView({
                       <button
                         type="button"
                         onClick={() => toggleSort('status')}
-                        className="whitespace-nowrap font-semibold hover:text-charcoal-900"
+                        className="whitespace-nowrap font-semibold hover:text-sage-900"
                       >
                         Status <SortIndicator field="status" />
                       </button>
@@ -294,7 +295,7 @@ export function TaskListView({
                       <button
                         type="button"
                         onClick={() => toggleSort('dueDate')}
-                        className="whitespace-nowrap font-semibold hover:text-charcoal-900"
+                        className="whitespace-nowrap font-semibold hover:text-sage-900"
                       >
                         Due <SortIndicator field="dueDate" />
                       </button>
@@ -302,35 +303,35 @@ export function TaskListView({
                     <th className="whitespace-nowrap pl-2 pr-4 py-3 text-right">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-charcoal-100">
+                <tbody className="divide-y divide-sage-500/45">
                   {filteredAndSorted.map((task) => {
                     const overdue = isTaskOverdue(task, todayIso);
                     const assigneeName = empNameById.get(task.assigneeId) ?? 'Unassigned';
                     const deptName = deptNameById.get(task.departmentId) ?? 'Department';
                     const sharedCount = task.additionalAssigneeIds.length;
                     return (
-                      <tr key={task.id} className="hover:bg-charcoal-50/50">
-                        <td className="whitespace-nowrap pl-4 pr-2 py-2.5 font-mono text-xs tabular-nums text-charcoal-600">
+                      <tr key={task.id} className="transition-colors hover:bg-sage-100/70">
+                        <td className="whitespace-nowrap pl-4 pr-2 py-2.5 font-mono text-xs tabular-nums text-sage-700">
                           {task.id}
                         </td>
                         <td className="max-w-[240px] xl:max-w-[300px] px-3 py-2.5">
                           <button
                             type="button"
                             onClick={() => onViewTask(task)}
-                            className="block w-full truncate text-left font-medium text-charcoal-900 hover:text-brand-green"
+                            className="block w-full truncate text-left font-medium text-sage-900 hover:text-brand-green"
                           >
                             {task.title}
                           </button>
-                          <p className="mt-0.5 truncate text-[11px] text-charcoal-500">
+                          <p className="mt-0.5 truncate text-[11px] text-sage-700">
                             {deptName}
                             {task.subDepartment ? ` / ${task.subDepartment}` : ''}
                             {sharedCount > 0 ? ` · Shared (+${sharedCount})` : ''}
                           </p>
                         </td>
-                        <td className="max-w-[140px] truncate px-3 py-2.5 text-xs text-charcoal-700">
+                        <td className="max-w-[140px] truncate px-3 py-2.5 text-xs text-sage-800">
                           {assigneeName}
                         </td>
-                        <td className="hidden whitespace-nowrap px-3 py-2.5 text-xs text-charcoal-600 lg:table-cell">
+                        <td className="hidden whitespace-nowrap px-3 py-2.5 text-xs text-sage-700 lg:table-cell">
                           {task.category}
                         </td>
                         <td className="whitespace-nowrap px-3 py-2.5">
@@ -339,9 +340,9 @@ export function TaskListView({
                         <td className="max-w-[155px] px-3 py-2.5 leading-snug">
                           <StatusText status={task.status} overdue={overdue} />
                         </td>
-                        <td className="whitespace-nowrap px-3 py-2.5 font-mono text-xs tabular-nums text-charcoal-600">
+                        <td className="whitespace-nowrap px-3 py-2.5 font-mono text-xs tabular-nums text-sage-800">
                           <div>{task.dueDate}</div>
-                          <div className="text-[11px] text-charcoal-400">{task.dueTime}</div>
+                          <div className="text-[11px] text-sage-700">{task.dueTime}</div>
                         </td>
                         <td className="whitespace-nowrap pl-2 pr-4 py-2.5 text-right">
                           <div className="inline-flex items-center gap-0.5">
@@ -349,7 +350,7 @@ export function TaskListView({
                               type="button"
                               aria-label={`View task ${task.id}`}
                               onClick={() => onViewTask(task)}
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-charcoal-500 hover:bg-charcoal-100 hover:text-charcoal-900"
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-sage-700 transition-colors hover:bg-sage-300/70 hover:text-sage-900"
                             >
                               <Eye className="h-4 w-4" aria-hidden="true" />
                             </button>
@@ -357,7 +358,7 @@ export function TaskListView({
                               type="button"
                               aria-label={`Edit task ${task.id}`}
                               onClick={() => onEditTask(task)}
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-charcoal-500 hover:bg-charcoal-100 hover:text-charcoal-900"
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-sage-700 transition-colors hover:bg-sage-300/70 hover:text-sage-900"
                             >
                               <Pencil className="h-4 w-4" aria-hidden="true" />
                             </button>
@@ -365,7 +366,7 @@ export function TaskListView({
                               type="button"
                               aria-label={`Delete task ${task.id}`}
                               onClick={() => setPendingDelete(task)}
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-charcoal-500 hover:bg-red-50 hover:text-status-danger"
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-sage-700 transition-colors hover:bg-status-danger/8 hover:text-status-danger"
                             >
                               <Trash2 className="h-4 w-4" aria-hidden="true" />
                             </button>
@@ -379,27 +380,27 @@ export function TaskListView({
             </div>
 
             {/* Mobile Card List */}
-            <ul className="divide-y divide-charcoal-100 md:hidden">
+            <ul className="divide-y divide-sage-500/45 md:hidden">
               {filteredAndSorted.map((task) => {
                 const overdue = isTaskOverdue(task, todayIso);
                 return (
                   <li key={task.id} className="p-4">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <p className="font-mono text-[11px] tabular-nums text-charcoal-500">
+                        <p className="font-mono text-[11px] tabular-nums text-sage-700">
                           {task.id} · {task.category}
                         </p>
                         <button
                           type="button"
                           onClick={() => onViewTask(task)}
-                          className="mt-0.5 text-left text-sm font-semibold text-charcoal-900"
+                          className="mt-0.5 text-left text-sm font-semibold text-sage-900 hover:text-brand-green"
                         >
                           {task.title}
                         </button>
                       </div>
                       <PriorityText priority={task.priority} />
                     </div>
-                    <p className="mt-1.5 text-xs text-charcoal-600">
+                    <p className="mt-1.5 text-xs text-sage-700">
                       {empNameById.get(task.assigneeId) ?? 'Unassigned'} · Due{' '}
                       <span className="font-mono tabular-nums">{task.dueDate}</span>
                     </p>
@@ -416,7 +417,7 @@ export function TaskListView({
                           type="button"
                           aria-label={`Delete task ${task.id}`}
                           onClick={() => setPendingDelete(task)}
-                          className="inline-flex h-9 w-9 items-center justify-center rounded-md text-status-danger hover:bg-red-50"
+                          className="inline-flex h-9 w-9 items-center justify-center rounded-md text-status-danger transition-colors hover:bg-status-danger/8"
                         >
                           <Trash2 className="h-4 w-4" aria-hidden="true" />
                         </button>
@@ -431,38 +432,32 @@ export function TaskListView({
       </Surface>
 
       {/* Delete Confirmation Modal */}
-      {pendingDelete && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="delete-task-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-charcoal-950/60 p-4"
-        >
-          <div className="w-full max-w-md rounded-xl border border-charcoal-200 bg-white p-6 shadow-xl">
-            <h3
-              id="delete-task-title"
-              className="font-display text-lg font-semibold text-charcoal-900"
-            >
-              Delete Task {pendingDelete.id}?
-            </h3>
-            <p className="mt-2 text-sm text-charcoal-600">
-              This will permanently remove{' '}
-              <span className="font-medium text-charcoal-900">
-                &ldquo;{pendingDelete.title}&rdquo;
-              </span>{' '}
-              from your local browser demonstration records. This action cannot be undone.
-            </p>
-            <div className="mt-6 flex justify-end gap-2">
-              <Button variant="secondary" size="sm" onClick={() => setPendingDelete(null)}>
-                Cancel
-              </Button>
-              <Button variant="danger" size="sm" onClick={confirmDelete}>
-                Confirm Delete
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
+      <Modal
+        open={Boolean(pendingDelete)}
+        title={pendingDelete ? `Delete Task ${pendingDelete.id}?` : 'Delete Task?'}
+        onClose={() => setPendingDelete(null)}
+        maxWidthClass="max-w-md"
+        footer={
+          <>
+            <Button variant="secondary" size="sm" onClick={() => setPendingDelete(null)}>
+              Cancel
+            </Button>
+            <Button variant="danger" size="sm" onClick={confirmDelete}>
+              Confirm Delete
+            </Button>
+          </>
+        }
+      >
+        {pendingDelete && (
+          <p className="text-sm text-sage-800">
+            This will permanently remove{' '}
+            <span className="font-medium text-sage-900">
+              &ldquo;{pendingDelete.title}&rdquo;
+            </span>{' '}
+            from your local browser demonstration records. This action cannot be undone.
+          </p>
+        )}
+      </Modal>
     </div>
   );
 }

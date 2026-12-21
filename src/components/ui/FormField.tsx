@@ -19,7 +19,7 @@ export function FieldWrapper({
 }: FieldWrapperProps) {
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor={id} className="text-sm font-medium text-charcoal-900">
+      <label htmlFor={id} className="text-sm font-medium text-sage-900">
         {label}
         {required && (
           <span className="ml-1 text-status-danger" aria-hidden="true">
@@ -29,11 +29,11 @@ export function FieldWrapper({
       </label>
       {children}
       {error ? (
-        <p id={`${id}-error`} role="alert" className="text-xs font-medium text-status-danger">
+        <p id={`${id}-error`} role="alert" className="anim-banner-enter text-xs font-medium text-status-danger">
           {error}
         </p>
       ) : helperText ? (
-        <p id={`${id}-helper`} className="text-xs text-charcoal-500">
+        <p id={`${id}-helper`} className="text-xs text-sage-700">
           {helperText}
         </p>
       ) : null}
@@ -64,10 +64,10 @@ export function TextInput({
         required={required}
         aria-invalid={Boolean(error)}
         aria-describedby={error ? `${id}-error` : helperText ? `${id}-helper` : undefined}
-        className={`min-h-10 w-full rounded-lg border bg-white px-3 py-2 text-sm text-charcoal-900 placeholder:text-charcoal-400 transition-colors ${
+        className={`min-h-10 w-full rounded-lg border bg-white px-3 py-2 text-sm text-sage-900 placeholder:text-sage-700/75 transition-colors disabled:cursor-not-allowed disabled:bg-sage-300 disabled:text-sage-700 ${
           error
             ? 'border-status-danger focus:border-status-danger'
-            : 'border-charcoal-200 hover:border-charcoal-300 focus:border-brand-green'
+            : 'border-sage-500 hover:border-brand-green/60 focus:border-brand-green'
         } ${className}`}
         {...props}
       />
@@ -100,10 +100,10 @@ export function SelectInput({
         required={required}
         aria-invalid={Boolean(error)}
         aria-describedby={error ? `${id}-error` : helperText ? `${id}-helper` : undefined}
-        className={`min-h-10 w-full rounded-lg border bg-white px-3 py-2 text-sm text-charcoal-900 transition-colors ${
+        className={`min-h-10 w-full rounded-lg border bg-white px-3 py-2 text-sm text-sage-900 transition-colors disabled:cursor-not-allowed disabled:bg-sage-300 disabled:text-sage-700 ${
           error
             ? 'border-status-danger focus:border-status-danger'
-            : 'border-charcoal-200 hover:border-charcoal-300 focus:border-brand-green'
+            : 'border-sage-500 hover:border-brand-green/60 focus:border-brand-green'
         } ${className}`}
         {...props}
       >
@@ -140,10 +140,10 @@ export function TextArea({
         required={required}
         aria-invalid={Boolean(error)}
         aria-describedby={error ? `${id}-error` : helperText ? `${id}-helper` : undefined}
-        className={`w-full rounded-lg border bg-white px-3 py-2 text-sm text-charcoal-900 placeholder:text-charcoal-400 transition-colors ${
+        className={`w-full rounded-lg border bg-white px-3 py-2 text-sm text-sage-900 placeholder:text-sage-700/75 transition-colors disabled:cursor-not-allowed disabled:bg-sage-300 disabled:text-sage-700 ${
           error
             ? 'border-status-danger focus:border-status-danger'
-            : 'border-charcoal-200 hover:border-charcoal-300 focus:border-brand-green'
+            : 'border-sage-500 hover:border-brand-green/60 focus:border-brand-green'
         } ${className}`}
         {...props}
       />

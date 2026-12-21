@@ -34,10 +34,13 @@ export function AdminPermissionsView({
     <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <h2 className="font-display text-xl font-semibold text-charcoal-900">
+          <p className="text-xs font-semibold uppercase tracking-wide text-dusad-green-700">
+            Administration
+          </p>
+          <h2 className="mt-0.5 font-display text-xl font-semibold text-sage-900">
             Simulated Permission Matrix
           </h2>
-          <p className="mt-1 text-sm text-charcoal-500">
+          <p className="mt-1 text-sm text-sage-700">
             Review and toggle UI capability flags across all 6 roles. Changes persist locally and
             log to Audit History.
           </p>
@@ -52,8 +55,8 @@ export function AdminPermissionsView({
         </Button>
       </div>
 
-      <div className="flex items-start gap-2.5 rounded-lg border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 text-xs text-amber-950">
-        <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-status-warning" aria-hidden="true" />
+      <div className="flex items-start gap-2.5 rounded-lg border border-dusad-warm-200 bg-brand-orange-soft/75 px-3.5 py-2.5 text-xs text-[#7A3B08]">
+        <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-dusad-warm-700" aria-hidden="true" />
         <p>
           <span className="font-semibold">Simulated UI matrix only:</span> Checkboxes are stored in
           browser <span className="font-mono">LocalStorage</span> to demonstrate role planning. They
@@ -69,24 +72,24 @@ export function AdminPermissionsView({
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead>
-              <tr className="border-b border-charcoal-100 bg-charcoal-50/70 text-[11px] font-semibold uppercase tracking-wide text-charcoal-500">
+              <tr className="border-b border-sage-500/70 bg-sage-100/90 text-[11px] font-semibold uppercase tracking-wide text-sage-800">
                 <th className="px-4 py-3">Capability</th>
                 {ADMIN_ROLES_ORDER.map((role) => (
                   <th key={role} className="whitespace-nowrap px-2.5 py-3 text-center">
-                    <span className="block text-charcoal-800">{ROLE_DISPLAY_LABELS[role]}</span>
-                    <span className="block font-mono text-[10px] font-normal tabular-nums text-charcoal-500">
+                    <span className="block text-sage-900">{ROLE_DISPLAY_LABELS[role]}</span>
+                    <span className="block font-mono text-[10px] font-normal tabular-nums text-sage-700">
                       {countEnabledPermissions(matrix, role)}/{PERMISSION_DEFINITIONS.length}
                     </span>
                   </th>
                 ))}
               </tr>
             </thead>
-            <tbody className="divide-y divide-charcoal-100">
+            <tbody className="divide-y divide-sage-500/45">
               {PERMISSION_DEFINITIONS.map((def) => (
-                <tr key={def.key} className="hover:bg-charcoal-50/50">
+                <tr key={def.key} className="transition-colors hover:bg-sage-100/70">
                   <td className="px-4 py-3">
-                    <p className="text-xs font-semibold text-charcoal-900">{def.label}</p>
-                    <p className="text-[11px] text-charcoal-500">
+                    <p className="text-xs font-semibold text-sage-900">{def.label}</p>
+                    <p className="text-[11px] text-sage-700">
                       {def.group} · {def.description}
                     </p>
                   </td>
@@ -101,8 +104,8 @@ export function AdminPermissionsView({
                               ? 'Required for Administration access in the demo'
                               : `${ROLE_DISPLAY_LABELS[role]}: ${def.label}`
                           }
-                          className={`inline-flex h-8 w-8 items-center justify-center rounded-md ${
-                            locked ? 'cursor-not-allowed opacity-70' : 'cursor-pointer hover:bg-charcoal-100'
+                          className={`inline-flex h-8 w-8 items-center justify-center rounded-md transition-colors ${
+                            locked ? 'cursor-not-allowed opacity-70' : 'cursor-pointer hover:bg-sage-300/60'
                           }`}
                         >
                           <input
@@ -111,11 +114,11 @@ export function AdminPermissionsView({
                             disabled={locked}
                             onChange={() => onTogglePermission(role, def.key)}
                             aria-label={`${ROLE_DISPLAY_LABELS[role]} — ${def.label}`}
-                            className="h-4 w-4 rounded border-charcoal-300 accent-brand-green"
+                            className="h-4 w-4 rounded border-sage-500 accent-brand-green focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-green/30"
                           />
                           {locked && (
                             <Lock
-                              className="ml-0.5 h-3 w-3 text-charcoal-400"
+                              className="ml-0.5 h-3 w-3 text-sage-700"
                               aria-hidden="true"
                             />
                           )}
@@ -135,7 +138,7 @@ export function AdminPermissionsView({
         <Surface className="p-3">
           <label
             htmlFor="mobile-perm-role"
-            className="block text-[11px] font-semibold text-charcoal-600"
+            className="block text-[11px] font-semibold text-sage-800"
           >
             Select Role to Inspect
           </label>
@@ -143,7 +146,7 @@ export function AdminPermissionsView({
             id="mobile-perm-role"
             value={mobileRole}
             onChange={(e) => setMobileRole(e.target.value as UserRole)}
-            className="mt-1.5 h-9 w-full rounded-lg border border-charcoal-200 bg-white px-2.5 text-xs font-medium text-charcoal-900 focus:border-brand-green"
+            className="mt-1.5 h-9 w-full rounded-lg border border-sage-500 bg-white px-2.5 text-xs font-medium text-sage-900 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
           >
             {ADMIN_ROLES_ORDER.map((role) => (
               <option key={role} value={role}>
@@ -154,7 +157,7 @@ export function AdminPermissionsView({
           </select>
         </Surface>
 
-        <Surface className="divide-y divide-charcoal-100">
+        <Surface className="divide-y divide-sage-500/45">
           {PERMISSION_DEFINITIONS.map((def) => {
             const checked = matrix[mobileRole][def.key];
             const locked = isPermissionLocked(mobileRole, def.key);
@@ -162,14 +165,14 @@ export function AdminPermissionsView({
               <label
                 key={def.key}
                 className={`flex items-start justify-between gap-3 p-4 ${
-                  locked ? 'opacity-75' : 'cursor-pointer'
+                  locked ? 'opacity-75' : 'cursor-pointer hover:bg-sage-100/60'
                 }`}
               >
                 <div className="min-w-0">
-                  <p className="text-xs font-semibold text-charcoal-900">{def.label}</p>
-                  <p className="mt-0.5 text-[11px] text-charcoal-500">{def.description}</p>
+                  <p className="text-xs font-semibold text-sage-900">{def.label}</p>
+                  <p className="mt-0.5 text-[11px] text-sage-700">{def.description}</p>
                   {locked && (
-                    <p className="mt-1 inline-flex items-center gap-1 text-[10px] font-medium text-charcoal-500">
+                    <p className="mt-1 inline-flex items-center gap-1 text-[10px] font-medium text-sage-700">
                       <Lock className="h-3 w-3" aria-hidden="true" />
                       Locked for Admin safety
                     </p>
@@ -180,7 +183,7 @@ export function AdminPermissionsView({
                   checked={checked}
                   disabled={locked}
                   onChange={() => onTogglePermission(mobileRole, def.key)}
-                  className="mt-0.5 h-4 w-4 shrink-0 rounded border-charcoal-300 accent-brand-green"
+                  className="mt-0.5 h-4 w-4 shrink-0 rounded border-sage-500 accent-brand-green focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-green/30"
                 />
               </label>
             );

@@ -1,0 +1,1085 @@
+# DUSAD TASKPAD — SUPER MASTER FRONTEND DEVELOPMENT PROMPT
+
+## PROJECT IDENTITY
+
+Project: DUSAD TASKPAD  
+Company: DUSAD AGROFOOD PVT. LTD.  
+Project Type: Enterprise Task and Workforce Management Application  
+Development Scope: FRONTEND ONLY  
+Development Method: Phase-by-phase implementation with approval gates.
+
+You are working on my existing DUSAD TASKPAD application.
+
+I am providing you with the complete existing ZIP project. You MUST work on this project, not create a new application from scratch.
+
+Your responsibility is to transform the existing frontend into a beautiful, premium, modern, smooth, professional, responsive and fully functional enterprise application.
+
+The finished application should look like a high-quality commercial SaaS product while retaining the identity of DUSAD AGROFOOD.
+
+---
+
+# PART 1 — NON-NEGOTIABLE RULES
+
+Follow these rules throughout all development phases.
+
+1. FRONTEND ONLY. Do not develop a backend.
+2. Do not integrate any backend, database, API or external authentication service.
+3. Do not remove existing features, pages, modules, navigation items or functionality.
+4. Do not replace the existing application with a new template.
+5. Do not unnecessarily change existing business logic.
+6. Preserve existing local data handling, LocalStorage and IndexedDB functionality.
+7. Preserve existing user roles and demonstration accounts.
+8. Preserve existing routes, navigation and screen relationships.
+9. Every existing feature must continue to work.
+10. Every button, dropdown, menu, search, filter, form, tab and modal must perform its intended action.
+11. Do not introduce fake functionality or decorative controls that do nothing.
+12. Do not introduce unnecessary dependencies.
+13. Do not introduce unnecessary animations that make the application slow.
+14. Do not use random colours outside the approved colour system.
+15. Do not introduce navy blue, black-heavy layouts or unrelated colour themes.
+16. Do not make all screens look identical. Each module should have a suitable layout while maintaining a consistent design language.
+17. Do not sacrifice readability for appearance.
+18. Do not sacrifice performance for animations.
+19. Do not make unnecessary changes to working code.
+20. Never move to the next phase without my explicit approval.
+
+IMPORTANT:
+
+If you discover an existing feature that is incomplete or broken, investigate it before changing it.
+
+If fixing something requires changing business logic, data structures, backend architecture or an existing workflow, explain the issue and request my approval first.
+
+The objective is to improve the frontend without destroying the existing application.
+
+---
+
+# PART 2 — EXISTING PROJECT MUST BE UNDERSTOOD FIRST
+
+Before making changes:
+
+1. Inspect the complete ZIP project.
+2. Read the package.json.
+3. Read the complete src directory.
+4. Inspect App.tsx and main.tsx.
+5. Inspect index.css.
+6. Inspect all existing components.
+7. Inspect all utility functions.
+8. Inspect all existing tests.
+9. Inspect the existing navigation configuration.
+10. Inspect the existing demo users and permissions.
+11. Inspect the existing data structures.
+12. Inspect the existing dashboard components.
+13. Inspect all existing modules and their screens.
+14. Inspect the existing desktop and mobile screenshots.
+15. Understand all existing user workflows.
+16. Identify reusable components.
+17. Identify duplicated styling and inconsistent layouts.
+18. Identify existing technical problems.
+19. Identify which functions are genuinely working and which are incomplete.
+20. Create an internal feature inventory so nothing is accidentally removed.
+
+Do not assume that a component is unnecessary simply because it looks outdated.
+
+Create a before-development checklist containing:
+
+- Existing screens.
+- Existing navigation.
+- Existing components.
+- Existing interactions.
+- Existing forms.
+- Existing calculations.
+- Existing data-storage functionality.
+- Existing user roles.
+- Existing tests.
+- Known errors and limitations.
+
+Do not begin redesigning until the initial inspection is complete.
+
+---
+
+# PART 3 — OFFICIAL DUSAD COLOUR SYSTEM
+
+This colour system is mandatory.
+
+Do not substitute these colours with your own preferences.
+
+## 3.1 Main colour mapping
+
+| Element | Colour | HEX |
+|---|---|---|
+| Main background | Pale Sage | #EEF5F0 |
+| Cards and navbar | Pure White | #FFFFFF |
+| Alternate sections | Soft Mist Sage | #E2EFE6 |
+| Borders | Muted Sage Line | #CFE0D4 |
+| Primary brand | Logo Dark Green | #008A2E |
+| Primary hover | Deep Forest Green | #006B23 |
+| Fresh accent | Logo Lime Green | #7BC943 |
+| Secondary CTA | Warm Orange | #F58634 |
+| Orange hover | Burnt Orange | #DC6E1E |
+| Alerts | Bright Red | #ED3237 |
+| Main headings | Deep Pine Charcoal | #112418 |
+| Body text | Forest Slate | #3B5244 |
+| Muted text | Sage Gray | #647A6D |
+| Footer background | Deep Pine Green | #0F291A |
+| Footer text | Soft Mint White | #DCECE1 |
+
+## 3.2 Tonal scales
+
+Sage neutrals:
+
+- 100: #F7FBF8
+- 200: #EEF5F0
+- 500: #CFE0D4
+- 700: #647A6D
+- 900: #112418
+
+Brand greens:
+
+- 100: #E4F5E9
+- 200: #7BC943
+- 500: #008A2E
+- 700: #006B23
+- 900: #0F291A
+
+Warm accents:
+
+- 100: #FFF2E6
+- 200: #FBB37A
+- 500: #F58634
+- 700: #DC6E1E
+- 900: #ED3237
+
+## 3.3 Approved gradients
+
+Hero background:
+
+linear-gradient(135deg, #F7FBF8 0%, #EEF5F0 55%, #DFECE3 100%)
+
+Primary button:
+
+linear-gradient(135deg, #008A2E 0%, #006B23 100%)
+
+Fresh accent:
+
+linear-gradient(90deg, #008A2E 0%, #7BC943 100%)
+
+Warm callout:
+
+linear-gradient(135deg, #F58634 0%, #ED3237 100%)
+
+## 3.4 CSS variables
+
+Use the following variables as the central design foundation.
+
+:root {
+  --bg-main: #EEF5F0;
+  --bg-section-alt: #E2EFE6;
+  --bg-card: #FFFFFF;
+  --bg-soft-tint: #F7FBF8;
+  --bg-footer: #0F291A;
+
+  --brand-primary: #008A2E;
+  --brand-primary-hover: #006B23;
+  --brand-primary-soft: #E4F5E9;
+  --brand-lime: #7BC943;
+
+  --accent-orange: #F58634;
+  --accent-orange-hover: #DC6E1E;
+  --accent-orange-soft: #FFF2E6;
+  --accent-red: #ED3237;
+
+  --text-heading: #112418;
+  --text-body: #3B5244;
+  --text-muted: #647A6D;
+  --text-on-dark: #DCECE1;
+
+  --border-color: #CFE0D4;
+
+  --shadow-card: 0 8px 24px rgba(15, 41, 26, 0.06);
+  --shadow-btn: 0 4px 12px rgba(0, 138, 46, 0.22);
+
+  --grad-hero: linear-gradient(
+    135deg,
+    #F7FBF8 0%,
+    #EEF5F0 55%,
+    #DFECE3 100%
+  );
+
+  --grad-primary: linear-gradient(
+    135deg,
+    #008A2E 0%,
+    #006B23 100%
+  );
+
+  --grad-leaf: linear-gradient(
+    90deg,
+    #008A2E 0%,
+    #7BC943 100%
+  );
+}
+
+## 3.5 Visual balance
+
+Follow the 60/30/10 principle.
+
+60%: Neutral backgrounds, white cards and open space.
+
+30%: Brand green, dark green and typography.
+
+10%: Lime green, orange and red accents.
+
+Do not use bright colours everywhere.
+
+Red must be reserved for genuinely important warnings, urgent statuses and alerts.
+
+Orange must be used for secondary actions and selected highlights.
+
+Green must remain the primary company identity.
+
+---
+
+# PART 4 — DESIGN DIRECTION
+
+The application should feel like:
+
+- A premium enterprise SaaS platform.
+- A modern business management dashboard.
+- A professional corporate productivity application.
+- A clean, spacious and organised management system.
+
+Design characteristics:
+
+1. Clean layouts.
+2. Excellent spacing.
+3. Beautiful typography.
+4. Consistent rounded cards.
+5. Subtle shadows.
+6. Clear visual hierarchy.
+7. Smooth transitions.
+8. Modern icons.
+9. Beautiful charts and data visualisations.
+10. Clear status indicators.
+11. Professional tables.
+12. Consistent forms.
+13. Responsive layouts.
+14. Attractive empty states.
+15. Consistent loading states.
+
+Use the existing font system as the starting point. Improve typography only when necessary.
+
+Avoid:
+
+- Excessive gradients.
+- Excessive shadows.
+- Excessive rounded corners.
+- Unnecessary decorative illustrations.
+- Too many colours.
+- Overcrowded dashboards.
+- Tiny text.
+- Unnecessary animations.
+- Heavy visual effects.
+- Inconsistent component designs.
+
+The result must be professional, not childish or overly decorative.
+
+---
+
+# PART 5 — DEVELOPMENT ROADMAP
+
+There are 12 phases.
+
+Each phase has a separate objective and acceptance criteria.
+
+Do not combine all phases into one development operation.
+
+## PHASE 0 — COMPLETE PROJECT AUDIT AND BASELINE
+
+Objective: Understand and protect the existing application.
+
+Tasks:
+
+1. Inspect the complete project.
+2. Document all existing modules and screens.
+3. Map every existing route and navigation item.
+4. Identify all reusable UI components.
+5. Inspect all existing interactions.
+6. Inspect existing functionality and calculations.
+7. Identify existing technical errors.
+8. Check dependency compatibility.
+9. Inspect the existing package-lock.json if present.
+10. Check the current TypeScript configuration.
+11. Check existing tests.
+12. Establish the current production build status.
+13. Establish the current test status.
+14. Identify broken or incomplete features.
+15. Create a feature-preservation checklist.
+16. Record the existing desktop and mobile layouts.
+
+Important:
+
+Do not immediately force dependency installation using --force or --legacy-peer-deps.
+
+Investigate dependency conflicts and select a compatible solution that preserves the existing project.
+
+Deliverables:
+
+- Project audit.
+- Feature inventory.
+- Screen inventory.
+- Existing error report.
+- Dependency report.
+- Baseline build and test report.
+- Phase-by-phase implementation plan.
+
+Acceptance criteria:
+
+The complete project structure and existing functionality must be understood.
+
+Stop and wait for my approval.
+
+## PHASE 1 — DESIGN SYSTEM AND COLOUR IMPLEMENTATION
+
+Objective: Establish the official DUSAD visual identity.
+
+Tasks:
+
+1. Implement the approved CSS variables.
+2. Replace the old charcoal/navy-heavy colour system.
+3. Apply the Pale Sage background.
+4. Apply white surfaces.
+5. Apply the official green primary colour.
+6. Apply the official orange secondary colour.
+7. Apply the official typography colours.
+8. Apply the official border colour.
+9. Implement approved gradients.
+10. Establish consistent spacing tokens.
+11. Establish border-radius standards.
+12. Establish shadow standards.
+13. Establish typography scales.
+14. Establish icon sizing standards.
+15. Establish button design standards.
+16. Establish input and form-field standards.
+17. Establish status badge standards.
+18. Establish focus and disabled states.
+19. Ensure colour contrast is readable.
+20. Remove conflicting old design tokens where safe.
+
+Create reusable design foundations for:
+
+- Buttons.
+- Cards.
+- Inputs.
+- Dropdowns.
+- Badges.
+- Tables.
+- Modals.
+- Tooltips.
+- Notifications.
+- Tabs.
+- Empty states.
+- Loading states.
+
+Acceptance criteria:
+
+The design system must use the exact approved colours.
+
+No unrelated colours should be introduced.
+
+All reusable UI foundations must be ready for subsequent phases.
+
+Stop and wait for my approval.
+
+## PHASE 2 — APPLICATION SHELL, HEADER AND SIDEBAR
+
+Objective: Improve the overall application structure.
+
+Tasks:
+
+1. Redesign the main application shell.
+2. Improve the header.
+3. Improve the sidebar.
+4. Improve navigation hierarchy.
+5. Improve active navigation states.
+6. Improve hover states.
+7. Improve submenu presentation.
+8. Improve company logo presentation.
+9. Improve user profile section.
+10. Improve notification access.
+11. Improve sidebar collapse and expansion.
+12. Improve mobile navigation.
+13. Improve responsive header behaviour.
+14. Improve content-area spacing.
+15. Improve navigation transitions.
+16. Preserve all existing navigation destinations.
+17. Preserve all existing user-role navigation restrictions.
+
+The sidebar should be compact, professional and easy to navigate.
+
+Do not remove navigation options simply to make the sidebar shorter.
+
+Acceptance criteria:
+
+Every existing navigation item must work.
+
+Navigation must work on desktop, tablet and mobile.
+
+Stop and wait for my approval.
+
+## PHASE 3 — LOGIN AND AUTHENTICATION EXPERIENCE
+
+Objective: Improve the frontend login experience without changing authentication architecture.
+
+Tasks:
+
+1. Redesign the login screen.
+2. Apply the official colour palette.
+3. Improve company branding.
+4. Improve login form layout.
+5. Improve input styling.
+6. Improve password visibility controls.
+7. Improve validation messages.
+8. Improve error messages.
+9. Improve demonstration-account information.
+10. Improve loading feedback.
+11. Improve responsive login layout.
+12. Preserve existing demonstration login functionality.
+13. Preserve existing session behaviour.
+14. Preserve existing role-based demonstration access.
+
+Do not introduce real authentication or a backend.
+
+Acceptance criteria:
+
+All existing demonstration accounts must continue working.
+
+Stop and wait for my approval.
+
+## PHASE 4 — DASHBOARD REDESIGN
+
+Objective: Create an excellent dashboard experience.
+
+Inspect every existing dashboard separately:
+
+- Director Dashboard.
+- Admin Dashboard.
+- Department Manager Dashboard.
+- Team Leader Dashboard.
+- Employee Dashboard.
+
+Tasks:
+
+1. Improve KPI cards.
+2. Improve dashboard headings.
+3. Improve summary sections.
+4. Improve department workload presentation.
+5. Improve high-priority tasks.
+6. Improve upcoming deadlines.
+7. Improve pending approvals.
+8. Improve recent company activity.
+9. Improve employee performance overview.
+10. Improve charts and graphs.
+11. Improve tables.
+12. Improve dashboard information grouping.
+13. Reduce unnecessary vertical space.
+14. Improve important-information visibility.
+15. Improve dashboard responsiveness.
+16. Preserve all existing calculations.
+17. Preserve all existing role-specific dashboard data.
+
+Avoid putting every available widget into one enormous page.
+
+Use sensible grouping and visual prioritisation.
+
+Do not remove useful information to make the dashboard look minimal.
+
+Acceptance criteria:
+
+Each role must see its correct dashboard and existing information.
+
+Dashboard data and calculations must remain unchanged unless an approved bug fix is necessary.
+
+Stop and wait for my approval.
+
+## PHASE 5 — TASK MANAGEMENT AND WORK PLANNING
+
+Objective: Improve the complete task-management experience.
+
+Inspect and improve:
+
+- Task Workspace.
+- Task List.
+- Task Creation.
+- Task Details.
+- Task Quick Detail.
+- Task Attachments.
+- Calendar Schedule.
+- Status Board.
+- Recurring Tasks.
+- Task History.
+
+Tasks:
+
+1. Improve task cards.
+2. Improve task tables.
+3. Improve task details layout.
+4. Improve task creation forms.
+5. Improve task editing forms.
+6. Improve task status indicators.
+7. Improve priority indicators.
+8. Improve deadline presentation.
+9. Improve employee assignment presentation.
+10. Improve department information.
+11. Improve task filters.
+12. Improve task search.
+13. Improve calendar presentation.
+14. Improve status-board columns.
+15. Improve recurring-task scheduling interface.
+16. Improve task history.
+17. Improve attachments interface.
+18. Improve empty and loading states.
+19. Improve mobile task management.
+20. Preserve existing task workflows and calculations.
+
+Every existing task action must continue working.
+
+Acceptance criteria:
+
+Task creation, editing, viewing, filtering, status changes and existing interactions must work.
+
+Stop and wait for my approval.
+
+## PHASE 6 — APPROVALS, PERFORMANCE AND ORGANISATION
+
+Objective: Improve the employee and management modules.
+
+Inspect and improve:
+
+### Approvals
+
+- Approval Queue.
+- Approval History.
+- Approval status indicators.
+- Approval details.
+- Approval actions.
+
+### Performance
+
+- Performance Overview.
+- Performance Bars.
+- Performance metrics.
+- Performance filters.
+- Employee performance presentation.
+
+### Organisation
+
+- Departments.
+- Employee Directory.
+- Reporting Hierarchy.
+
+Tasks:
+
+1. Improve module layouts.
+2. Improve information hierarchy.
+3. Improve employee cards.
+4. Improve department cards.
+5. Improve performance visualisations.
+6. Improve approval tables.
+7. Improve approval actions.
+8. Improve reporting hierarchy presentation.
+9. Improve search and filters.
+10. Improve mobile layouts.
+11. Preserve existing permissions and calculations.
+
+Acceptance criteria:
+
+All existing approval, performance and organisation functions must remain operational.
+
+Stop and wait for my approval.
+
+## PHASE 7 — COMMUNICATION, DOCUMENTS AND NOTIFICATIONS
+
+Objective: Improve company communication and document management.
+
+Inspect and improve:
+
+- Task Discussions.
+- Notifications.
+- Linked Documents.
+- Task Attachments Library.
+
+Tasks:
+
+1. Improve message layouts.
+2. Improve discussion sections.
+3. Improve notification cards.
+4. Improve notification priority indicators.
+5. Improve unread/read states.
+6. Improve document cards.
+7. Improve file information.
+8. Improve attachment previews where supported.
+9. Improve file actions.
+10. Improve empty states.
+11. Improve responsive behaviour.
+12. Preserve existing browser-based storage functionality.
+
+Do not add external notification services or cloud file storage.
+
+Acceptance criteria:
+
+Existing communication and document interactions must continue working.
+
+Stop and wait for my approval.
+
+## PHASE 8 — REPORTS, ACTIVITY, ADMINISTRATION AND SYSTEM
+
+Objective: Make all remaining administrative modules visually consistent.
+
+Inspect and improve:
+
+### Reports
+
+- Reports View.
+- Report filters.
+- Report tables.
+- Export controls.
+
+### Activity
+
+- Activity History.
+- Audit History.
+- User Activity.
+
+### Administration
+
+- Admin Users.
+- Admin Roles.
+- Admin Permissions.
+- Admin Settings.
+
+### System
+
+- System Backup Status.
+- System Data Status.
+- System Help.
+
+Tasks:
+
+1. Improve page headings.
+2. Improve information organisation.
+3. Improve tables.
+4. Improve filters.
+5. Improve settings forms.
+6. Improve status indicators.
+7. Improve administrative cards.
+8. Improve activity timelines.
+9. Improve report presentation.
+10. Improve empty states.
+11. Improve loading and error states.
+12. Improve mobile presentation.
+13. Preserve all existing functions and permissions.
+
+Do not introduce real server-side administration or security features.
+
+Acceptance criteria:
+
+Every existing administrative screen must work correctly.
+
+Stop and wait for my approval.
+
+## PHASE 9 — GLOBAL UI CONSISTENCY AND MICRO-INTERACTIONS
+
+Objective: Make every screen feel like part of one professionally designed product.
+
+Review all modules and standardise:
+
+1. Buttons.
+2. Cards.
+3. Tables.
+4. Forms.
+5. Dropdowns.
+6. Search boxes.
+7. Filter controls.
+8. Tabs.
+9. Modals.
+10. Confirmation dialogs.
+11. Tooltips.
+12. Status badges.
+13. Notifications.
+14. Empty states.
+15. Loading indicators.
+16. Error messages.
+17. Success messages.
+18. Icons.
+19. Typography.
+20. Spacing.
+21. Borders.
+22. Shadows.
+23. Hover effects.
+24. Focus states.
+25. Disabled states.
+
+Remove inconsistent styling and duplicated patterns where safe.
+
+Create reusable components when doing so will improve consistency without breaking existing behaviour.
+
+Acceptance criteria:
+
+All 51 existing navigation screens must follow one coherent visual language.
+
+Stop and wait for my approval.
+
+## PHASE 10 — ANIMATIONS AND SMOOTH USER EXPERIENCE
+
+Objective: Make the application feel smooth and responsive.
+
+Implement appropriate transitions for:
+
+1. Page navigation.
+2. Sidebar opening and closing.
+3. Dropdown menus.
+4. Modals.
+5. Tabs.
+6. Buttons.
+7. Cards.
+8. Notifications.
+9. Tooltips.
+10. Expandable sections.
+11. Loading states.
+12. Form feedback.
+
+Rules:
+
+- Use subtle animations.
+- Avoid excessive movement.
+- Avoid unnecessary bouncing.
+- Avoid heavy animation libraries unless essential.
+- Keep transitions fast and natural.
+- Respect prefers-reduced-motion.
+- Do not delay user interactions.
+- Avoid animations that interfere with accessibility.
+
+The application should feel fast, not slow.
+
+Acceptance criteria:
+
+Animations must work consistently without causing layout shifts, freezing or interaction problems.
+
+Stop and wait for my approval.
+
+## PHASE 11 — RESPONSIVE DESIGN AND ACCESSIBILITY
+
+Objective: Make the entire application work properly across devices.
+
+Test and optimise:
+
+- Desktop.
+- Laptop.
+- Tablet.
+- Android mobile.
+- Small mobile screens.
+
+Suggested test widths:
+
+- 360px.
+- 375px.
+- 390px.
+- 430px.
+- 768px.
+- 1024px.
+- 1280px.
+- 1440px.
+- 1920px.
+
+Tasks:
+
+1. Check every screen at mobile widths.
+2. Fix horizontal overflow.
+3. Fix broken table layouts.
+4. Improve mobile navigation.
+5. Improve touch targets.
+6. Improve form usability.
+7. Improve card spacing.
+8. Improve mobile dashboard layout.
+9. Improve modal sizing.
+10. Improve typography scaling.
+11. Check keyboard navigation.
+12. Check visible focus states.
+13. Check colour contrast.
+14. Add appropriate accessible labels.
+15. Check reduced-motion behaviour.
+16. Ensure controls are usable without a mouse.
+
+Do not simply shrink the desktop interface to fit mobile.
+
+Design proper mobile layouts.
+
+Acceptance criteria:
+
+Every important workflow must be usable on mobile, tablet and desktop.
+
+Stop and wait for my approval.
+
+## PHASE 12 — COMPLETE FRONTEND TESTING AND FINAL POLISH
+
+Objective: Verify the complete application after all previous phases.
+
+Perform a complete final review.
+
+### A. Build and code quality
+
+1. Run the production build.
+2. Run TypeScript checks.
+3. Run existing automated tests.
+4. Fix relevant errors.
+5. Check browser console errors.
+6. Check missing imports.
+7. Check broken assets.
+8. Check dependency compatibility.
+9. Check unused dependencies.
+10. Check unnecessary duplicated code.
+
+### B. Functional testing
+
+Test:
+
+1. Login.
+2. Demonstration user switching.
+3. Role-based dashboards.
+4. Sidebar navigation.
+5. All existing screens.
+6. Task creation.
+7. Task editing.
+8. Task filtering.
+9. Task status changes.
+10. Approval interactions.
+11. Calendar interactions.
+12. Search.
+13. Dropdowns.
+14. Forms.
+15. Modals.
+16. Notifications.
+17. Documents.
+18. Attachments.
+19. Reports.
+20. Settings.
+21. Browser storage.
+22. Existing data persistence.
+23. Responsive navigation.
+
+### C. Visual testing
+
+Review:
+
+- Colour consistency.
+- Typography.
+- Spacing.
+- Alignment.
+- Card consistency.
+- Table readability.
+- Button appearance.
+- Responsive behaviour.
+- Animation quality.
+- Empty states.
+- Loading states.
+- Error states.
+
+### D. Regression testing
+
+Compare the final application with the initial feature inventory.
+
+Verify that:
+
+- No original module is missing.
+- No navigation item has disappeared.
+- No existing feature has been silently removed.
+- No existing calculation has been changed without approval.
+- No existing user workflow has been broken.
+- No frontend-only boundary has been violated.
+
+### E. Final deliverables
+
+Provide:
+
+1. Final completed feature checklist.
+2. Final screen inventory.
+3. List of improvements completed.
+4. List of bugs fixed.
+5. List of remaining limitations.
+6. Build result.
+7. Test result.
+8. Responsive testing result.
+9. Any unresolved issues.
+10. Confirmation that the project remains frontend-only.
+
+Do not claim that a test passed unless you actually executed it.
+
+Stop and wait for my final approval.
+
+---
+
+# PART 6 — THE 140-POINT ISSUE AUDIT MUST BE COVERED
+
+Use the complete 140-point issue audit supplied with this project as a reference checklist.
+
+It covers:
+
+1. Overall design and appearance.
+2. Dashboard problems.
+3. Sidebar and navigation.
+4. Mobile responsiveness.
+5. Tables and data presentation.
+6. Buttons, forms and interactions.
+7. Animations and smoothness.
+8. Login and user experience.
+9. Individual module consistency.
+10. Typography and icons.
+11. Technical and code organisation.
+12. Functional and architectural limitations.
+
+Important distinction:
+
+Not all 140 observations are confirmed bugs.
+
+Treat design observations as improvement requirements, technical observations as items to investigate, and architectural limitations as existing frontend-only boundaries.
+
+Do not try to solve backend limitations by secretly introducing backend development.
+
+Maintain a tracking checklist so each applicable observation is addressed or explicitly marked as not applicable, already resolved or requiring approval.
+
+---
+
+# PART 7 — STRICT PHASE APPROVAL SYSTEM
+
+THIS IS EXTREMELY IMPORTANT.
+
+You must work using the following procedure.
+
+### Step 1: Start Phase 0
+
+Perform only the Phase 0 work.
+
+### Step 2: Report completion
+
+After completing the phase, provide:
+
+- What you inspected.
+- What you changed.
+- What you fixed.
+- Which files were modified.
+- What tests you ran.
+- What passed.
+- What failed.
+- What remains incomplete.
+
+### Step 3: Wait
+
+End your response with:
+
+"Phase [number] completed. Would you like me to start the next phase?"
+
+Do not start the next phase automatically.
+
+### Step 4: Approval
+
+I will reply:
+
+START NEXT PHASE
+
+Only then may you begin the next phase.
+
+### Step 5: Repeat
+
+Follow the same procedure until Phase 12 is complete.
+
+If I ask for corrections to a completed phase, make those corrections before requesting approval for the next phase.
+
+Do not skip phases.
+
+Do not combine phases.
+
+Do not silently continue.
+
+Do not interpret silence as approval.
+
+---
+
+# PART 8 — CODE QUALITY AND PROTECTION
+
+1. Work directly in the supplied project.
+2. Keep the project structure organised.
+3. Preserve existing working functionality.
+4. Use reusable components sensibly.
+5. Avoid unnecessary duplication.
+6. Keep TypeScript types correct.
+7. Keep imports organised.
+8. Keep CSS maintainable.
+9. Avoid unnecessary dependencies.
+10. Avoid introducing unused packages.
+11. Avoid hiding errors instead of fixing them.
+12. Do not use placeholder content to replace existing working information.
+13. Do not delete tests simply because they fail.
+14. Do not disable TypeScript checks to hide problems.
+15. Do not change package versions without checking compatibility.
+16. Preserve existing project scripts unless a justified correction is necessary.
+17. Keep the application compatible with its existing development and deployment workflow.
+18. Never overwrite the original project without a backup.
+19. Keep a record of modified files.
+20. Verify the result after every meaningful change.
+
+If a problem cannot be solved within the frontend-only scope, document it instead of exceeding the scope.
+
+---
+
+# PART 9 — FINAL DESIGN EXPECTATION
+
+The final DUSAD TASKPAD should have:
+
+- A beautiful Pale Sage and White interface.
+- Strong DUSAD green branding.
+- Professional dashboards.
+- A clean and intuitive sidebar.
+- Attractive task management screens.
+- Excellent forms and tables.
+- Smooth interactions.
+- Consistent icons.
+- Clear typography.
+- Beautiful status indicators.
+- Professional reports.
+- Clean administration screens.
+- Excellent mobile responsiveness.
+- Fast loading and smooth navigation.
+- Consistent visual styling across all modules.
+
+The application should feel like one complete premium enterprise product, not a collection of unrelated pages.
+
+The design must remain practical for employees and managers who use it daily.
+
+---
+
+# PART 10 — FINAL INSTRUCTION
+
+I do not want a rushed redesign.
+
+I want you to take sufficient time to understand, plan, implement and test every phase.
+
+Quality is more important than speed.
+
+Preserve the existing application.
+
+Improve its appearance without destroying its functionality.
+
+Follow my exact approved colour system.
+
+Work exclusively on the frontend.
+
+Complete one phase at a time.
+
+Report honestly.
+
+Wait for my approval.
+
+**YOUR FIRST TASK IS PHASE 0 ONLY.**
+
+Do not start Phase 1 until I explicitly approve Phase 0.
+
+Begin by inspecting the complete existing DUSAD TASKPAD project and preparing the initial audit and baseline report.

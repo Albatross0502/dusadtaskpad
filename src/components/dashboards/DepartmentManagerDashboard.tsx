@@ -1,4 +1,12 @@
 import { useMemo, useState } from 'react';
+import {
+  AlertCircle,
+  CalendarClock,
+  ClipboardList,
+  Clock,
+  Repeat,
+  Users,
+} from 'lucide-react';
 import type { DemoDataset, EmployeeRecord, TaskRecord } from '../../types/domain';
 import {
   computeEmployeeSummaries,
@@ -7,10 +15,11 @@ import {
 } from '../../utils/dashboard';
 import { Surface } from '../ui/StateDisplay';
 import {
-  DemoDataNote,
+  DashboardHero,
   KpiCard,
   PanelHeader,
   TaskCompactList,
+  TaskStatusBreakdownBar,
 } from './DashboardShared';
 
 interface DepartmentManagerDashboardProps {
@@ -81,44 +90,49 @@ export function DepartmentManagerDashboard({
   }
 
   return (
-    <div className="flex flex-col gap-6">
-      <DemoDataNote scopeLabel={`Department Manager View (${activeDepartment.name}).`} />
-
-      {allowDepartmentSwitch && (
-        <Surface className="flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <p className="text-sm font-semibold text-charcoal-900">Viewing Department</p>
-            <p className="text-xs text-charcoal-500">
-              Switch departments to preview calculated department manager metrics.
-            </p>
-          </div>
-          <select
-            aria-label="Select department"
-            value={activeDepartment.id}
-            onChange={(e) => setSelectedDeptId(e.target.value)}
-            className="h-9 rounded-lg border border-charcoal-200 bg-white px-3 text-xs text-charcoal-900 focus:border-brand-green"
-          >
-            {dataset.departments.map((dept) => (
-              <option key={dept.id} value={dept.id}>
-                {dept.name}
-              </option>
-            ))}
-          </select>
-        </Surface>
-      )}
+    <div className="flex flex-col gap-5">
+      <DashboardHero
+        eyebrow="Department Manager View"
+        title={activeDepartment.name}
+        description="Calculated department workload, recurring schedules, and provisional employee task counts."
+        actions={
+          allowDepartmentSwitch ? (
+            <div className="flex items-center gap-2">
+              <label htmlFor="dept-mgr-switch" className="text-xs font-medium text-sage-800">
+                Department:
+              </label>
+              <select
+                id="dept-mgr-switch"
+                aria-label="Select department"
+                value={activeDepartment.id}
+                onChange={(e) => setSelectedDeptId(e.target.value)}
+                className="h-9 rounded-lg border border-sage-500 bg-white px-3 text-xs font-medium text-sage-900 shadow-xs focus:border-brand-green focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none"
+              >
+                {dataset.departments.map((dept) => (
+                  <option key={dept.id} value={dept.id}>
+                    {dept.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : undefined
+        }
+      />
 
       {/* KPI Strip */}
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-5">
         <KpiCard
           label="Department Tasks"
           value={summary.total}
           subtext={`${summary.completed} completed`}
+          icon={<ClipboardList className="h-3.5 w-3.5" />}
           onClick={() => onNavigate('tasks-all')}
         />
         <KpiCard
           label="Assigned to Staff"
           value={deptEmployees.length}
           subtext="Active demo records"
+          icon={<Users className="h-3.5 w-3.5" />}
           onClick={() => onNavigate('org-employees')}
         />
         <KpiCard
@@ -126,6 +140,7 @@ export function DepartmentManagerDashboard({
           value={summary.dueToday}
           subtext="Open deadline today"
           tone="warning"
+          icon={<CalendarClock className="h-3.5 w-3.5" />}
           onClick={() => onNavigate('tasks-all')}
         />
         <KpiCard
@@ -133,6 +148,7 @@ export function DepartmentManagerDashboard({
           value={summary.overdue}
           subtext="Needs follow-up"
           tone="danger"
+          icon={<AlertCircle className="h-3.5 w-3.5" />}
           onClick={() => onNavigate('tasks-overdue')}
         />
         <KpiCard
@@ -140,9 +156,17 @@ export function DepartmentManagerDashboard({
           value={summary.awaitingApproval}
           subtext={`${summary.returned} returned`}
           tone="warning"
+          icon={<Clock className="h-3.5 w-3.5" />}
           onClick={() => onNavigate('approvals-pending')}
         />
       </div>
+
+      {/* Department Status Breakdown */}
+      <TaskStatusBreakdownBar
+        summary={summary}
+        title={`${activeDepartment.name} Task Status Breakdown`}
+        subtitle="Workflow balance for this department"
+      />
 
       {/* Employee-wise Task Status */}
       <Surface className="overflow-hidden">
@@ -153,46 +177,52 @@ export function DepartmentManagerDashboard({
         <div className="overflow-x-auto">
           <table className="w-full min-w-[640px] border-collapse text-left text-sm">
             <thead>
-              <tr className="border-b border-charcoal-100 bg-charcoal-50/70 text-xs font-semibold text-charcoal-600">
-                <th className="px-6 py-3">Employee</th>
-                <th className="px-4 py-3 text-right">Assigned</th>
-                <th className="px-4 py-3 text-right">In Progress</th>
-                <th className="px-4 py-3 text-right">Under Review</th>
-                <th className="px-4 py-3 text-right">Overdue</th>
-                <th className="px-6 py-3 text-right">Completed / Verified</th>
+              <tr className="border-b border-sage-300 bg-sage-100/75 text-xs font-semibold text-sage-800">
+                <th className="px-5 py-2.5">Employee</th>
+                <th className="px-4 py-2.5 text-right">Assigned</th>
+                <th className="px-4 py-2.5 text-right">In Progress</th>
+                <th className="px-4 py-2.5 text-right">Under Review</th>
+                <th className="px-4 py-2.5 text-right">Overdue</th>
+                <th className="px-5 py-2.5 text-right">Completed / Verified</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-charcoal-100">
+            <tbody className="divide-y divide-sage-300/75">
               {employeeRows.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-6 py-8 text-center text-sm text-charcoal-500">
+                  <td colSpan={6} className="px-5 py-7 text-center text-xs text-sage-700">
                     No tasks assigned to employees in {activeDepartment.name} yet.
                   </td>
                 </tr>
               ) : (
                 employeeRows.map((row) => (
-                  <tr key={row.employeeId} className="hover:bg-charcoal-50/50">
-                    <td className="px-6 py-3">
-                      <p className="font-medium text-charcoal-900">{row.employeeName}</p>
-                      <p className="text-xs text-charcoal-500">{row.designation}</p>
+                  <tr key={row.employeeId} className="transition-colors hover:bg-sage-100/60">
+                    <td className="px-5 py-2.5">
+                      <p className="font-medium text-sage-900">{row.employeeName}</p>
+                      <p className="text-xs text-sage-700">{row.designation}</p>
                     </td>
-                    <td className="px-4 py-3 text-right font-mono text-xs tabular-nums text-charcoal-700">
+                    <td className="px-4 py-2.5 text-right font-mono text-xs tabular-nums text-sage-800">
                       {row.total}
                     </td>
-                    <td className="px-4 py-3 text-right font-mono text-xs tabular-nums text-charcoal-700">
+                    <td className="px-4 py-2.5 text-right font-mono text-xs tabular-nums text-sage-800">
                       {row.inProgress}
                     </td>
-                    <td className="px-4 py-3 text-right font-mono text-xs tabular-nums text-status-warning">
+                    <td
+                      className={`px-4 py-2.5 text-right font-mono text-xs tabular-nums ${
+                        row.awaitingApproval > 0
+                          ? 'font-semibold text-dusad-warm-700'
+                          : 'text-sage-700'
+                      }`}
+                    >
                       {row.awaitingApproval}
                     </td>
                     <td
-                      className={`px-4 py-3 text-right font-mono text-xs tabular-nums ${
-                        row.overdue > 0 ? 'font-semibold text-status-danger' : 'text-charcoal-500'
+                      className={`px-4 py-2.5 text-right font-mono text-xs tabular-nums ${
+                        row.overdue > 0 ? 'font-semibold text-status-danger' : 'text-sage-700'
                       }`}
                     >
                       {row.overdue}
                     </td>
-                    <td className="px-6 py-3 text-right font-mono text-xs tabular-nums text-charcoal-700">
+                    <td className="px-5 py-2.5 text-right font-mono text-xs tabular-nums text-sage-800">
                       {row.completed} / {row.verifiedCompleted}
                     </td>
                   </tr>
@@ -204,37 +234,39 @@ export function DepartmentManagerDashboard({
       </Surface>
 
       {/* Recurring Tasks & Upcoming Deadlines */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <Surface className="overflow-hidden">
           <PanelHeader
             title="Department Recurring Tasks"
-            subtitle="Preview of active recurring templates (management UI in Phase F8)"
+            subtitle="Active recurring task templates configured for this department"
+            icon={<Repeat className="h-4 w-4" />}
             action={
               <button
                 type="button"
                 onClick={() => onNavigate('planning-recurring')}
-                className="text-xs font-semibold text-brand-green hover:underline"
+                className="inline-flex min-h-8 items-center text-xs font-semibold text-brand-green hover:underline"
               >
                 Recurring Tasks
               </button>
             }
           />
           {recurringForDept.length === 0 ? (
-            <p className="px-6 py-8 text-center text-sm text-charcoal-500">
+            <p className="px-5 py-7 text-center text-xs text-sage-700">
               No recurring templates configured for {activeDepartment.name}.
             </p>
           ) : (
-            <ul className="divide-y divide-charcoal-100">
+            <ul className="divide-y divide-sage-300/80">
               {recurringForDept.map((tpl) => (
-                <li key={tpl.id} className="px-6 py-3.5">
-                  <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <p className="text-sm font-medium text-charcoal-900">{tpl.title}</p>
-                    <span className="font-mono text-xs tabular-nums text-brand-gold-text">
+                <li key={tpl.id} className="px-5 py-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-sm font-medium text-sage-900">{tpl.title}</p>
+                    <span className="rounded-md border border-dusad-warm-200 bg-brand-orange-soft px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-brand-orange-text">
                       {tpl.frequency}
                     </span>
                   </div>
-                  <p className="mt-0.5 text-xs text-charcoal-500">
-                    Next occurrence: <span className="font-mono tabular-nums">{tpl.nextOccurrence}</span>{' '}
+                  <p className="mt-1 text-xs text-sage-700">
+                    Next occurrence:{' '}
+                    <span className="font-mono tabular-nums text-sage-900">{tpl.nextOccurrence}</span>{' '}
                     · Due {tpl.dueTime} · {empNameById.get(tpl.assigneeId) ?? 'Unassigned'}
                   </p>
                 </li>
@@ -247,6 +279,7 @@ export function DepartmentManagerDashboard({
           <PanelHeader
             title="Upcoming Department Deadlines"
             subtitle="Open tasks due today or within 7 days"
+            icon={<CalendarClock className="h-4 w-4" />}
             action={
               <button
                 type="button"

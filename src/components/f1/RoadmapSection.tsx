@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronDown, ChevronUp } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 import { PHASE_ROADMAP } from '../../constants/foundation';
 import { filterPhases, summarizePhases } from '../../utils/foundation';
 import type { PhaseStatus } from '../../types/domain';
@@ -18,23 +18,23 @@ export function RoadmapSection() {
       <Surface className="p-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 className="text-lg font-semibold text-charcoal-900">
+            <h2 className="text-lg font-semibold text-sage-900">
               Controlled 16-Phase Development Plan
             </h2>
-            <p className="mt-1 text-sm text-charcoal-500">
+            <p className="mt-1 text-sm text-sage-700">
               Only Phase F1 is active and complete. Phases F2–F16 remain queued until you give
               explicit approval after each phase report.
             </p>
           </div>
           <div className="shrink-0 text-left sm:text-right">
-            <p className="font-mono text-2xl font-semibold tabular-nums text-charcoal-900">
+            <p className="font-mono text-2xl font-semibold tabular-nums text-sage-900">
               {summary.complete} / {summary.total}
             </p>
-            <p className="text-xs text-charcoal-500">Phases completed ({summary.percentComplete}%)</p>
+            <p className="text-xs text-sage-700">Phases completed ({summary.percentComplete}%)</p>
           </div>
         </div>
 
-        <div className="mt-5 h-2 w-full overflow-hidden rounded-full bg-charcoal-100">
+        <div className="mt-5 h-2 w-full overflow-hidden rounded-full bg-sage-300">
           <div
             className="h-full rounded-full bg-brand-green transition-all duration-300"
             style={{ width: `${summary.percentComplete}%` }}
@@ -44,12 +44,12 @@ export function RoadmapSection() {
 
       {/* Filterable Phase List */}
       <Surface className="overflow-hidden">
-        <div className="flex flex-col gap-3 border-b border-charcoal-100 p-6 sm:flex-row sm:items-center sm:justify-between">
-          <h3 className="text-base font-semibold text-charcoal-900">Phase Sequence (F1–F16)</h3>
+        <div className="flex flex-col gap-3 border-b border-sage-500/60 p-6 sm:flex-row sm:items-center sm:justify-between">
+          <h3 className="text-base font-semibold text-sage-900">Phase Sequence (F1–F16)</h3>
           <div
             role="group"
             aria-label="Filter phases"
-            className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-charcoal-50 p-1"
+            className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-sage-300/70 p-1"
           >
             {(['all', 'complete', 'queued'] as const).map((option) => (
               <button
@@ -58,8 +58,8 @@ export function RoadmapSection() {
                 onClick={() => setFilter(option)}
                 className={`min-h-8 whitespace-nowrap rounded-md px-3 py-1 text-xs font-medium capitalize transition-colors ${
                   filter === option
-                    ? 'bg-white text-charcoal-900 shadow-xs'
-                    : 'text-charcoal-600 hover:text-charcoal-900'
+                    ? 'bg-white text-dusad-green-700 shadow-xs'
+                    : 'text-sage-800 hover:text-sage-900'
                 }`}
               >
                 {option === 'all' ? 'All Phases' : option}
@@ -68,7 +68,7 @@ export function RoadmapSection() {
           </div>
         </div>
 
-        <div className="divide-y divide-charcoal-100">
+        <div className="divide-y divide-sage-500/45">
           {visiblePhases.map((phase) => {
             const isExpanded = expandedId === phase.id;
             return (
@@ -77,15 +77,15 @@ export function RoadmapSection() {
                   type="button"
                   aria-expanded={isExpanded}
                   onClick={() => setExpandedId(isExpanded ? '' : phase.id)}
-                  className="flex w-full items-center justify-between gap-4 px-6 py-4 text-left transition-colors hover:bg-charcoal-50/70"
+                  className="flex w-full items-center justify-between gap-4 px-6 py-4 text-left transition-colors hover:bg-sage-100/70"
                 >
                   <div className="flex min-w-0 items-baseline gap-4">
-                    <span className="w-8 shrink-0 font-mono text-xs font-semibold tabular-nums text-brand-gold-text">
+                    <span className="w-8 shrink-0 font-mono text-xs font-semibold tabular-nums text-brand-orange-text">
                       {phase.code}
                     </span>
                     <div className="min-w-0">
-                      <p className="font-medium text-charcoal-900">{phase.title}</p>
-                      <p className="mt-0.5 line-clamp-1 text-xs text-charcoal-500">
+                      <p className="font-medium text-sage-900">{phase.title}</p>
+                      <p className="mt-0.5 line-clamp-1 text-xs text-sage-700">
                         {phase.objective}
                       </p>
                     </div>
@@ -95,26 +95,27 @@ export function RoadmapSection() {
                       className={`text-xs font-semibold ${
                         phase.status === 'complete'
                           ? 'text-status-success'
-                          : 'text-charcoal-500'
+                          : 'text-sage-700'
                       }`}
                     >
                       {phase.status === 'complete' ? 'Complete' : 'Queued'}
                     </span>
-                    {isExpanded ? (
-                      <ChevronUp className="h-4 w-4 text-charcoal-400" aria-hidden="true" />
-                    ) : (
-                      <ChevronDown className="h-4 w-4 text-charcoal-400" aria-hidden="true" />
-                    )}
+                    <ChevronDown
+                      className={`h-4 w-4 text-sage-700 transition-transform duration-150 ${
+                        isExpanded ? 'rotate-180' : ''
+                      }`}
+                      aria-hidden="true"
+                    />
                   </div>
                 </button>
 
                 {isExpanded && (
-                  <div className="border-t border-charcoal-100 bg-charcoal-50/40 px-6 py-4 sm:pl-[4.5rem]">
-                    <p className="text-sm text-charcoal-700">{phase.objective}</p>
-                    <p className="mt-3 text-xs font-semibold text-charcoal-800">
+                  <div className="anim-collapse-enter border-t border-sage-500/45 bg-sage-100/70 px-6 py-4 sm:pl-[4.5rem]">
+                    <p className="text-sm text-sage-800">{phase.objective}</p>
+                    <p className="mt-3 text-xs font-semibold text-sage-900">
                       Planned Deliverables
                     </p>
-                    <ul className="mt-1.5 list-disc space-y-1 pl-4 text-xs text-charcoal-600">
+                    <ul className="mt-1.5 list-disc space-y-1 pl-4 text-xs text-sage-800">
                       {phase.deliverables.map((item) => (
                         <li key={item}>{item}</li>
                       ))}

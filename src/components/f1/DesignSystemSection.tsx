@@ -44,15 +44,15 @@ export function DesignSystemSection() {
     <div className="flex flex-col gap-8">
       {/* Palette */}
       <Surface className="p-6">
-        <h2 className="text-lg font-semibold text-charcoal-900">Color System</h2>
-        <p className="mt-1 text-sm text-charcoal-500">
-          60-30-10 discipline combining charcoal navy navigation, light workspace surfaces, muted
-          forest green primary actions, and muted gold secondary highlights.
+        <h2 className="text-lg font-semibold text-sage-900">Color System</h2>
+        <p className="mt-1 text-sm text-sage-700">
+          60-30-10 discipline combining pale sage workspace surfaces, deep pine green navigation,
+          official logo green primary actions, and warm orange attention highlights.
         </p>
 
         <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {COLOR_TOKENS.map((token) => (
-            <div key={token.variable} className="overflow-hidden rounded-lg border border-charcoal-100">
+            <div key={token.variable} className="overflow-hidden rounded-lg border border-sage-500/80">
               <div
                 className="flex h-16 items-end justify-between px-3 py-2 font-mono text-xs font-medium"
                 style={{ backgroundColor: token.hex, color: token.textColor }}
@@ -60,9 +60,9 @@ export function DesignSystemSection() {
                 <span>{token.hex}</span>
               </div>
               <div className="bg-white p-3">
-                <p className="text-sm font-semibold text-charcoal-900">{token.name}</p>
-                <p className="mt-0.5 font-mono text-[11px] text-charcoal-500">{token.variable}</p>
-                <p className="mt-1.5 text-xs leading-relaxed text-charcoal-600">{token.usage}</p>
+                <p className="text-sm font-semibold text-sage-900">{token.name}</p>
+                <p className="mt-0.5 font-mono text-[11px] text-sage-700">{token.variable}</p>
+                <p className="mt-1.5 text-xs leading-relaxed text-sage-800">{token.usage}</p>
               </div>
             </div>
           ))}
@@ -72,34 +72,34 @@ export function DesignSystemSection() {
       {/* Typography & Buttons */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Surface className="p-6">
-          <h2 className="text-lg font-semibold text-charcoal-900">Typography Scale</h2>
-          <p className="mt-1 text-sm text-charcoal-500">
+          <h2 className="text-lg font-semibold text-sage-900">Typography Scale</h2>
+          <p className="mt-1 text-sm text-sage-700">
             Plus Jakarta Sans for headings, DM Sans for body copy, and JetBrains Mono for IDs and
             aligned tabular numerals.
           </p>
 
-          <dl className="mt-6 divide-y divide-charcoal-100">
+          <dl className="mt-6 divide-y divide-sage-500/50">
             <div className="py-3">
-              <dt className="text-xs text-charcoal-500">Page Display · 24px / 600</dt>
-              <dd className="mt-1 font-display text-2xl font-semibold text-charcoal-900">
+              <dt className="text-xs text-sage-700">Page Display · 24px / 600</dt>
+              <dd className="mt-1 font-display text-2xl font-semibold text-sage-900">
                 Department Performance
               </dd>
             </div>
             <div className="py-3">
-              <dt className="text-xs text-charcoal-500">Section Heading · 18px / 600</dt>
-              <dd className="mt-1 font-display text-lg font-semibold text-charcoal-900">
+              <dt className="text-xs text-sage-700">Section Heading · 18px / 600</dt>
+              <dd className="mt-1 font-display text-lg font-semibold text-sage-900">
                 Monthly Approval Queue
               </dd>
             </div>
             <div className="py-3">
-              <dt className="text-xs text-charcoal-500">Body Copy · 14px / 400</dt>
-              <dd className="mt-1 text-sm leading-relaxed text-charcoal-600">
+              <dt className="text-xs text-sage-700">Body Copy · 14px / 400</dt>
+              <dd className="mt-1 text-sm leading-relaxed text-sage-800">
                 All figures in operational tables use tabular numerals so counts, dates, and percentages align vertically.
               </dd>
             </div>
             <div className="py-3">
-              <dt className="text-xs text-charcoal-500">Tabular Data · JetBrains Mono</dt>
-              <dd className="mt-1 font-mono text-sm tabular-nums text-charcoal-900">
+              <dt className="text-xs text-sage-700">Tabular Data · JetBrains Mono</dt>
+              <dd className="mt-1 font-mono text-sm tabular-nums text-sage-900">
                 TASK-1042 · 2026-12-24 · 14:30 · 94.5%
               </dd>
             </div>
@@ -107,8 +107,8 @@ export function DesignSystemSection() {
         </Surface>
 
         <Surface className="p-6">
-          <h2 className="text-lg font-semibold text-charcoal-900">Button Hierarchy</h2>
-          <p className="mt-1 text-sm text-charcoal-500">
+          <h2 className="text-lg font-semibold text-sage-900">Button Hierarchy</h2>
+          <p className="mt-1 text-sm text-sage-700">
             Reusable single-line controls with accessible focus rings and 40px minimum height.
           </p>
 
@@ -124,7 +124,7 @@ export function DesignSystemSection() {
               Secondary
             </Button>
             <Button variant="dark" onClick={handleSpecimenAction}>
-              Charcoal Action
+              Pine Action
             </Button>
             <Button variant="ghost" onClick={handleSpecimenAction}>
               Ghost Action
@@ -134,8 +134,8 @@ export function DesignSystemSection() {
             </Button>
           </div>
 
-          <div className="mt-6 border-t border-charcoal-100 pt-5">
-            <p className="text-xs font-semibold text-charcoal-700">Interactive States</p>
+          <div className="mt-6 border-t border-sage-500/60 pt-5">
+            <p className="text-xs font-semibold text-sage-800">Interactive States</p>
             <div className="mt-3 flex flex-wrap items-center gap-3">
               <Button variant="primary" size="sm" loading>
                 Saving
@@ -153,8 +153,8 @@ export function DesignSystemSection() {
 
       {/* Form Validation Specimen */}
       <Surface className="p-6">
-        <h2 className="text-lg font-semibold text-charcoal-900">Form Control &amp; Validation Pattern</h2>
-        <p className="mt-1 text-sm text-charcoal-500">
+        <h2 className="text-lg font-semibold text-sage-900">Form Control &amp; Validation Pattern</h2>
+        <p className="mt-1 text-sm text-sage-700">
           Test required-field validation used across upcoming F2 login, F4 task creation, and F6 employee forms.
         </p>
 
@@ -195,7 +195,7 @@ export function DesignSystemSection() {
         {submittedMessage && (
           <p
             role="status"
-            className="mt-4 rounded-lg border border-brand-green/20 bg-brand-green-soft px-4 py-3 text-sm text-brand-green-text"
+            className="mt-4 rounded-lg border border-brand-green/25 bg-dusad-green-100 px-4 py-3 text-sm text-dusad-green-700"
           >
             {submittedMessage}
           </p>
@@ -204,17 +204,17 @@ export function DesignSystemSection() {
 
       {/* Table Pattern with Unboxed Status Metadata */}
       <Surface className="overflow-hidden">
-        <div className="flex flex-col gap-4 border-b border-charcoal-100 p-6 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-4 border-b border-sage-500/60 p-6 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 className="text-lg font-semibold text-charcoal-900">Data Table Pattern (Specimen)</h2>
-            <p className="mt-1 text-sm text-charcoal-500">
+            <h2 className="text-lg font-semibold text-sage-900">Data Table Pattern (Specimen)</h2>
+            <p className="mt-1 text-sm text-sage-700">
               Clean unboxed text status labels, tabular figures, and segmented category filtering.
             </p>
           </div>
           <div
             role="group"
             aria-label="Filter specimen tasks"
-            className="inline-flex shrink-0 flex-wrap items-center gap-1 rounded-lg bg-charcoal-50 p-1"
+            className="inline-flex shrink-0 flex-wrap items-center gap-1 rounded-lg bg-sage-300/70 p-1"
           >
             {['All', 'Daily', 'Weekly', 'Monthly', 'Other'].map((cat) => (
               <button
@@ -223,8 +223,8 @@ export function DesignSystemSection() {
                 onClick={() => setCategoryFilter(cat)}
                 className={`min-h-8 whitespace-nowrap rounded-md px-3 py-1 text-xs font-medium transition-colors ${
                   categoryFilter === cat
-                    ? 'bg-white text-charcoal-900 shadow-xs'
-                    : 'text-charcoal-600 hover:text-charcoal-900'
+                    ? 'bg-white text-dusad-green-700 shadow-xs'
+                    : 'text-sage-800 hover:text-sage-900'
                 }`}
               >
                 {cat}
@@ -236,7 +236,7 @@ export function DesignSystemSection() {
         <div className="overflow-x-auto">
           <table className="w-full min-w-[700px] border-collapse text-left text-sm">
             <thead>
-              <tr className="border-b border-charcoal-100 bg-charcoal-50/70 text-xs font-semibold text-charcoal-600">
+              <tr className="border-b border-sage-500/70 bg-sage-100/90 text-xs font-semibold text-sage-800">
                 <th className="px-6 py-3">Task ID</th>
                 <th className="px-4 py-3">Title</th>
                 <th className="px-4 py-3">Department</th>
@@ -246,30 +246,30 @@ export function DesignSystemSection() {
                 <th className="px-6 py-3 text-right">Due Date</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-charcoal-100">
+            <tbody className="divide-y divide-sage-500/45">
               {filteredRows.map((row) => (
-                <tr key={row.id} className="hover:bg-charcoal-50/50">
-                  <td className="px-6 py-3.5 font-mono text-xs font-medium tabular-nums text-charcoal-700">
+                <tr key={row.id} className="transition-colors hover:bg-sage-100/70">
+                  <td className="px-6 py-3.5 font-mono text-xs font-medium tabular-nums text-sage-700">
                     {row.id}
                   </td>
-                  <td className="px-4 py-3.5 font-medium text-charcoal-900">{row.title}</td>
-                  <td className="px-4 py-3.5 text-charcoal-600">{row.department}</td>
-                  <td className="px-4 py-3.5 text-charcoal-600">{row.category}</td>
+                  <td className="px-4 py-3.5 font-medium text-sage-900">{row.title}</td>
+                  <td className="px-4 py-3.5 text-sage-800">{row.department}</td>
+                  <td className="px-4 py-3.5 text-sage-800">{row.category}</td>
                   <td className="px-4 py-3.5">
                     <span
                       className={`text-xs font-semibold ${
                         row.priority === 'High'
                           ? 'text-status-danger'
                           : row.priority === 'Medium'
-                            ? 'text-status-warning'
-                            : 'text-charcoal-600'
+                            ? 'text-dusad-warm-700'
+                            : 'text-sage-700'
                       }`}
                     >
                       {row.priority}
                     </span>
                   </td>
-                  <td className="px-4 py-3.5 text-xs font-medium text-charcoal-800">{row.status}</td>
-                  <td className="px-6 py-3.5 text-right font-mono text-xs tabular-nums text-charcoal-600">
+                  <td className="px-4 py-3.5 text-xs font-medium text-sage-800">{row.status}</td>
+                  <td className="px-6 py-3.5 text-right font-mono text-xs tabular-nums text-sage-700">
                     {row.dueDate}
                   </td>
                 </tr>
@@ -281,17 +281,17 @@ export function DesignSystemSection() {
 
       {/* Reusable State Displays */}
       <Surface className="overflow-hidden">
-        <div className="flex flex-col gap-4 border-b border-charcoal-100 p-6 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-4 border-b border-sage-500/60 p-6 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 className="text-lg font-semibold text-charcoal-900">Reusable View States</h2>
-            <p className="mt-1 text-sm text-charcoal-500">
+            <h2 className="text-lg font-semibold text-sage-900">Reusable View States</h2>
+            <p className="mt-1 text-sm text-sage-700">
               Standardized loading, empty, and error states prepared for F2–F15 screens.
             </p>
           </div>
           <div
             role="group"
             aria-label="Preview view state"
-            className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-charcoal-50 p-1"
+            className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-sage-300/70 p-1"
           >
             {(['loading', 'empty', 'error'] as const).map((mode) => (
               <button
@@ -300,8 +300,8 @@ export function DesignSystemSection() {
                 onClick={() => setStatePreview(mode)}
                 className={`min-h-8 whitespace-nowrap rounded-md px-3 py-1 text-xs font-medium capitalize transition-colors ${
                   statePreview === mode
-                    ? 'bg-white text-charcoal-900 shadow-xs'
-                    : 'text-charcoal-600 hover:text-charcoal-900'
+                    ? 'bg-white text-dusad-green-700 shadow-xs'
+                    : 'text-sage-800 hover:text-sage-900'
                 }`}
               >
                 {mode}

@@ -1,44 +1,139 @@
 @import "tailwindcss";
 
+:root {
+  --bg-main: #EEF5F0;
+  --bg-section-alt: #E2EFE6;
+  --bg-card: #FFFFFF;
+  --bg-soft-tint: #F7FBF8;
+  --bg-footer: #0F291A;
+
+  --brand-primary: #008A2E;
+  --brand-primary-hover: #006B23;
+  --brand-primary-soft: #E4F5E9;
+  --brand-lime: #7BC943;
+
+  --accent-orange: #F58634;
+  --accent-orange-hover: #DC6E1E;
+  --accent-orange-soft: #FFF2E6;
+  --accent-red: #ED3237;
+
+  --text-heading: #112418;
+  --text-body: #3B5244;
+  --text-muted: #647A6D;
+  --text-on-dark: #DCECE1;
+
+  --border-color: #CFE0D4;
+
+  --radius-card: 0.75rem;
+  --radius-control: 0.5rem;
+  --radius-badge: 0.375rem;
+
+  --shadow-card: 0 8px 24px rgba(15, 41, 26, 0.06);
+  --shadow-btn: 0 4px 12px rgba(0, 138, 46, 0.22);
+  --shadow-popover: 0 12px 32px rgba(15, 41, 26, 0.12);
+
+  --grad-hero: linear-gradient(
+    135deg,
+    #F7FBF8 0%,
+    #EEF5F0 55%,
+    #DFECE3 100%
+  );
+
+  --grad-primary: linear-gradient(
+    135deg,
+    #008A2E 0%,
+    #006B23 100%
+  );
+
+  --grad-leaf: linear-gradient(
+    90deg,
+    #008A2E 0%,
+    #7BC943 100%
+  );
+
+  --grad-warm: linear-gradient(
+    135deg,
+    #F58634 0%,
+    #ED3237 100%
+  );
+}
+
 @theme {
   --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
   --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
-  /* Structural brand palette: Charcoal Navy, Muted Gold, Muted Forest Green */
-  --color-charcoal-950: #0F141B;
-  --color-charcoal-900: #161D26;
-  --color-charcoal-800: #1F2936;
-  --color-charcoal-700: #2C3848;
-  --color-charcoal-600: #425166;
-  --color-charcoal-500: #5B6B80;
-  --color-charcoal-400: #7B8A9E;
-  --color-charcoal-300: #A5B1C2;
-  --color-charcoal-200: #D1D8E0;
-  --color-charcoal-100: #E8ECF0;
-  --color-charcoal-50: #F4F6F8;
+  /* Official DUSAD Sage Neutral Scale */
+  --color-sage-100: #F7FBF8;
+  --color-sage-200: #EEF5F0;
+  --color-sage-300: #E2EFE6;
+  --color-sage-500: #CFE0D4;
+  --color-sage-700: #647A6D;
+  --color-sage-800: #3B5244;
+  --color-sage-900: #112418;
 
-  --color-brand-green: #2D6A4F;
-  --color-brand-green-hover: #245640;
-  --color-brand-green-soft: #EBF3EF;
-  --color-brand-green-text: #1E4A37;
+  /* Official DUSAD Brand Greens */
+  --color-dusad-green-100: #E4F5E9;
+  --color-dusad-green-200: #7BC943;
+  --color-dusad-green-500: #008A2E;
+  --color-dusad-green-700: #006B23;
+  --color-dusad-green-900: #0F291A;
 
-  --color-brand-gold: #B08938;
-  --color-brand-gold-soft: #F7F1E3;
-  --color-brand-gold-text: #7A5C1F;
+  /* Official DUSAD Warm Accents */
+  --color-dusad-warm-100: #FFF2E6;
+  --color-dusad-warm-200: #FBB37A;
+  --color-dusad-warm-500: #F58634;
+  --color-dusad-warm-700: #DC6E1E;
+  --color-dusad-warm-900: #ED3237;
 
-  /* Semantic state palette */
-  --color-status-success: #1E6B47;
-  --color-status-warning: #9A5B13;
-  --color-status-danger: #B42318;
-  --color-status-info: #255387;
+  /* Legacy alias scale mapped strictly to Official DUSAD Sage / Deep Pine tokens
+     (ensures zero charcoal/navy leakage across all 51 existing screens) */
+  --color-charcoal-950: #0F291A;
+  --color-charcoal-900: #112418;
+  --color-charcoal-800: #193725;
+  --color-charcoal-700: #2B4435;
+  --color-charcoal-600: #3B5244;
+  --color-charcoal-500: #647A6D;
+  --color-charcoal-400: #647A6D;
+  --color-charcoal-300: #B8D2C0;
+  --color-charcoal-200: #CFE0D4;
+  --color-charcoal-100: #E2EFE6;
+  --color-charcoal-50: #F7FBF8;
+
+  /* Primary & Secondary Brand Aliases */
+  --color-brand-green: #008A2E;
+  --color-brand-green-hover: #006B23;
+  --color-brand-green-soft: #E4F5E9;
+  --color-brand-green-text: #006B23;
+  --color-brand-lime: #7BC943;
+
+  --color-brand-orange: #F58634;
+  --color-brand-orange-hover: #DC6E1E;
+  --color-brand-orange-soft: #FFF2E6;
+  --color-brand-orange-text: #9E470A;
+
+  /* Remap legacy gold accents cleanly onto Official Warm Orange */
+  --color-brand-gold: #F58634;
+  --color-brand-gold-soft: #FFF2E6;
+  --color-brand-gold-text: #9E470A;
+
+  /* Semantic Status Palette (strictly from Official DUSAD System) */
+  --color-status-success: #008A2E;
+  --color-status-warning: #DC6E1E;
+  --color-status-danger: #ED3237;
+  --color-status-info: #006B23;
+
+  /* Elevation & Radius Tokens */
+  --shadow-card: 0 8px 24px rgba(15, 41, 26, 0.06);
+  --shadow-btn: 0 4px 12px rgba(0, 138, 46, 0.22);
+  --shadow-popover: 0 12px 32px rgba(15, 41, 26, 0.12);
 }
 
 @layer base {
   html {
     font-family: var(--font-sans);
-    background-color: #F4F6F8;
-    color: #161D26;
+    background-color: var(--bg-main);
+    color: var(--text-body);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
@@ -46,10 +141,13 @@
   body {
     margin: 0;
     overflow-x: hidden;
+    background-color: var(--bg-main);
+    color: var(--text-body);
   }
 
   h1, h2, h3, h4 {
     font-family: var(--font-display);
+    color: var(--text-heading);
     text-wrap: balance;
   }
 
@@ -58,13 +156,157 @@
   input:focus-visible,
   select:focus-visible,
   textarea:focus-visible {
-    outline: 2px solid #2D6A4F;
+    outline: 2px solid var(--brand-primary);
     outline-offset: 2px;
   }
 }
 
+/* Approved DUSAD Gradient & Surface Utilities */
+.bg-grad-hero {
+  background: var(--grad-hero);
+}
+
+.bg-grad-primary {
+  background: var(--grad-primary);
+}
+
+.bg-grad-leaf {
+  background: var(--grad-leaf);
+}
+
+.bg-grad-warm {
+  background: var(--grad-warm);
+}
+
+.surface-card {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+  transition: border-color 150ms ease, box-shadow 180ms ease;
+}
+
+.btn-primary-elevated {
+  background: var(--grad-primary);
+  box-shadow: var(--shadow-btn);
+}
+
+.btn-primary-elevated:hover:not(:disabled) {
+  background: var(--brand-primary-hover);
+}
+
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* Phase 10 — Subtle, fast, GPU-composited UX transitions */
+@keyframes dusad-page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes dusad-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes dusad-modal-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes dusad-dropdown-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes dusad-banner-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes dusad-collapse-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes dusad-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.anim-page-enter {
+  animation: dusad-page-enter 200ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+
+.anim-backdrop-enter {
+  animation: dusad-fade-in 160ms ease-out backwards;
+}
+
+.anim-modal-enter {
+  animation: dusad-modal-enter 180ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+
+.anim-dropdown-enter {
+  animation: dusad-dropdown-enter 140ms ease-out backwards;
+  transform-origin: top right;
+}
+
+.anim-banner-enter {
+  animation: dusad-banner-enter 180ms ease-out backwards;
+}
+
+.anim-collapse-enter {
+  animation: dusad-collapse-enter 160ms ease-out backwards;
+}
+
+.skeleton-shimmer {
+  background: linear-gradient(
+    90deg,
+    #E2EFE6 25%,
+    #F0F7F2 50%,
+    #E2EFE6 75%
+  );
+  background-size: 200% 100%;
+  animation: dusad-shimmer 1.4s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -80,6 +322,19 @@
     display: none !important;
   }
   body {
-    background: #ffffff !important;
+    background: #FFFFFF !important;
+  }
+  .anim-page-enter,
+  .anim-backdrop-enter,
+  .anim-modal-enter,
+  .anim-dropdown-enter,
+  .anim-banner-enter,
+  .anim-collapse-enter {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+  .skeleton-shimmer {
+    animation: none !important;
   }
 }

@@ -21,6 +21,7 @@ import {
 } from '../../utils/planning';
 import { Button } from '../ui/Button';
 import { SelectInput, TextInput } from '../ui/FormField';
+import { useEscapeKey } from '../ui/Modal';
 import { EmptyState, Surface } from '../ui/StateDisplay';
 
 interface RecurringTasksViewProps {
@@ -81,6 +82,11 @@ export function RecurringTasksView({
   const [errors, setErrors] = useState<RecurringTemplateErrors>({});
   const [pendingDelete, setPendingDelete] = useState<RecurringTemplateRecord | null>(null);
 
+  useEscapeKey(modalOpen || Boolean(pendingDelete), () => {
+    setModalOpen(false);
+    setPendingDelete(null);
+  });
+
   const deptName = (id: string) =>
     dataset.departments.find((d) => d.id === id)?.name ?? 'Department';
   const empName = (id: string) =>
@@ -124,13 +130,13 @@ export function RecurringTasksView({
       {/* Header Toolbar */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-xs font-medium text-brand-gold-text">
+          <p className="text-xs font-semibold uppercase tracking-wide text-dusad-green-700">
             {visibleTemplates.length} {visibleTemplates.length === 1 ? 'template' : 'templates'} shown
           </p>
-          <h2 className="mt-0.5 font-display text-xl font-semibold text-charcoal-900">
+          <h2 className="mt-0.5 font-display text-xl font-semibold text-sage-900">
             Recurring Task Templates
           </h2>
-          <p className="mt-1 text-sm text-charcoal-500">
+          <p className="mt-1 text-sm text-sage-700">
             Manual duplicate-safe task generation for Daily, Weekly, Monthly, and Yearly schedules.
             Automatic background scheduling requires a future server.
           </p>
@@ -157,8 +163,8 @@ export function RecurringTasksView({
                 onClick={() => setFrequencyFilter(freq)}
                 className={`min-h-9 rounded-lg border px-3 text-xs font-medium transition-colors ${
                   active
-                    ? 'border-brand-green bg-brand-green-soft text-brand-green-text'
-                    : 'border-charcoal-200 bg-white text-charcoal-600 hover:bg-charcoal-50'
+                    ? 'border-brand-green bg-dusad-green-100 text-dusad-green-700'
+                    : 'border-sage-500 bg-white text-sage-800 hover:bg-sage-100'
                 }`}
               >
                 {freq === 'All' ? 'All Frequencies' : freq}
@@ -183,7 +189,7 @@ export function RecurringTasksView({
             <div className="hidden overflow-x-auto md:block">
               <table className="w-full border-collapse text-left text-sm">
                 <thead>
-                  <tr className="border-b border-charcoal-100 bg-charcoal-50/70 text-xs font-semibold text-charcoal-600">
+                  <tr className="border-b border-sage-300 bg-sage-100/80 text-xs font-semibold text-sage-800">
                     <th className="whitespace-nowrap pl-4 pr-2 py-3">ID</th>
                     <th className="px-3 py-3">Template</th>
                     <th className="whitespace-nowrap px-3 py-3">Assignee</th>
@@ -193,31 +199,37 @@ export function RecurringTasksView({
                     <th className="whitespace-nowrap pl-2 pr-4 py-3 text-right">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-charcoal-100">
+                <tbody className="divide-y divide-sage-300/70">
                   {visibleTemplates.map((tpl) => (
-                    <tr key={tpl.id} className="hover:bg-charcoal-50/50">
-                      <td className="whitespace-nowrap pl-4 pr-2 py-3 font-mono text-xs tabular-nums text-charcoal-600">
+                    <tr key={tpl.id} className="transition-colors hover:bg-sage-100/60">
+                      <td className="whitespace-nowrap pl-4 pr-2 py-3 font-mono text-xs tabular-nums text-dusad-green-700">
                         {tpl.id}
                       </td>
                       <td className="max-w-[260px] px-3 py-3">
-                        <p className="truncate font-medium text-charcoal-900">{tpl.title}</p>
-                        <p className="mt-0.5 truncate text-[11px] text-charcoal-500">
+                        <p className="truncate font-medium text-sage-900">{tpl.title}</p>
+                        <p className="mt-0.5 truncate text-[11px] text-sage-700">
                           {deptName(tpl.departmentId)}
                           {tpl.subDepartment ? ` / ${tpl.subDepartment}` : ''}
                         </p>
                       </td>
-                      <td className="whitespace-nowrap px-3 py-3 text-xs text-charcoal-700">
+                      <td className="whitespace-nowrap px-3 py-3 text-xs text-sage-800">
                         {empName(tpl.assigneeId)}
                       </td>
-                      <td className="whitespace-nowrap px-3 py-3 text-xs text-charcoal-600">
-                        {tpl.category} · <span className="font-medium text-charcoal-900">{tpl.frequency}</span>
+                      <td className="whitespace-nowrap px-3 py-3 text-xs text-sage-700">
+                        {tpl.category} · <span className="font-semibold text-sage-900">{tpl.frequency}</span>
                       </td>
-                      <td className="whitespace-nowrap px-3 py-3 font-mono text-xs tabular-nums text-charcoal-600">
+                      <td className="whitespace-nowrap px-3 py-3 font-mono text-xs tabular-nums text-sage-800">
                         <div>{tpl.nextOccurrence}</div>
-                        <div className="text-[11px] text-charcoal-400">{tpl.dueTime}</div>
+                        <div className="text-[11px] text-sage-700">{tpl.dueTime}</div>
                       </td>
                       <td className="whitespace-nowrap px-3 py-3 text-xs font-medium">
-                        <span className={tpl.active ? 'text-brand-green' : 'text-charcoal-500'}>
+                        <span
+                          className={`inline-flex rounded-md px-2 py-0.5 text-[11px] font-semibold ${
+                            tpl.active
+                              ? 'bg-dusad-green-100 text-dusad-green-700'
+                              : 'bg-sage-300/80 text-sage-700'
+                          }`}
+                        >
                           {tpl.active ? 'Active' : 'Paused'}
                         </span>
                       </td>
@@ -236,7 +248,7 @@ export function RecurringTasksView({
                             type="button"
                             aria-label={tpl.active ? `Pause template ${tpl.id}` : `Resume template ${tpl.id}`}
                             onClick={() => onToggleTemplate(tpl.id)}
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-charcoal-500 hover:bg-charcoal-100 hover:text-charcoal-900"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-sage-700 transition-colors hover:bg-sage-200 hover:text-sage-900"
                           >
                             {tpl.active ? (
                               <Pause className="h-4 w-4" aria-hidden="true" />
@@ -248,7 +260,7 @@ export function RecurringTasksView({
                             type="button"
                             aria-label={`Edit template ${tpl.id}`}
                             onClick={() => openEdit(tpl)}
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-charcoal-500 hover:bg-charcoal-100 hover:text-charcoal-900"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-sage-700 transition-colors hover:bg-sage-200 hover:text-sage-900"
                           >
                             <Pencil className="h-4 w-4" aria-hidden="true" />
                           </button>
@@ -256,7 +268,7 @@ export function RecurringTasksView({
                             type="button"
                             aria-label={`Delete template ${tpl.id}`}
                             onClick={() => setPendingDelete(tpl)}
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-charcoal-500 hover:bg-red-50 hover:text-status-danger"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-sage-700 transition-colors hover:bg-status-danger/8 hover:text-status-danger"
                           >
                             <Trash2 className="h-4 w-4" aria-hidden="true" />
                           </button>
@@ -269,27 +281,29 @@ export function RecurringTasksView({
             </div>
 
             {/* Mobile Cards */}
-            <ul className="divide-y divide-charcoal-100 md:hidden">
+            <ul className="divide-y divide-sage-300/70 md:hidden">
               {visibleTemplates.map((tpl) => (
                 <li key={tpl.id} className="p-4">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="font-mono text-[11px] tabular-nums text-charcoal-500">
+                      <p className="font-mono text-[11px] tabular-nums text-dusad-green-700">
                         {tpl.id} · {tpl.category} · {tpl.frequency}
                       </p>
-                      <p className="mt-0.5 text-sm font-semibold text-charcoal-900">{tpl.title}</p>
+                      <p className="mt-0.5 text-sm font-semibold text-sage-900">{tpl.title}</p>
                     </div>
                     <span
-                      className={`shrink-0 text-xs font-medium ${
-                        tpl.active ? 'text-brand-green' : 'text-charcoal-500'
+                      className={`shrink-0 rounded-md px-2 py-0.5 text-[11px] font-semibold ${
+                        tpl.active
+                          ? 'bg-dusad-green-100 text-dusad-green-700'
+                          : 'bg-sage-300/80 text-sage-700'
                       }`}
                     >
                       {tpl.active ? 'Active' : 'Paused'}
                     </span>
                   </div>
-                  <p className="mt-1.5 text-xs text-charcoal-600">
+                  <p className="mt-1.5 text-xs text-sage-700">
                     {empName(tpl.assigneeId)} · Next:{' '}
-                    <span className="font-mono tabular-nums">
+                    <span className="font-mono tabular-nums text-sage-800">
                       {tpl.nextOccurrence} {tpl.dueTime}
                     </span>
                   </p>
@@ -308,7 +322,7 @@ export function RecurringTasksView({
                         type="button"
                         aria-label={tpl.active ? `Pause template ${tpl.id}` : `Resume template ${tpl.id}`}
                         onClick={() => onToggleTemplate(tpl.id)}
-                        className="inline-flex h-9 w-9 items-center justify-center rounded-md text-charcoal-600 hover:bg-charcoal-100"
+                        className="inline-flex h-9 w-9 items-center justify-center rounded-md text-sage-700 hover:bg-sage-200 hover:text-sage-900"
                       >
                         {tpl.active ? <Pause className="h-4 w-4" aria-hidden="true" /> : <Play className="h-4 w-4" aria-hidden="true" />}
                       </button>
@@ -316,7 +330,7 @@ export function RecurringTasksView({
                         type="button"
                         aria-label={`Edit template ${tpl.id}`}
                         onClick={() => openEdit(tpl)}
-                        className="inline-flex h-9 w-9 items-center justify-center rounded-md text-charcoal-600 hover:bg-charcoal-100"
+                        className="inline-flex h-9 w-9 items-center justify-center rounded-md text-sage-700 hover:bg-sage-200 hover:text-sage-900"
                       >
                         <Pencil className="h-4 w-4" aria-hidden="true" />
                       </button>
@@ -324,7 +338,7 @@ export function RecurringTasksView({
                         type="button"
                         aria-label={`Delete template ${tpl.id}`}
                         onClick={() => setPendingDelete(tpl)}
-                        className="inline-flex h-9 w-9 items-center justify-center rounded-md text-status-danger hover:bg-red-50"
+                        className="inline-flex h-9 w-9 items-center justify-center rounded-md text-status-danger hover:bg-status-danger/8"
                       >
                         <Trash2 className="h-4 w-4" aria-hidden="true" />
                       </button>
@@ -343,19 +357,19 @@ export function RecurringTasksView({
           role="dialog"
           aria-modal="true"
           aria-labelledby="tpl-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-charcoal-950/60 p-4"
+          className="anim-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-dusad-green-900/55 p-4 backdrop-blur-[1px]"
         >
           <form
             onSubmit={handleSubmit}
             noValidate
-            className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-xl border border-charcoal-200 bg-white p-6 shadow-xl"
+            className="anim-modal-enter max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-xl border border-sage-500 bg-white p-6 shadow-xl"
           >
             <div className="flex items-start justify-between gap-2">
               <div>
-                <h3 id="tpl-modal-title" className="font-display text-lg font-semibold text-charcoal-900">
+                <h3 id="tpl-modal-title" className="font-display text-lg font-semibold text-sage-900">
                   {editing ? `Edit Template ${editing.id}` : 'New Recurring Template'}
                 </h3>
-                <p className="mt-0.5 text-xs text-charcoal-500">
+                <p className="mt-0.5 text-xs text-sage-700">
                   Task Category remains independent from Recurrence Frequency.
                 </p>
               </div>
@@ -363,7 +377,7 @@ export function RecurringTasksView({
                 type="button"
                 aria-label="Close modal"
                 onClick={() => setModalOpen(false)}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-md text-charcoal-500 hover:bg-charcoal-100"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-md text-sage-700 hover:bg-sage-200 hover:text-sage-900"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -498,14 +512,14 @@ export function RecurringTasksView({
           role="dialog"
           aria-modal="true"
           aria-labelledby="tpl-delete-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-charcoal-950/60 p-4"
+          className="anim-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-dusad-green-900/55 p-4 backdrop-blur-[1px]"
         >
-          <div className="w-full max-w-md rounded-xl border border-charcoal-200 bg-white p-6 shadow-xl">
-            <h3 id="tpl-delete-title" className="font-display text-lg font-semibold text-charcoal-900">
+          <div className="anim-modal-enter w-full max-w-md rounded-xl border border-sage-500 bg-white p-6 shadow-xl">
+            <h3 id="tpl-delete-title" className="font-display text-lg font-semibold text-sage-900">
               Delete Template {pendingDelete.id}?
             </h3>
-            <p className="mt-2 text-sm text-charcoal-600">
-              Remove <span className="font-medium text-charcoal-900">&ldquo;{pendingDelete.title}&rdquo;</span>?
+            <p className="mt-2 text-sm text-sage-800">
+              Remove <span className="font-semibold text-sage-900">&ldquo;{pendingDelete.title}&rdquo;</span>?
               Previously generated tasks remain untouched.
             </p>
             <div className="mt-6 flex justify-end gap-2">

@@ -1,5 +1,17 @@
 import { useState, type FormEvent } from 'react';
-import { AlertCircle, Clock, Eye, EyeOff, LogIn } from 'lucide-react';
+import {
+  AlertCircle,
+  BarChart3,
+  Check,
+  CheckSquare,
+  Clock,
+  Eye,
+  EyeOff,
+  Lock,
+  LogIn,
+  Mail,
+  ShieldCheck,
+} from 'lucide-react';
 import { APP_NAME, APP_SUBTITLE, COMPANY_NAME } from '../../constants/foundation';
 import { DEMO_PASSWORD, DEMO_USERS } from '../../constants/demoUsers';
 import type { DemoUser } from '../../types/domain';
@@ -17,6 +29,24 @@ interface LoginScreenProps {
   onDismissSessionNotice?: () => void;
 }
 
+const CAPABILITY_HIGHLIGHTS = [
+  {
+    icon: CheckSquare,
+    title: 'Structured task & approval workflows',
+    detail: 'Daily, weekly, monthly, and recurring assignments with verified sign-off.',
+  },
+  {
+    icon: ShieldCheck,
+    title: 'Six role-based demonstration views',
+    detail: 'Director, Super Admin, Department Manager, Team Leader, Employee, and Reviewer.',
+  },
+  {
+    icon: BarChart3,
+    title: 'Live browser-side workspace metrics',
+    detail: 'Provisional scores, CSV exports, and backups stored locally in your browser.',
+  },
+];
+
 export function LoginScreen({
   onLoginSuccess,
   sessionExpired = false,
@@ -29,6 +59,10 @@ export function LoginScreen({
   const [fieldErrors, setFieldErrors] = useState<LoginValidationErrors>({});
   const [authError, setAuthError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  const selectedDemoUser = DEMO_USERS.find(
+    (demoUser) => demoUser.email.toLowerCase() === email.trim().toLowerCase()
+  );
 
   function handleQuickFill(user: DemoUser) {
     setEmail(user.email);
@@ -68,215 +102,319 @@ export function LoginScreen({
   }
 
   return (
-    <div className="grid min-h-screen grid-cols-1 bg-charcoal-50 lg:grid-cols-12">
-      {/* Brand Panel */}
-      <aside className="flex flex-col justify-between bg-charcoal-900 px-6 py-8 text-white sm:px-10 lg:col-span-5 lg:px-12 lg:py-12">
-        <div>
-          <div className="flex items-center gap-4">
-            <CompanyLogo size="md" />
-            <div className="min-w-0">
-              <p className="font-display text-lg font-semibold tracking-wide text-white">
-                {APP_NAME}
-              </p>
-              <p className="text-xs text-charcoal-300">{COMPANY_NAME}</p>
+    <div className="bg-grad-hero grid min-h-screen grid-cols-1 lg:grid-cols-12">
+      {/* Brand Panel — Deep Pine Green (#0F291A) */}
+      <aside className="relative flex flex-col justify-between overflow-hidden bg-dusad-green-900 text-[#DCECE1] lg:col-span-5">
+        <div className="bg-grad-leaf h-[3px] w-full shrink-0" aria-hidden="true" />
+
+        {/* Subtle organic background glow using approved DUSAD greens */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-brand-green/20 blur-3xl"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-28 -left-20 h-72 w-72 rounded-full bg-brand-lime/10 blur-3xl"
+        />
+
+        <div className="relative flex flex-1 flex-col justify-between px-6 py-6 sm:px-10 sm:py-8 lg:px-12 lg:py-12">
+          <div>
+            {/* Exact Company Logo & Name */}
+            <div className="flex items-center gap-3.5 sm:gap-4">
+              <CompanyLogo size="md" className="shadow-sm" />
+              <div className="min-w-0">
+                <p className="font-display text-lg font-semibold tracking-wide text-white">
+                  {APP_NAME}
+                </p>
+                <p className="text-xs font-medium text-[#9FC0AA]">{COMPANY_NAME}</p>
+              </div>
             </div>
+
+            <div className="mt-5 sm:mt-8 lg:mt-14">
+              <p className="text-xs font-semibold uppercase tracking-wider text-brand-lime">
+                Frontend Demonstration Environment
+              </p>
+              <h1 className="mt-2 font-display text-xl font-semibold leading-tight text-white sm:text-3xl">
+                {APP_SUBTITLE}
+              </h1>
+              <p className="mt-2.5 max-w-md text-xs leading-relaxed text-[#DCECE1]/85 sm:mt-3.5 sm:text-sm">
+                Organise daily operations, manage approvals, track department workloads, and review
+                employee performance from one unified workspace.
+              </p>
+            </div>
+
+            {/* Quiet capability overview (desktop & tablet) */}
+            <ul className="mt-8 hidden flex-col gap-4 sm:flex lg:mt-10">
+              {CAPABILITY_HIGHLIGHTS.map(({ icon: Icon, title, detail }) => (
+                <li key={title} className="flex items-start gap-3">
+                  <span className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/8 text-brand-lime ring-1 ring-white/10">
+                    <Icon className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-white">{title}</p>
+                    <p className="mt-0.5 text-xs leading-relaxed text-[#9FC0AA]">{detail}</p>
+                  </div>
+                </li>
+              ))}
+            </ul>
           </div>
 
-          <div className="mt-10 lg:mt-16">
-            <p className="text-xs font-medium text-brand-gold">
-              Frontend Demonstration Environment
+          {/* Honest Demonstration Notice */}
+          <div className="mt-5 border-t border-white/10 pt-3.5 sm:mt-8 sm:pt-5 lg:mt-12">
+            <p className="text-xs font-semibold text-[#DCECE1]">
+              Important Demonstration Notice
             </p>
-            <h1 className="mt-3 font-display text-2xl font-semibold leading-tight text-white sm:text-3xl">
-              {APP_SUBTITLE}
-            </h1>
-            <p className="mt-4 max-w-md text-sm leading-relaxed text-charcoal-300">
-              Organise tasks, manage approvals, track department workloads, and review employee
-              performance from a single workspace.
+            <p className="mt-1 text-[11px] leading-relaxed text-[#9FC0AA] sm:mt-1.5 sm:text-xs">
+              This sign-in simulates role-based navigation inside your browser only. It does not
+              provide real password security, server authentication, or cross-device sync.
             </p>
           </div>
-        </div>
-
-        <div className="mt-8 border-t border-white/10 pt-6 lg:mt-12">
-          <p className="text-xs font-semibold text-charcoal-200">
-            Important Demonstration Notice
-          </p>
-          <p className="mt-2 text-xs leading-relaxed text-charcoal-400">
-            This login simulates role-based navigation inside your browser only. It does not
-            provide real password security, server authentication, or cross-device sync.
-          </p>
         </div>
       </aside>
 
       {/* Sign-In Form Area */}
-      <main className="flex items-center justify-center px-4 py-8 sm:px-8 lg:col-span-7 lg:px-12">
-        <div className="w-full max-w-md rounded-xl border border-charcoal-100 bg-white p-6 sm:p-8">
-          <div>
-            <h2 className="font-display text-xl font-semibold text-charcoal-900">
-              Sign in to demonstration workspace
-            </h2>
-            <p className="mt-1 text-sm text-charcoal-500">
-              Use a demo account email and password, or choose a role below to pre-fill credentials.
-            </p>
-          </div>
+      <main className="flex items-center justify-center px-4 py-8 sm:px-8 lg:col-span-7 lg:px-12 lg:py-10">
+        <div className="surface-card w-full max-w-[468px] overflow-hidden">
+          <div className="bg-grad-leaf h-1 w-full" aria-hidden="true" />
 
-          {sessionExpired && (
-            <div
-              role="status"
-              className="mt-5 flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
-            >
-              <Clock className="mt-0.5 h-4 w-4 shrink-0 text-status-warning" aria-hidden="true" />
-              <div>
-                <p className="font-medium">Session expired (demonstration)</p>
-                <p className="mt-0.5 text-xs text-amber-800">
-                  Your simulated session ended. Sign in again to return to the application shell.
-                </p>
-              </div>
-            </div>
-          )}
-
-          {authError && (
-            <div
-              role="alert"
-              className="mt-5 flex items-start gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-status-danger"
-            >
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-              <p>{authError}</p>
-            </div>
-          )}
-
-          <form onSubmit={handleSubmit} noValidate className="mt-6 flex flex-col gap-4">
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="login-email" className="text-sm font-medium text-charcoal-900">
-                Email / Account ID <span className="text-status-danger">*</span>
-              </label>
-              <input
-                id="login-email"
-                name="email"
-                type="email"
-                autoComplete="username"
-                value={email}
-                onChange={(e) => {
-                  setEmail(e.target.value);
-                  if (fieldErrors.email) {
-                    setFieldErrors((prev) => ({ ...prev, email: undefined }));
-                  }
-                }}
-                aria-invalid={Boolean(fieldErrors.email)}
-                aria-describedby={fieldErrors.email ? 'login-email-error' : undefined}
-                placeholder="director@dusad-demo.local"
-                className={`min-h-11 w-full rounded-lg border bg-white px-3.5 py-2 text-sm text-charcoal-900 placeholder:text-charcoal-400 transition-colors ${
-                  fieldErrors.email
-                    ? 'border-status-danger'
-                    : 'border-charcoal-200 hover:border-charcoal-300 focus:border-brand-green'
-                }`}
-              />
-              {fieldErrors.email && (
-                <p id="login-email-error" role="alert" className="text-xs font-medium text-status-danger">
-                  {fieldErrors.email}
-                </p>
-              )}
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="login-password" className="text-sm font-medium text-charcoal-900">
-                Password <span className="text-status-danger">*</span>
-              </label>
-              <div className="relative">
-                <input
-                  id="login-password"
-                  name="password"
-                  type={showPassword ? 'text' : 'password'}
-                  autoComplete="current-password"
-                  value={password}
-                  onChange={(e) => {
-                    setPassword(e.target.value);
-                    if (fieldErrors.password) {
-                      setFieldErrors((prev) => ({ ...prev, password: undefined }));
-                    }
-                  }}
-                  aria-invalid={Boolean(fieldErrors.password)}
-                  aria-describedby={fieldErrors.password ? 'login-password-error' : undefined}
-                  placeholder="Enter demo password (demo123)"
-                  className={`min-h-11 w-full rounded-lg border bg-white py-2 pl-3.5 pr-11 text-sm text-charcoal-900 placeholder:text-charcoal-400 transition-colors ${
-                    fieldErrors.password
-                      ? 'border-status-danger'
-                      : 'border-charcoal-200 hover:border-charcoal-300 focus:border-brand-green'
-                  }`}
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((prev) => !prev)}
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-charcoal-500 hover:text-charcoal-900"
-                >
-                  {showPassword ? (
-                    <EyeOff className="h-4 w-4" aria-hidden="true" />
-                  ) : (
-                    <Eye className="h-4 w-4" aria-hidden="true" />
-                  )}
-                </button>
-              </div>
-              {fieldErrors.password && (
-                <p id="login-password-error" role="alert" className="text-xs font-medium text-status-danger">
-                  {fieldErrors.password}
-                </p>
-              )}
-            </div>
-
-            <div className="flex items-center justify-between pt-1">
-              <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-charcoal-700">
-                <input
-                  type="checkbox"
-                  checked={rememberMe}
-                  onChange={(e) => setRememberMe(e.target.checked)}
-                  className="h-4 w-4 rounded border-charcoal-300 accent-brand-green"
-                />
-                <span>Remember me on this browser</span>
-              </label>
-            </div>
-
-            <Button
-              type="submit"
-              variant="primary"
-              loading={submitting}
-              icon={<LogIn className="h-4 w-4" aria-hidden="true" />}
-              className="mt-1 min-h-11 w-full"
-            >
-              {submitting ? 'Signing in...' : 'Sign In'}
-            </Button>
-          </form>
-
-          {/* Quick-Fill Demo Role Accounts */}
-          <div className="mt-7 border-t border-charcoal-100 pt-5">
-            <div className="flex items-baseline justify-between gap-2">
-              <p className="text-xs font-semibold text-charcoal-800">
-                Quick-Fill Demonstration Roles
+          <div className="p-6 sm:p-8">
+            <div>
+              <h2 className="font-display text-xl font-semibold text-sage-900 sm:text-[22px]">
+                Sign in to demonstration workspace
+              </h2>
+              <p className="mt-1.5 text-sm leading-relaxed text-sage-700">
+                Enter a demo account email and password, or select a role below to pre-fill
+                credentials instantly.
               </p>
-              <span className="font-mono text-[11px] text-charcoal-500">
-                Password: {DEMO_PASSWORD}
-              </span>
             </div>
-            <div className="mt-3 grid grid-cols-2 gap-2">
-              {DEMO_USERS.map((demoUser) => {
-                const isSelected = email.toLowerCase() === demoUser.email.toLowerCase();
-                return (
-                  <button
-                    key={demoUser.id}
-                    type="button"
-                    onClick={() => handleQuickFill(demoUser)}
-                    className={`min-h-10 rounded-lg border px-3 py-2 text-left transition-colors ${
-                      isSelected
-                        ? 'border-brand-gold bg-brand-gold-soft text-charcoal-900'
-                        : 'border-charcoal-200 bg-charcoal-50/60 text-charcoal-700 hover:border-charcoal-300 hover:bg-charcoal-50'
+
+            {sessionExpired && (
+              <div
+                role="status"
+                className="mt-5 flex items-start gap-3 rounded-lg border border-dusad-warm-200 bg-dusad-warm-100 px-4 py-3 text-sm text-[#7A3B08]"
+              >
+                <Clock
+                  className="mt-0.5 h-4 w-4 shrink-0 text-dusad-warm-700"
+                  aria-hidden="true"
+                />
+                <div>
+                  <p className="font-semibold">Session expired (demonstration)</p>
+                  <p className="mt-0.5 text-xs leading-relaxed text-[#9E470A]">
+                    Your simulated session ended. Sign in again to return to the application shell.
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {authError && (
+              <div
+                role="alert"
+                className="mt-5 flex items-start gap-3 rounded-lg border border-status-danger/30 bg-status-danger/8 px-4 py-3 text-sm text-status-danger"
+              >
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                <div>
+                  <p className="font-semibold">Sign-in failed</p>
+                  <p className="mt-0.5 text-xs leading-relaxed text-status-danger/90">
+                    {authError}
+                  </p>
+                </div>
+              </div>
+            )}
+
+            <form onSubmit={handleSubmit} noValidate className="mt-6 flex flex-col gap-4">
+              {/* Email Input */}
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="login-email" className="text-sm font-medium text-sage-900">
+                  Email / Account ID <span className="text-status-danger">*</span>
+                </label>
+                <div className="relative">
+                  <Mail
+                    className={`pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 transition-colors ${
+                      fieldErrors.email ? 'text-status-danger' : 'text-sage-700'
                     }`}
+                    aria-hidden="true"
+                  />
+                  <input
+                    id="login-email"
+                    name="email"
+                    type="email"
+                    autoComplete="username"
+                    value={email}
+                    disabled={submitting}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      if (fieldErrors.email) {
+                        setFieldErrors((prev) => ({ ...prev, email: undefined }));
+                      }
+                      if (authError) {
+                        setAuthError(null);
+                      }
+                    }}
+                    aria-invalid={Boolean(fieldErrors.email)}
+                    aria-describedby={fieldErrors.email ? 'login-email-error' : undefined}
+                    placeholder="director@dusad-demo.local"
+                    className={`min-h-11 w-full rounded-lg border py-2 pl-10 pr-3.5 text-sm text-sage-900 placeholder:text-sage-700/70 transition-colors focus-visible:outline-none disabled:cursor-not-allowed disabled:bg-sage-300/60 disabled:text-sage-700 ${
+                      fieldErrors.email
+                        ? 'border-status-danger bg-status-danger/5 focus:border-status-danger focus:ring-2 focus:ring-status-danger/20'
+                        : 'border-sage-500 bg-sage-100/60 hover:border-brand-green/50 focus:border-brand-green focus:bg-white focus:ring-2 focus:ring-brand-green/20'
+                    }`}
+                  />
+                </div>
+                {fieldErrors.email && (
+                  <p
+                    id="login-email-error"
+                    role="alert"
+                    className="flex items-center gap-1.5 text-xs font-medium text-status-danger"
                   >
-                    <p className="truncate text-xs font-semibold text-charcoal-900">
-                      {demoUser.roleLabel}
-                    </p>
-                    <p className="truncate text-[11px] text-charcoal-500">{demoUser.department}</p>
+                    <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>{fieldErrors.email}</span>
+                  </p>
+                )}
+              </div>
+
+              {/* Password Input */}
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="login-password" className="text-sm font-medium text-sage-900">
+                  Password <span className="text-status-danger">*</span>
+                </label>
+                <div className="relative">
+                  <Lock
+                    className={`pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 transition-colors ${
+                      fieldErrors.password ? 'text-status-danger' : 'text-sage-700'
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <input
+                    id="login-password"
+                    name="password"
+                    type={showPassword ? 'text' : 'password'}
+                    autoComplete="current-password"
+                    value={password}
+                    disabled={submitting}
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      if (fieldErrors.password) {
+                        setFieldErrors((prev) => ({ ...prev, password: undefined }));
+                      }
+                      if (authError) {
+                        setAuthError(null);
+                      }
+                    }}
+                    aria-invalid={Boolean(fieldErrors.password)}
+                    aria-describedby={fieldErrors.password ? 'login-password-error' : undefined}
+                    placeholder={`Enter demo password (${DEMO_PASSWORD})`}
+                    className={`min-h-11 w-full rounded-lg border py-2 pl-10 pr-12 text-sm text-sage-900 placeholder:text-sage-700/70 transition-colors focus-visible:outline-none disabled:cursor-not-allowed disabled:bg-sage-300/60 disabled:text-sage-700 ${
+                      fieldErrors.password
+                        ? 'border-status-danger bg-status-danger/5 focus:border-status-danger focus:ring-2 focus:ring-status-danger/20'
+                        : 'border-sage-500 bg-sage-100/60 hover:border-brand-green/50 focus:border-brand-green focus:bg-white focus:ring-2 focus:ring-brand-green/20'
+                    }`}
+                  />
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    aria-pressed={showPassword}
+                    className="absolute right-1.5 top-1/2 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md text-sage-700 transition-colors hover:bg-sage-300/70 hover:text-sage-900 disabled:opacity-50"
+                  >
+                    {showPassword ? (
+                      <EyeOff className="h-4 w-4" aria-hidden="true" />
+                    ) : (
+                      <Eye className="h-4 w-4" aria-hidden="true" />
+                    )}
                   </button>
-                );
-              })}
+                </div>
+                {fieldErrors.password && (
+                  <p
+                    id="login-password-error"
+                    role="alert"
+                    className="flex items-center gap-1.5 text-xs font-medium text-status-danger"
+                  >
+                    <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>{fieldErrors.password}</span>
+                  </p>
+                )}
+              </div>
+
+              {/* Remember Me */}
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-sage-800">
+                  <input
+                    type="checkbox"
+                    checked={rememberMe}
+                    disabled={submitting}
+                    onChange={(e) => setRememberMe(e.target.checked)}
+                    className="h-4 w-4 rounded border-sage-500 accent-brand-green"
+                  />
+                  <span>Remember me on this browser</span>
+                </label>
+                <span className="text-[11px] font-medium text-sage-700">Local demo only</span>
+              </div>
+
+              {/* Submit Button */}
+              <Button
+                type="submit"
+                variant="primary"
+                loading={submitting}
+                icon={<LogIn className="h-4 w-4" aria-hidden="true" />}
+                className="mt-1.5 min-h-11 w-full"
+              >
+                {submitting ? 'Signing in to workspace...' : 'Sign In'}
+              </Button>
+            </form>
+
+            {/* Quick-Fill Demo Role Accounts */}
+            <div className="mt-7 border-t border-sage-300 pt-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-sage-900">
+                  Quick-Fill Demonstration Roles
+                </p>
+                <span className="rounded-md border border-sage-500 bg-sage-100 px-2 py-0.5 font-mono text-[11px] font-medium text-sage-800">
+                  Password: {DEMO_PASSWORD}
+                </span>
+              </div>
+
+              <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {DEMO_USERS.map((demoUser) => {
+                  const isSelected = email.trim().toLowerCase() === demoUser.email.toLowerCase();
+                  return (
+                    <button
+                      key={demoUser.id}
+                      type="button"
+                      disabled={submitting}
+                      onClick={() => handleQuickFill(demoUser)}
+                      aria-pressed={isSelected}
+                      className={`flex min-h-11 flex-col justify-center rounded-lg border px-3 py-2 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
+                        isSelected
+                          ? 'border-brand-green bg-dusad-green-100/75 text-sage-900'
+                          : 'border-sage-500 bg-sage-100/55 text-sage-800 hover:border-brand-green/50 hover:bg-dusad-green-100/35'
+                      }`}
+                    >
+                      <div className="flex w-full items-center justify-between gap-1.5">
+                        <p className="truncate text-xs font-semibold text-sage-900">
+                          {demoUser.roleLabel}
+                        </p>
+                        {isSelected && (
+                          <Check
+                            className="h-3.5 w-3.5 shrink-0 text-brand-green"
+                            aria-hidden="true"
+                          />
+                        )}
+                      </div>
+                      <p className="truncate text-[11px] text-sage-700">{demoUser.department}</p>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {selectedDemoUser && (
+                <p className="mt-2.5 flex items-center gap-1.5 text-[11px] font-medium text-dusad-green-700">
+                  <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>
+                    Selected: <strong>{selectedDemoUser.name}</strong> ({selectedDemoUser.email})
+                  </span>
+                </p>
+              )}
             </div>
           </div>
         </div>

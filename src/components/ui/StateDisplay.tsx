@@ -9,7 +9,7 @@ export function LoadingState({ rows = 3 }: { rows?: number }) {
       {Array.from({ length: rows }).map((_, index) => (
         <div
           key={index}
-          className="h-10 w-full animate-pulse rounded-md bg-charcoal-100"
+          className="skeleton-shimmer h-10 w-full rounded-lg"
         />
       ))}
     </div>
@@ -30,12 +30,12 @@ export function EmptyState({
   onAction,
 }: EmptyStateProps) {
   return (
-    <div className="flex flex-col items-center justify-center px-6 py-10 text-center">
-      <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-lg bg-charcoal-50 text-charcoal-500">
+    <div className="anim-page-enter flex flex-col items-center justify-center px-6 py-10 text-center">
+      <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl border border-sage-500 bg-sage-100 text-brand-green">
         <Inbox className="h-5 w-5" aria-hidden="true" />
       </div>
-      <h4 className="text-sm font-semibold text-charcoal-900">{title}</h4>
-      <p className="mt-1 max-w-md text-sm text-charcoal-500">{description}</p>
+      <h4 className="text-sm font-semibold text-sage-900">{title}</h4>
+      <p className="mt-1 max-w-md text-sm text-sage-700">{description}</p>
       {actionLabel && onAction && (
         <div className="mt-4">
           <Button variant="secondary" size="sm" onClick={onAction}>
@@ -63,13 +63,13 @@ export function ErrorState({
   return (
     <div
       role="alert"
-      className="flex flex-col items-center justify-center px-6 py-10 text-center"
+      className="anim-page-enter flex flex-col items-center justify-center px-6 py-10 text-center"
     >
-      <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-lg bg-red-50 text-status-danger">
+      <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl border border-status-danger/30 bg-status-danger/8 text-status-danger">
         <AlertCircle className="h-5 w-5" aria-hidden="true" />
       </div>
-      <h4 className="text-sm font-semibold text-charcoal-900">{title}</h4>
-      <p className="mt-1 max-w-md text-sm text-charcoal-500">{description}</p>
+      <h4 className="text-sm font-semibold text-sage-900">{title}</h4>
+      <p className="mt-1 max-w-md text-sm text-sage-700">{description}</p>
       {actionLabel && onAction && (
         <div className="mt-4">
           <Button variant="secondary" size="sm" onClick={onAction}>
@@ -90,7 +90,7 @@ export function Surface({
 }) {
   return (
     <div
-      className={`rounded-xl border border-charcoal-100 bg-white ${className}`}
+      className={`surface-card ${className}`}
     >
       {children}
     </div>

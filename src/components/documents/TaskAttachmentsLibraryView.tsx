@@ -36,6 +36,7 @@ import {
   type FlattenedAttachmentItem,
 } from '../../utils/documents';
 import { Button } from '../ui/Button';
+import { useEscapeKey } from '../ui/Modal';
 import { EmptyState, Surface } from '../ui/StateDisplay';
 import { DocumentsSubNav } from './DocumentsSubNav';
 
@@ -97,6 +98,12 @@ export function TaskAttachmentsLibraryView({
   const [previewText, setPreviewText] = useState<string | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState<FlattenedAttachmentItem | null>(null);
+
+  useEscapeKey(uploadModalOpen || Boolean(previewItem) || Boolean(confirmRemove), () => {
+    setUploadModalOpen(false);
+    setPreviewItem(null);
+    setConfirmRemove(null);
+  });
 
   const [idbStats, setIdbStats] = useState<IndexedDbStats>({
     supported: true,
@@ -309,9 +316,9 @@ export function TaskAttachmentsLibraryView({
       return <ImageIcon className="h-4 w-4 text-brand-green" aria-hidden="true" />;
     }
     if (group === 'Spreadsheet') {
-      return <FileSpreadsheet className="h-4 w-4 text-brand-gold-text" aria-hidden="true" />;
+      return <FileSpreadsheet className="h-4 w-4 text-dusad-warm-700" aria-hidden="true" />;
     }
-    return <FileText className="h-4 w-4 text-charcoal-500" aria-hidden="true" />;
+    return <FileText className="h-4 w-4 text-sage-700" aria-hidden="true" />;
   }
 
   const localStorageBytes = useMemo(
@@ -334,10 +341,13 @@ export function TaskAttachmentsLibraryView({
     <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h2 className="font-display text-xl font-semibold text-charcoal-900">
+          <p className="text-xs font-semibold uppercase tracking-wide text-dusad-green-700">
+            Documents
+          </p>
+          <h2 className="mt-0.5 font-display text-xl font-semibold text-sage-900">
             Task Attachments
           </h2>
-          <p className="mt-1 text-sm text-charcoal-500">
+          <p className="mt-1 text-sm text-sage-700">
             Browse, preview, upload, and download task evidence files stored inside this browser.
           </p>
         </div>
@@ -359,10 +369,10 @@ export function TaskAttachmentsLibraryView({
       </div>
 
       {/* Honest Storage Notice */}
-      <div className="flex items-start gap-2.5 rounded-lg border border-charcoal-200 bg-charcoal-50 px-3.5 py-2.5 text-xs text-charcoal-600">
-        <Info className="mt-0.5 h-4 w-4 shrink-0 text-charcoal-500" aria-hidden="true" />
+      <div className="flex items-start gap-2.5 rounded-lg border border-sage-500/80 bg-sage-100 px-3.5 py-2.5 text-xs text-sage-800">
+        <Info className="mt-0.5 h-4 w-4 shrink-0 text-dusad-green-700" aria-hidden="true" />
         <p>
-          <strong className="font-semibold text-charcoal-800">Local browser storage only:</strong>{' '}
+          <strong className="font-semibold text-sage-900">Local browser storage only:</strong>{' '}
           Files ≤ 350 KB are saved in <span className="font-medium">LocalStorage</span>; larger
           files up to 5 MB use browser <span className="font-medium">IndexedDB</span>. Files are
           never uploaded to a server and are not guaranteed long-term company storage.
@@ -378,37 +388,41 @@ export function TaskAttachmentsLibraryView({
 
       {/* KPI Strip */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Surface className="p-4">
-          <p className="text-xs font-medium text-charcoal-500">Total Attachments</p>
-          <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-charcoal-900">
+        <Surface className="relative overflow-hidden p-4">
+          <span aria-hidden="true" className="absolute inset-x-0 top-0 h-[3px] bg-sage-700" />
+          <p className="text-xs font-medium text-sage-700">Total Attachments</p>
+          <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-sage-900">
             {summary.totalFiles}
           </p>
-          <p className="mt-0.5 text-[11px] text-charcoal-500">
+          <p className="mt-0.5 text-[11px] text-sage-700">
             Across {summary.tasksWithFiles} task{summary.tasksWithFiles === 1 ? '' : 's'}
           </p>
         </Surface>
-        <Surface className="p-4">
-          <p className="text-xs font-medium text-charcoal-500">Total File Size</p>
-          <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-charcoal-900">
+        <Surface className="relative overflow-hidden p-4">
+          <span aria-hidden="true" className="absolute inset-x-0 top-0 h-[3px] bg-brand-lime" />
+          <p className="text-xs font-medium text-sage-700">Total File Size</p>
+          <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-sage-900">
             {formatFileSize(summary.totalBytes)}
           </p>
-          <p className="mt-0.5 text-[11px] text-charcoal-500">Combined metadata size</p>
+          <p className="mt-0.5 text-[11px] text-sage-700">Combined metadata size</p>
         </Surface>
-        <Surface className="p-4">
-          <p className="text-xs font-medium text-charcoal-500">LocalStorage / IndexedDB</p>
-          <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-brand-green-text">
+        <Surface className="relative overflow-hidden p-4">
+          <span aria-hidden="true" className="absolute inset-x-0 top-0 h-[3px] bg-brand-green" />
+          <p className="text-xs font-medium text-sage-700">LocalStorage / IndexedDB</p>
+          <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-dusad-green-700">
             {summary.localStorageCount} / {summary.indexedDbCount}
           </p>
-          <p className="mt-0.5 text-[11px] text-charcoal-500">
+          <p className="mt-0.5 text-[11px] text-sage-700">
             {formatFileSize(localStorageBytes)} · {formatFileSize(idbStats.totalBytes)} IDB
           </p>
         </Surface>
-        <Surface className="p-4">
-          <p className="text-xs font-medium text-charcoal-500">Metadata Only</p>
-          <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-charcoal-700">
+        <Surface className="relative overflow-hidden p-4">
+          <span aria-hidden="true" className="absolute inset-x-0 top-0 h-[3px] bg-dusad-warm-500" />
+          <p className="text-xs font-medium text-sage-700">Metadata Only</p>
+          <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-dusad-warm-700">
             {summary.metadataCount}
           </p>
-          <p className="mt-0.5 text-[11px] text-charcoal-500">
+          <p className="mt-0.5 text-[11px] text-sage-700">
             {idbStats.supported ? 'Files > 5 MB cap' : 'IndexedDB unavailable'}
           </p>
         </Surface>
@@ -422,7 +436,7 @@ export function TaskAttachmentsLibraryView({
               Search attachments
             </label>
             <Search
-              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-charcoal-400"
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-sage-700"
               aria-hidden="true"
             />
             <input
@@ -431,7 +445,7 @@ export function TaskAttachmentsLibraryView({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search filename, task ID, or uploader..."
-              className="h-9 w-full rounded-lg border border-charcoal-200 bg-charcoal-50 pl-9 pr-3 text-xs text-charcoal-900 placeholder:text-charcoal-400 focus:border-brand-green focus:bg-white"
+              className="h-9 w-full rounded-lg border border-sage-500 bg-white pl-9 pr-3 text-xs text-sage-900 placeholder:text-sage-700/70 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
             />
           </div>
 
@@ -443,7 +457,7 @@ export function TaskAttachmentsLibraryView({
               id="attachments-type-filter"
               value={fileGroup}
               onChange={(e) => setFileGroup(e.target.value as AttachmentFileGroup)}
-              className="h-9 rounded-lg border border-charcoal-200 bg-white px-2.5 text-xs text-charcoal-700"
+              className="h-9 rounded-lg border border-sage-500 bg-white px-2.5 text-xs text-sage-800 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
             >
               <option value="All">All File Types</option>
               <option value="Image">Images</option>
@@ -460,7 +474,7 @@ export function TaskAttachmentsLibraryView({
               id="attachments-dept-filter"
               value={departmentId}
               onChange={(e) => setDepartmentId(e.target.value)}
-              className="h-9 rounded-lg border border-charcoal-200 bg-white px-2.5 text-xs text-charcoal-700"
+              className="h-9 rounded-lg border border-sage-500 bg-white px-2.5 text-xs text-sage-800 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
             >
               <option value="All">All Departments</option>
               {dataset.departments.map((dept) => (
@@ -477,7 +491,7 @@ export function TaskAttachmentsLibraryView({
               id="attachments-storage-filter"
               value={storageKind}
               onChange={(e) => setStorageKind(e.target.value as AttachmentStorageFilter)}
-              className="h-9 rounded-lg border border-charcoal-200 bg-white px-2.5 text-xs text-charcoal-700"
+              className="h-9 rounded-lg border border-sage-500 bg-white px-2.5 text-xs text-sage-800 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
             >
               <option value="All">All Storage</option>
               <option value="localstorage">LocalStorage</option>
@@ -516,7 +530,7 @@ export function TaskAttachmentsLibraryView({
             <div className="hidden overflow-x-auto md:block">
               <table className="w-full text-left text-sm">
                 <thead>
-                  <tr className="border-b border-charcoal-100 bg-charcoal-50/70 text-[11px] font-semibold uppercase tracking-wide text-charcoal-500">
+                  <tr className="border-b border-sage-500/70 bg-sage-100/90 text-[11px] font-semibold uppercase tracking-wide text-sage-800">
                     <th className="px-4 py-3">File</th>
                     <th className="px-4 py-3">Task</th>
                     <th className="px-4 py-3">Type</th>
@@ -526,23 +540,23 @@ export function TaskAttachmentsLibraryView({
                     <th className="px-4 py-3 text-right">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-charcoal-100">
+                <tbody className="divide-y divide-sage-500/45">
                   {filteredItems.map((item) => (
-                    <tr key={`${item.task.id}-${item.attachment.id}`} className="hover:bg-charcoal-50/60">
+                    <tr key={`${item.task.id}-${item.attachment.id}`} className="transition-colors hover:bg-sage-100/70">
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-2.5">
-                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-charcoal-50">
+                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-dusad-green-100/70">
                             {renderFileIcon(item.fileGroup)}
                           </span>
                           <div className="min-w-0">
                             <button
                               type="button"
                               onClick={() => setPreviewItem(item)}
-                              className="block max-w-[220px] truncate text-left font-medium text-charcoal-900 hover:text-brand-green"
+                              className="block max-w-[220px] truncate text-left font-medium text-sage-900 hover:text-dusad-green-700"
                             >
                               {item.attachment.name}
                             </button>
-                            <p className="text-[11px] text-charcoal-500">
+                            <p className="text-[11px] text-sage-700">
                               {item.attachment.uploadedByName}
                             </p>
                           </div>
@@ -552,27 +566,27 @@ export function TaskAttachmentsLibraryView({
                         <button
                           type="button"
                           onClick={() => onOpenTask(item.task)}
-                          className="text-left hover:text-brand-green"
+                          className="text-left hover:text-dusad-green-700"
                         >
-                          <span className="font-mono text-xs font-semibold text-charcoal-700">
+                          <span className="font-mono text-xs font-semibold text-sage-900">
                             {item.task.id}
                           </span>
-                          <span className="block max-w-[200px] truncate text-xs text-charcoal-500">
+                          <span className="block max-w-[200px] truncate text-xs text-sage-700">
                             {item.departmentName}
                           </span>
                         </button>
                       </td>
-                      <td className="px-4 py-3 text-xs text-charcoal-700">{item.fileGroup}</td>
-                      <td className="px-4 py-3 font-mono text-xs tabular-nums text-charcoal-700">
+                      <td className="px-4 py-3 text-xs text-sage-800">{item.fileGroup}</td>
+                      <td className="px-4 py-3 font-mono text-xs tabular-nums text-sage-800">
                         {formatFileSize(item.attachment.sizeBytes)}
                       </td>
-                      <td className="px-4 py-3 text-xs text-charcoal-600">
+                      <td className="px-4 py-3 text-xs text-sage-800">
                         <span className="inline-flex items-center gap-1">
-                          <HardDrive className="h-3 w-3 text-charcoal-400" aria-hidden="true" />
+                          <HardDrive className="h-3 w-3 text-sage-700" aria-hidden="true" />
                           {STORAGE_LABEL[item.storageKind]}
                         </span>
                       </td>
-                      <td className="px-4 py-3 font-mono text-[11px] tabular-nums text-charcoal-500">
+                      <td className="px-4 py-3 font-mono text-[11px] tabular-nums text-sage-700">
                         {item.attachment.uploadedAt}
                       </td>
                       <td className="px-4 py-3">
@@ -581,7 +595,7 @@ export function TaskAttachmentsLibraryView({
                             type="button"
                             aria-label={`Preview ${item.attachment.name}`}
                             onClick={() => setPreviewItem(item)}
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-charcoal-500 hover:bg-charcoal-100 hover:text-charcoal-900"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-sage-700 transition-colors hover:bg-sage-100 hover:text-sage-900"
                           >
                             <Eye className="h-4 w-4" aria-hidden="true" />
                           </button>
@@ -590,7 +604,7 @@ export function TaskAttachmentsLibraryView({
                               type="button"
                               aria-label={`Download ${item.attachment.name}`}
                               onClick={() => void handleDownload(item)}
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-charcoal-500 hover:bg-charcoal-100 hover:text-charcoal-900"
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-sage-700 transition-colors hover:bg-sage-100 hover:text-sage-900"
                             >
                               <Download className="h-4 w-4" aria-hidden="true" />
                             </button>
@@ -599,7 +613,7 @@ export function TaskAttachmentsLibraryView({
                             type="button"
                             aria-label={`Remove ${item.attachment.name}`}
                             onClick={() => setConfirmRemove(item)}
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-charcoal-500 hover:bg-red-50 hover:text-status-danger"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-sage-700 transition-colors hover:bg-status-danger/8 hover:text-status-danger"
                           >
                             <Trash2 className="h-4 w-4" aria-hidden="true" />
                           </button>
@@ -612,18 +626,18 @@ export function TaskAttachmentsLibraryView({
             </div>
 
             {/* Mobile Cards */}
-            <ul className="divide-y divide-charcoal-100 md:hidden">
+            <ul className="divide-y divide-sage-500/45 md:hidden">
               {filteredItems.map((item) => (
                 <li key={`${item.task.id}-${item.attachment.id}`} className="flex flex-col gap-2.5 p-4">
                   <div className="flex items-start gap-2.5">
-                    <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-charcoal-50">
+                    <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-dusad-green-100/70">
                       {renderFileIcon(item.fileGroup)}
                     </span>
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-semibold text-charcoal-900">
+                      <p className="truncate text-sm font-semibold text-sage-900">
                         {item.attachment.name}
                       </p>
-                      <p className="mt-0.5 text-xs text-charcoal-500">
+                      <p className="mt-0.5 text-xs text-sage-700">
                         {item.task.id} · {item.fileGroup} · {formatFileSize(item.attachment.sizeBytes)} ·{' '}
                         {STORAGE_LABEL[item.storageKind]}
                       </p>
@@ -645,7 +659,7 @@ export function TaskAttachmentsLibraryView({
                     <button
                       type="button"
                       onClick={() => onOpenTask(item.task)}
-                      className="inline-flex h-9 items-center gap-1 rounded-lg border border-charcoal-200 bg-white px-2.5 text-xs font-medium text-charcoal-700"
+                      className="inline-flex h-9 items-center gap-1 rounded-lg border border-sage-500/80 bg-white px-2.5 text-xs font-medium text-sage-800 hover:bg-sage-100 hover:text-sage-900"
                     >
                       <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                       Task
@@ -654,7 +668,7 @@ export function TaskAttachmentsLibraryView({
                       type="button"
                       aria-label={`Remove ${item.attachment.name}`}
                       onClick={() => setConfirmRemove(item)}
-                      className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-charcoal-200 bg-white text-charcoal-500 hover:bg-red-50 hover:text-status-danger"
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-sage-500/80 bg-white text-sage-700 transition-colors hover:border-status-danger/40 hover:bg-status-danger/8 hover:text-status-danger"
                     >
                       <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
@@ -672,15 +686,15 @@ export function TaskAttachmentsLibraryView({
           role="dialog"
           aria-modal="true"
           aria-labelledby="lib-upload-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-charcoal-950/60 p-4"
+          className="anim-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-dusad-green-900/55 p-4 backdrop-blur-[1px]"
         >
-          <div className="w-full max-w-lg rounded-xl border border-charcoal-200 bg-white shadow-xl">
-            <div className="flex items-start justify-between gap-3 border-b border-charcoal-100 px-5 py-4">
+          <div className="anim-modal-enter w-full max-w-lg rounded-xl border border-sage-500 bg-white shadow-xl">
+            <div className="flex items-start justify-between gap-3 border-b border-sage-500/60 px-5 py-4">
               <div>
-                <h3 id="lib-upload-title" className="font-display text-lg font-semibold text-charcoal-900">
+                <h3 id="lib-upload-title" className="font-display text-lg font-semibold text-sage-900">
                   Attach File to Task
                 </h3>
-                <p className="mt-0.5 text-xs text-charcoal-500">
+                <p className="mt-0.5 text-xs text-sage-700">
                   Files ≤ 350 KB use LocalStorage; up to 5 MB use browser IndexedDB.
                 </p>
               </div>
@@ -688,7 +702,7 @@ export function TaskAttachmentsLibraryView({
                 type="button"
                 aria-label="Close upload modal"
                 onClick={() => setUploadModalOpen(false)}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-md text-charcoal-500 hover:bg-charcoal-100"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-md text-sage-700 transition-colors hover:bg-sage-100 hover:text-sage-900"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -698,7 +712,7 @@ export function TaskAttachmentsLibraryView({
               <div>
                 <label
                   htmlFor="lib-upload-task"
-                  className="mb-1.5 block text-xs font-semibold text-charcoal-700"
+                  className="mb-1.5 block text-xs font-semibold text-sage-800"
                 >
                   Select Target Task
                 </label>
@@ -706,7 +720,7 @@ export function TaskAttachmentsLibraryView({
                   id="lib-upload-task"
                   value={selectedTaskId}
                   onChange={(e) => setSelectedTaskId(e.target.value)}
-                  className="h-10 w-full rounded-lg border border-charcoal-200 bg-white px-3 text-sm text-charcoal-900 focus:border-brand-green"
+                  className="h-10 w-full rounded-lg border border-sage-500 bg-white px-3 text-sm text-sage-900 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
                 >
                   {authorisedTasks.map((task) => (
                     <option key={task.id} value={task.id}>
@@ -718,15 +732,15 @@ export function TaskAttachmentsLibraryView({
 
               <label
                 htmlFor="lib-upload-file"
-                className={`flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-charcoal-200 bg-charcoal-50/70 px-6 py-8 text-center transition-colors hover:border-brand-green hover:bg-brand-green-soft/30 ${
+                className={`flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-sage-500 bg-sage-100/80 px-6 py-8 text-center transition-colors hover:border-brand-green hover:bg-dusad-green-100/40 ${
                   uploadBusy ? 'pointer-events-none opacity-60' : ''
                 }`}
               >
-                <Paperclip className="h-6 w-6 text-charcoal-400" aria-hidden="true" />
-                <span className="mt-2 text-sm font-semibold text-charcoal-900">
+                <Paperclip className="h-6 w-6 text-dusad-green-700" aria-hidden="true" />
+                <span className="mt-2 text-sm font-semibold text-sage-900">
                   {uploadBusy ? 'Saving file to browser storage...' : 'Choose a file from your device'}
                 </span>
-                <span className="mt-1 text-xs text-charcoal-500">
+                <span className="mt-1 text-xs text-sage-700">
                   Supports images, PDF, CSV, text, JSON, spreadsheets, and documents
                 </span>
                 <input
@@ -744,7 +758,7 @@ export function TaskAttachmentsLibraryView({
               )}
             </div>
 
-            <div className="flex justify-end gap-2 border-t border-charcoal-100 px-5 py-3">
+            <div className="flex justify-end gap-2 border-t border-sage-500/60 px-5 py-3">
               <Button variant="secondary" size="sm" onClick={() => setUploadModalOpen(false)}>
                 Cancel
               </Button>
@@ -759,15 +773,15 @@ export function TaskAttachmentsLibraryView({
           role="dialog"
           aria-modal="true"
           aria-labelledby="lib-preview-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-charcoal-950/60 p-4"
+          className="anim-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-dusad-green-900/55 p-4 backdrop-blur-[1px]"
         >
-          <div className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-charcoal-200 bg-white shadow-xl">
-            <div className="flex items-start justify-between gap-3 border-b border-charcoal-100 px-5 py-4">
+          <div className="anim-modal-enter flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-sage-500 bg-white shadow-xl">
+            <div className="flex items-start justify-between gap-3 border-b border-sage-500/60 px-5 py-4">
               <div className="min-w-0">
-                <h3 id="lib-preview-title" className="truncate font-display text-base font-semibold text-charcoal-900">
+                <h3 id="lib-preview-title" className="truncate font-display text-base font-semibold text-sage-900">
                   {previewItem.attachment.name}
                 </h3>
-                <p className="mt-0.5 text-xs tabular-nums text-charcoal-500">
+                <p className="mt-0.5 text-xs tabular-nums text-sage-700">
                   {previewItem.task.id} · {formatFileSize(previewItem.attachment.sizeBytes)} ·{' '}
                   {STORAGE_LABEL[previewItem.storageKind]} · {previewItem.attachment.uploadedByName}
                 </p>
@@ -776,7 +790,7 @@ export function TaskAttachmentsLibraryView({
                 type="button"
                 aria-label="Close preview"
                 onClick={() => setPreviewItem(null)}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-md text-charcoal-500 hover:bg-charcoal-100"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-md text-sage-700 transition-colors hover:bg-sage-100 hover:text-sage-900"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -784,29 +798,29 @@ export function TaskAttachmentsLibraryView({
 
             <div className="flex-1 overflow-auto p-5">
               {previewLoading ? (
-                <p className="py-10 text-center text-sm text-charcoal-500">
+                <p className="py-10 text-center text-sm text-sage-700">
                   Loading file from browser IndexedDB...
                 </p>
               ) : isPreviewImg && previewSourceUrl ? (
                 <img
                   src={previewSourceUrl}
                   alt={previewItem.attachment.name}
-                  className="mx-auto max-h-[55vh] rounded-lg border border-charcoal-200 object-contain"
+                  className="mx-auto max-h-[55vh] rounded-lg border border-sage-500/70 object-contain"
                 />
               ) : previewText !== null ? (
-                <pre className="max-h-[55vh] overflow-auto whitespace-pre-wrap rounded-lg border border-charcoal-200 bg-charcoal-50 p-4 font-mono text-xs leading-relaxed text-charcoal-800">
+                <pre className="max-h-[55vh] overflow-auto whitespace-pre-wrap rounded-lg border border-sage-500/70 bg-sage-100 p-4 font-mono text-xs leading-relaxed text-sage-800">
                   {previewText}
                 </pre>
               ) : isPreviewPdf && previewSourceUrl ? (
                 <iframe
                   title={previewItem.attachment.name}
                   src={previewSourceUrl}
-                  className="h-[55vh] w-full rounded-lg border border-charcoal-200"
+                  className="h-[55vh] w-full rounded-lg border border-sage-500/70"
                 />
               ) : (
-                <div className="rounded-lg border border-charcoal-200 bg-charcoal-50 p-5 text-sm text-charcoal-700">
-                  <p className="font-medium text-charcoal-900">Inline preview not available</p>
-                  <p className="mt-1.5 text-xs leading-relaxed text-charcoal-600">
+                <div className="rounded-lg border border-sage-500/70 bg-sage-100 p-5 text-sm text-sage-800">
+                  <p className="font-medium text-sage-900">Inline preview not available</p>
+                  <p className="mt-1.5 text-xs leading-relaxed text-sage-700">
                     {previewItem.attachment.previewNote ??
                       'Use the Download button below if browser-local file bytes are available.'}
                   </p>
@@ -814,7 +828,7 @@ export function TaskAttachmentsLibraryView({
               )}
             </div>
 
-            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-charcoal-100 px-5 py-3">
+            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-sage-500/60 px-5 py-3">
               <Button
                 variant="secondary"
                 size="sm"
@@ -851,14 +865,14 @@ export function TaskAttachmentsLibraryView({
           role="dialog"
           aria-modal="true"
           aria-labelledby="lib-remove-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-charcoal-950/60 p-4"
+          className="anim-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-dusad-green-900/55 p-4 backdrop-blur-[1px]"
         >
-          <div className="w-full max-w-md rounded-xl border border-charcoal-200 bg-white p-6 shadow-xl">
-            <h3 id="lib-remove-title" className="font-display text-lg font-semibold text-charcoal-900">
+          <div className="anim-modal-enter w-full max-w-md rounded-xl border border-sage-500 bg-white p-6 shadow-xl">
+            <h3 id="lib-remove-title" className="font-display text-lg font-semibold text-sage-900">
               Remove Attachment?
             </h3>
-            <p className="mt-2 text-sm text-charcoal-600">
-              Remove <span className="font-medium text-charcoal-900">{confirmRemove.attachment.name}</span>{' '}
+            <p className="mt-2 text-sm text-sage-800">
+              Remove <span className="font-medium text-sage-900">{confirmRemove.attachment.name}</span>{' '}
               from {confirmRemove.task.id}? This deletes the local browser copy only.
             </p>
             <div className="mt-6 flex justify-end gap-2">

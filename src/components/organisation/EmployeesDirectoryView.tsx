@@ -28,6 +28,7 @@ import {
 } from '../../utils/organisation';
 import { Button } from '../ui/Button';
 import { SelectInput, TextInput } from '../ui/FormField';
+import { useEscapeKey } from '../ui/Modal';
 import { EmptyState, Surface } from '../ui/StateDisplay';
 
 interface EmployeesDirectoryViewProps {
@@ -116,6 +117,12 @@ export function EmployeesDirectoryView({
   const [form, setForm] = useState<EmployeeFormInput>(() => makeInitialForm(dataset));
   const [errors, setErrors] = useState<EmployeeFormErrors>({});
   const [pendingToggle, setPendingToggle] = useState<EmployeeRecord | null>(null);
+
+  useEscapeKey(Boolean(selectedProfile) || formOpen || Boolean(pendingToggle), () => {
+    setSelectedProfile(null);
+    setFormOpen(false);
+    setPendingToggle(null);
+  });
 
   useEffect(() => {
     setDepartmentFilter(initialDepartmentFilter);
@@ -236,13 +243,13 @@ export function EmployeesDirectoryView({
       {/* Header Toolbar */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-xs font-medium text-brand-gold-text">
+          <p className="text-xs font-medium text-dusad-green-700">
             {filteredEmployees.length} of {dataset.employees.length} sample employee records
           </p>
-          <h2 className="mt-0.5 font-display text-xl font-semibold text-charcoal-900">
+          <h2 className="mt-0.5 font-display text-xl font-semibold text-sage-900">
             Employee Directory
           </h2>
-          <p className="mt-1 text-sm text-charcoal-500">
+          <p className="mt-1 text-sm text-sage-700">
             Fictional demonstration directory stored locally in this browser.
             {!canEdit && ' Read-only view for your current demonstration role.'}
           </p>
@@ -266,27 +273,31 @@ export function EmployeesDirectoryView({
 
       {/* Compact Metrics Strip */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Surface className="p-4">
-          <p className="text-xs font-medium text-charcoal-500">Total Employees</p>
-          <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-charcoal-900">
+        <Surface className="relative overflow-hidden p-4">
+          <span aria-hidden="true" className="absolute inset-x-0 top-0 h-[3px] bg-sage-500" />
+          <p className="text-xs font-medium text-sage-700">Total Employees</p>
+          <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-sage-900">
             {summary.total}
           </p>
         </Surface>
-        <Surface className="p-4">
-          <p className="text-xs font-medium text-charcoal-500">Active Staff</p>
-          <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-brand-green">
+        <Surface className="relative overflow-hidden p-4">
+          <span aria-hidden="true" className="absolute inset-x-0 top-0 h-[3px] bg-brand-green" />
+          <p className="text-xs font-medium text-sage-700">Active Staff</p>
+          <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-dusad-green-700">
             {summary.active}
           </p>
         </Surface>
-        <Surface className="p-4">
-          <p className="text-xs font-medium text-charcoal-500">Inactive</p>
-          <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-charcoal-600">
+        <Surface className="relative overflow-hidden p-4">
+          <span aria-hidden="true" className="absolute inset-x-0 top-0 h-[3px] bg-sage-700/45" />
+          <p className="text-xs font-medium text-sage-700">Inactive</p>
+          <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-sage-800">
             {summary.inactive}
           </p>
         </Surface>
-        <Surface className="p-4">
-          <p className="text-xs font-medium text-charcoal-500">Managers &amp; Leads</p>
-          <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-brand-gold-text">
+        <Surface className="relative overflow-hidden p-4">
+          <span aria-hidden="true" className="absolute inset-x-0 top-0 h-[3px] bg-dusad-warm-500" />
+          <p className="text-xs font-medium text-sage-700">Managers &amp; Leads</p>
+          <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-dusad-warm-700">
             {summary.leads}
           </p>
         </Surface>
@@ -300,7 +311,7 @@ export function EmployeesDirectoryView({
               Search employees
             </label>
             <Search
-              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-charcoal-400"
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-sage-700"
               aria-hidden="true"
             />
             <input
@@ -309,7 +320,7 @@ export function EmployeesDirectoryView({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search name, code, email, role…"
-              className="min-h-10 w-full rounded-lg border border-charcoal-200 bg-white pl-9 pr-3 text-sm text-charcoal-900 placeholder:text-charcoal-400 focus:border-brand-green"
+              className="min-h-10 w-full rounded-lg border border-sage-500 bg-white pl-9 pr-3 text-sm text-sage-900 placeholder:text-sage-700/70 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
             />
           </div>
 
@@ -325,7 +336,7 @@ export function EmployeesDirectoryView({
                 onClearDepartmentFilter?.();
               }
             }}
-            className="min-h-10 w-full rounded-lg border border-charcoal-200 bg-white px-3 text-sm text-charcoal-900 focus:border-brand-green"
+            className="min-h-10 w-full rounded-lg border border-sage-500 bg-white px-3 text-sm text-sage-900 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
           >
             <option value="All">All Departments</option>
             {dataset.departments.map((d) => (
@@ -342,7 +353,7 @@ export function EmployeesDirectoryView({
             id="emp-role-filter"
             value={roleFilter}
             onChange={(e) => setRoleFilter(e.target.value as 'All' | UserRole)}
-            className="min-h-10 w-full rounded-lg border border-charcoal-200 bg-white px-3 text-sm text-charcoal-900 focus:border-brand-green"
+            className="min-h-10 w-full rounded-lg border border-sage-500 bg-white px-3 text-sm text-sage-900 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
           >
             <option value="All">All Roles</option>
             {ROLE_OPTIONS.map((r) => (
@@ -359,7 +370,7 @@ export function EmployeesDirectoryView({
             id="emp-status-filter"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as 'All' | 'Active' | 'Inactive')}
-            className="min-h-10 w-full rounded-lg border border-charcoal-200 bg-white px-3 text-sm text-charcoal-900 focus:border-brand-green"
+            className="min-h-10 w-full rounded-lg border border-sage-500 bg-white px-3 text-sm text-sage-900 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
           >
             <option value="All">All Statuses</option>
             <option value="Active">Active Only</option>
@@ -368,7 +379,7 @@ export function EmployeesDirectoryView({
         </div>
 
         {(query || departmentFilter !== 'All' || roleFilter !== 'All' || statusFilter !== 'All') && (
-          <div className="mt-3 flex items-center justify-between border-t border-charcoal-100 pt-3 text-xs text-charcoal-500">
+          <div className="mt-3 flex items-center justify-between border-t border-sage-500/60 pt-3 text-xs text-sage-700">
             <span>
               Filters active · {filteredEmployees.length}{' '}
               {filteredEmployees.length === 1 ? 'record' : 'records'} matched
@@ -376,7 +387,7 @@ export function EmployeesDirectoryView({
             <button
               type="button"
               onClick={resetFilters}
-              className="font-medium text-brand-green-text hover:underline"
+              className="font-medium text-dusad-green-700 hover:underline"
             >
               Reset filters
             </button>
@@ -399,7 +410,7 @@ export function EmployeesDirectoryView({
             <div className="hidden overflow-x-auto md:block">
               <table className="w-full border-collapse text-left text-sm">
                 <thead>
-                  <tr className="border-b border-charcoal-100 bg-charcoal-50/70 text-xs font-semibold text-charcoal-600">
+                  <tr className="border-b border-sage-500/70 bg-sage-100/90 text-xs font-semibold text-sage-800">
                     <th className="whitespace-nowrap pl-4 pr-2 py-3">Code</th>
                     <th className="px-3 py-3">Employee</th>
                     <th className="px-3 py-3">Department</th>
@@ -409,53 +420,59 @@ export function EmployeesDirectoryView({
                     <th className="whitespace-nowrap pl-2 pr-4 py-3 text-right">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-charcoal-100">
+                <tbody className="divide-y divide-sage-500/50">
                   {filteredEmployees.map((emp) => {
                     const dept = deptById.get(emp.departmentId);
                     const manager = emp.managerId ? empById.get(emp.managerId) : undefined;
                     const workload = getEmployeeWorkload(dataset.tasks, emp.id, todayIso);
 
                     return (
-                      <tr key={emp.id} className="hover:bg-charcoal-50/50">
-                        <td className="whitespace-nowrap pl-4 pr-2 py-3 font-mono text-xs tabular-nums text-charcoal-600">
+                      <tr key={emp.id} className="transition-colors hover:bg-sage-100/70">
+                        <td className="whitespace-nowrap pl-4 pr-2 py-3 font-mono text-xs tabular-nums text-sage-700">
                           {emp.employeeCode}
                         </td>
                         <td className="px-3 py-3">
                           <div className="flex items-center gap-2.5">
-                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-charcoal-100 font-display text-xs font-semibold text-charcoal-700">
+                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-dusad-green-100/80 font-display text-xs font-semibold text-dusad-green-700">
                               {getInitials(emp.name)}
                             </span>
                             <div className="min-w-0">
                               <button
                                 type="button"
                                 onClick={() => setSelectedProfile(emp)}
-                                className="truncate text-left font-medium text-charcoal-900 hover:text-brand-green hover:underline"
+                                className="truncate text-left font-medium text-sage-900 hover:text-dusad-green-700 hover:underline"
                               >
                                 {emp.name}
                               </button>
-                              <p className="truncate text-[11px] text-charcoal-500">
+                              <p className="truncate text-[11px] text-sage-700">
                                 {emp.designation}
                               </p>
                             </div>
                           </div>
                         </td>
-                        <td className="px-3 py-3 text-xs text-charcoal-700">
+                        <td className="px-3 py-3 text-xs text-sage-800">
                           <div>{dept?.name ?? 'Unassigned'}</div>
                           {emp.subDepartment && (
-                            <div className="text-[11px] text-charcoal-500">{emp.subDepartment}</div>
+                            <div className="text-[11px] text-sage-700">{emp.subDepartment}</div>
                           )}
                         </td>
-                        <td className="whitespace-nowrap px-3 py-3 text-xs text-charcoal-700">
+                        <td className="whitespace-nowrap px-3 py-3 text-xs text-sage-800">
                           {ROLE_SHORT_LABELS[emp.role]}
                         </td>
-                        <td className="px-3 py-3 text-xs text-charcoal-600">
+                        <td className="px-3 py-3 text-xs text-sage-800">
                           <div>{manager ? manager.name : 'Top-Level'}</div>
-                          <div className="tabular-nums text-[11px] text-charcoal-400">
+                          <div className="tabular-nums text-[11px] text-sage-700">
                             {workload.open} open · {workload.overdue} overdue
                           </div>
                         </td>
                         <td className="whitespace-nowrap px-3 py-3 text-xs font-medium">
-                          <span className={emp.active ? 'text-brand-green' : 'text-charcoal-500'}>
+                          <span
+                            className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                              emp.active
+                                ? 'bg-dusad-green-100/80 text-dusad-green-700'
+                                : 'bg-sage-300/70 text-sage-700'
+                            }`}
+                          >
                             {emp.active ? 'Active' : 'Inactive'}
                           </span>
                         </td>
@@ -465,7 +482,7 @@ export function EmployeesDirectoryView({
                               type="button"
                               aria-label={`View profile for ${emp.name}`}
                               onClick={() => setSelectedProfile(emp)}
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-charcoal-500 hover:bg-charcoal-100 hover:text-charcoal-900"
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-sage-700 hover:bg-sage-300/70 hover:text-sage-900"
                             >
                               <Eye className="h-4 w-4" aria-hidden="true" />
                             </button>
@@ -475,7 +492,7 @@ export function EmployeesDirectoryView({
                                   type="button"
                                   aria-label={`Edit ${emp.name}`}
                                   onClick={() => openEdit(emp)}
-                                  className="inline-flex h-8 w-8 items-center justify-center rounded-md text-charcoal-500 hover:bg-charcoal-100 hover:text-charcoal-900"
+                                  className="inline-flex h-8 w-8 items-center justify-center rounded-md text-sage-700 hover:bg-sage-300/70 hover:text-sage-900"
                                 >
                                   <Pencil className="h-4 w-4" aria-hidden="true" />
                                 </button>
@@ -487,8 +504,8 @@ export function EmployeesDirectoryView({
                                   onClick={() => setPendingToggle(emp)}
                                   className={`inline-flex h-8 w-8 items-center justify-center rounded-md ${
                                     emp.active
-                                      ? 'text-charcoal-500 hover:bg-red-50 hover:text-status-danger'
-                                      : 'text-charcoal-500 hover:bg-brand-green-soft hover:text-brand-green-text'
+                                      ? 'text-sage-700 hover:bg-status-danger/8 hover:text-status-danger'
+                                      : 'text-sage-700 hover:bg-dusad-green-100/80 hover:text-dusad-green-700'
                                   }`}
                                 >
                                   {emp.active ? (
@@ -509,7 +526,7 @@ export function EmployeesDirectoryView({
             </div>
 
             {/* Mobile Cards */}
-            <ul className="divide-y divide-charcoal-100 md:hidden">
+            <ul className="divide-y divide-sage-500/50 md:hidden">
               {filteredEmployees.map((emp) => {
                 const dept = deptById.get(emp.departmentId);
                 const manager = emp.managerId ? empById.get(emp.managerId) : undefined;
@@ -517,27 +534,29 @@ export function EmployeesDirectoryView({
                   <li key={emp.id} className="p-4">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <p className="font-mono text-[11px] tabular-nums text-charcoal-500">
+                        <p className="font-mono text-[11px] tabular-nums text-sage-700">
                           {emp.employeeCode} · {ROLE_SHORT_LABELS[emp.role]}
                         </p>
                         <button
                           type="button"
                           onClick={() => setSelectedProfile(emp)}
-                          className="mt-0.5 text-left text-sm font-semibold text-charcoal-900 hover:text-brand-green"
+                          className="mt-0.5 text-left text-sm font-semibold text-sage-900 hover:text-dusad-green-700"
                         >
                           {emp.name}
                         </button>
-                        <p className="text-xs text-charcoal-600">{emp.designation}</p>
+                        <p className="text-xs text-sage-800">{emp.designation}</p>
                       </div>
                       <span
-                        className={`shrink-0 text-xs font-medium ${
-                          emp.active ? 'text-brand-green' : 'text-charcoal-500'
+                        className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                          emp.active
+                            ? 'bg-dusad-green-100/80 text-dusad-green-700'
+                            : 'bg-sage-300/70 text-sage-700'
                         }`}
                       >
                         {emp.active ? 'Active' : 'Inactive'}
                       </span>
                     </div>
-                    <p className="mt-2 text-xs text-charcoal-600">
+                    <p className="mt-2 text-xs text-sage-800">
                       {dept?.name ?? 'Unassigned'}
                       {emp.subDepartment ? ` / ${emp.subDepartment}` : ''} · Manager:{' '}
                       {manager ? manager.name : 'Top-Level'}
@@ -565,7 +584,7 @@ export function EmployeesDirectoryView({
                             variant="ghost"
                             size="sm"
                             onClick={() => setPendingToggle(emp)}
-                            className={emp.active ? 'text-status-danger' : 'text-brand-green-text'}
+                            className={emp.active ? 'text-status-danger' : 'text-dusad-green-700'}
                           >
                             {emp.active ? 'Deactivate' : 'Reactivate'}
                           </Button>
@@ -586,21 +605,21 @@ export function EmployeesDirectoryView({
           role="dialog"
           aria-modal="true"
           aria-labelledby="emp-profile-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-charcoal-950/60 p-4"
+          className="anim-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-dusad-green-900/55 p-4 backdrop-blur-[1px]"
         >
-          <div className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-xl border border-charcoal-200 bg-white p-6 shadow-xl">
+          <div className="anim-modal-enter max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-xl border border-sage-500 bg-white p-6 shadow-xl">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3">
-                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-green-soft font-display text-sm font-semibold text-brand-green-text">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-dusad-green-100/80 font-display text-sm font-semibold text-dusad-green-700">
                   {getInitials(selectedProfile.name)}
                 </span>
                 <div>
-                  <h3 id="emp-profile-title" className="font-display text-lg font-semibold text-charcoal-900">
+                  <h3 id="emp-profile-title" className="font-display text-lg font-semibold text-sage-900">
                     {selectedProfile.name}
                   </h3>
-                  <p className="text-xs text-charcoal-500">
+                  <p className="text-xs text-sage-700">
                     {selectedProfile.employeeCode} · {selectedProfile.designation} ·{' '}
-                    <span className={selectedProfile.active ? 'text-brand-green font-medium' : 'text-charcoal-500 font-medium'}>
+                    <span className={selectedProfile.active ? 'font-medium text-dusad-green-700' : 'font-medium text-sage-700'}>
                       {selectedProfile.active ? 'Active' : 'Inactive'}
                     </span>
                   </p>
@@ -610,90 +629,90 @@ export function EmployeesDirectoryView({
                 type="button"
                 aria-label="Close profile"
                 onClick={() => setSelectedProfile(null)}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-md text-charcoal-500 hover:bg-charcoal-100"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-md text-sage-700 hover:bg-sage-300/70"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
 
-            <div className="mt-5 grid grid-cols-2 gap-3 rounded-lg border border-charcoal-100 bg-charcoal-50/60 p-3.5 text-center sm:grid-cols-4">
+            <div className="mt-5 grid grid-cols-2 gap-3 rounded-lg border border-sage-500/60 bg-sage-100/80 p-3.5 text-center sm:grid-cols-4">
               <div>
-                <p className="text-[11px] text-charcoal-500">Open</p>
-                <p className="font-display text-lg font-semibold tabular-nums text-charcoal-900">
+                <p className="text-[11px] text-sage-700">Open</p>
+                <p className="font-display text-lg font-semibold tabular-nums text-sage-900">
                   {profileWorkload.open}
                 </p>
               </div>
               <div>
-                <p className="text-[11px] text-charcoal-500">Review</p>
-                <p className="font-display text-lg font-semibold tabular-nums text-brand-gold-text">
+                <p className="text-[11px] text-sage-700">Review</p>
+                <p className="font-display text-lg font-semibold tabular-nums text-dusad-warm-700">
                   {profileWorkload.underReview}
                 </p>
               </div>
               <div>
-                <p className="text-[11px] text-charcoal-500">Overdue</p>
+                <p className="text-[11px] text-sage-700">Overdue</p>
                 <p className="font-display text-lg font-semibold tabular-nums text-status-danger">
                   {profileWorkload.overdue}
                 </p>
               </div>
               <div>
-                <p className="text-[11px] text-charcoal-500">Completed</p>
-                <p className="font-display text-lg font-semibold tabular-nums text-brand-green">
+                <p className="text-[11px] text-sage-700">Completed</p>
+                <p className="font-display text-lg font-semibold tabular-nums text-dusad-green-700">
                   {profileWorkload.completed}
                 </p>
               </div>
             </div>
 
-            <dl className="mt-5 divide-y divide-charcoal-100 text-sm">
+            <dl className="mt-5 divide-y divide-sage-500/50 text-sm">
               <div className="flex justify-between gap-4 py-2.5">
-                <dt className="text-charcoal-500">Department</dt>
-                <dd className="text-right font-medium text-charcoal-900">
+                <dt className="text-sage-700">Department</dt>
+                <dd className="text-right font-medium text-sage-900">
                   {deptById.get(selectedProfile.departmentId)?.name ?? 'Unassigned'}
                   {selectedProfile.subDepartment ? ` / ${selectedProfile.subDepartment}` : ''}
                 </dd>
               </div>
               <div className="flex justify-between gap-4 py-2.5">
-                <dt className="text-charcoal-500">Simulated Role</dt>
-                <dd className="text-right font-medium text-charcoal-900">
+                <dt className="text-sage-700">Simulated Role</dt>
+                <dd className="text-right font-medium text-sage-900">
                   {ROLE_SHORT_LABELS[selectedProfile.role]}
                 </dd>
               </div>
               <div className="flex justify-between gap-4 py-2.5">
-                <dt className="text-charcoal-500">Reporting Manager</dt>
-                <dd className="text-right font-medium text-charcoal-900">
+                <dt className="text-sage-700">Reporting Manager</dt>
+                <dd className="text-right font-medium text-sage-900">
                   {selectedProfile.managerId
                     ? empById.get(selectedProfile.managerId)?.name ?? 'Unknown'
                     : 'Top-Level (No Manager)'}
                 </dd>
               </div>
               <div className="flex justify-between gap-4 py-2.5">
-                <dt className="text-charcoal-500">Team Leader</dt>
-                <dd className="text-right font-medium text-charcoal-900">
+                <dt className="text-sage-700">Team Leader</dt>
+                <dd className="text-right font-medium text-sage-900">
                   {selectedProfile.teamLeaderId
                     ? empById.get(selectedProfile.teamLeaderId)?.name ?? 'Unknown'
                     : 'Not assigned'}
                 </dd>
               </div>
               <div className="flex justify-between gap-4 py-2.5">
-                <dt className="flex items-center gap-1.5 text-charcoal-500">
+                <dt className="flex items-center gap-1.5 text-sage-700">
                   <Mail className="h-3.5 w-3.5" aria-hidden="true" /> Email
                 </dt>
-                <dd className="text-right font-mono text-xs text-charcoal-800">
+                <dd className="text-right font-mono text-xs text-sage-800">
                   {selectedProfile.email}
                 </dd>
               </div>
               <div className="flex justify-between gap-4 py-2.5">
-                <dt className="flex items-center gap-1.5 text-charcoal-500">
+                <dt className="flex items-center gap-1.5 text-sage-700">
                   <Phone className="h-3.5 w-3.5" aria-hidden="true" /> Phone
                 </dt>
-                <dd className="text-right font-mono text-xs tabular-nums text-charcoal-800">
+                <dd className="text-right font-mono text-xs tabular-nums text-sage-800">
                   {selectedProfile.phone}
                 </dd>
               </div>
               <div className="py-2.5">
-                <dt className="text-charcoal-500">
+                <dt className="text-sage-700">
                   Direct Reports ({profileReports.length})
                 </dt>
-                <dd className="mt-1.5 text-xs text-charcoal-700">
+                <dd className="mt-1.5 text-xs text-sage-800">
                   {profileReports.length === 0
                     ? 'No employees currently report directly to this person.'
                     : profileReports.map((r) => r.name).join(' · ')}
@@ -721,19 +740,19 @@ export function EmployeesDirectoryView({
           role="dialog"
           aria-modal="true"
           aria-labelledby="emp-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-charcoal-950/60 p-4"
+          className="anim-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-dusad-green-900/55 p-4 backdrop-blur-[1px]"
         >
           <form
             onSubmit={handleSubmit}
             noValidate
-            className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-charcoal-200 bg-white p-6 shadow-xl"
+            className="anim-modal-enter max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-sage-500 bg-white p-6 shadow-xl"
           >
             <div className="flex items-start justify-between gap-2">
               <div>
-                <h3 id="emp-modal-title" className="font-display text-lg font-semibold text-charcoal-900">
+                <h3 id="emp-modal-title" className="font-display text-lg font-semibold text-sage-900">
                   {editing ? `Edit Employee ${editing.employeeCode}` : 'Add Sample Employee'}
                 </h3>
-                <p className="mt-0.5 text-xs text-charcoal-500">
+                <p className="mt-0.5 text-xs text-sage-700">
                   Demonstration record saved locally in browser storage. Role selection does not grant real server security.
                 </p>
               </div>
@@ -741,7 +760,7 @@ export function EmployeesDirectoryView({
                 type="button"
                 aria-label="Close modal"
                 onClick={() => setFormOpen(false)}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-md text-charcoal-500 hover:bg-charcoal-100"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-md text-sage-700 hover:bg-sage-300/70"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -892,13 +911,13 @@ export function EmployeesDirectoryView({
           role="dialog"
           aria-modal="true"
           aria-labelledby="emp-toggle-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-charcoal-950/60 p-4"
+          className="anim-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-dusad-green-900/55 p-4 backdrop-blur-[1px]"
         >
-          <div className="w-full max-w-md rounded-xl border border-charcoal-200 bg-white p-6 shadow-xl">
-            <h3 id="emp-toggle-title" className="font-display text-lg font-semibold text-charcoal-900">
+          <div className="anim-modal-enter w-full max-w-md rounded-xl border border-sage-500 bg-white p-6 shadow-xl">
+            <h3 id="emp-toggle-title" className="font-display text-lg font-semibold text-sage-900">
               {pendingToggle.active ? 'Deactivate' : 'Reactivate'} {pendingToggle.name}?
             </h3>
-            <p className="mt-2 text-sm text-charcoal-600">
+            <p className="mt-2 text-sm text-sage-800">
               {pendingToggle.active
                 ? 'Existing tasks, comments, and reporting links stay preserved for history. You can reactivate this employee anytime.'
                 : 'This employee will return to active status across directories and reporting warnings.'}

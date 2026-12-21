@@ -20,6 +20,7 @@ import {
 } from '../../utils/organisation';
 import { Button } from '../ui/Button';
 import { SelectInput } from '../ui/FormField';
+import { useEscapeKey } from '../ui/Modal';
 import { EmptyState, Surface } from '../ui/StateDisplay';
 
 interface ReportingHierarchyViewProps {
@@ -65,6 +66,8 @@ export function ReportingHierarchyView({
   const [editingEmp, setEditingEmp] = useState<EmployeeRecord | null>(null);
   const [selectedManagerId, setSelectedManagerId] = useState('');
   const [selectedTeamLeaderId, setSelectedTeamLeaderId] = useState('');
+
+  useEscapeKey(Boolean(editingEmp), () => setEditingEmp(null));
   const [formError, setFormError] = useState<string | null>(null);
 
   const deptById = useMemo(
@@ -179,15 +182,15 @@ export function ReportingHierarchyView({
       <div
         data-employee-id={emp.id}
         className={`rounded-xl border bg-white text-left transition-colors ${
-          compact ? 'w-full p-3.5' : 'w-56 shrink-0 p-3.5'
+          compact ? 'w-full p-3.5' : 'w-64 shrink-0 p-3.5'
         } ${
           hasFilter && matched
-            ? 'border-brand-green bg-brand-green-soft/30'
+            ? 'border-brand-green bg-dusad-green-100/40'
             : hasFilter && !matched
-            ? 'border-charcoal-100 opacity-55'
+            ? 'border-sage-500/40 opacity-55'
             : emp.active
-            ? 'border-charcoal-200 hover:border-charcoal-300'
-            : 'border-charcoal-200 bg-charcoal-50/80 opacity-80'
+            ? 'border-sage-500/80 hover:border-brand-green/60'
+            : 'border-sage-500/70 bg-sage-100/80 opacity-80'
         }`}
       >
         <div className="flex items-start justify-between gap-2">
@@ -195,18 +198,19 @@ export function ReportingHierarchyView({
             <span
               className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg font-display text-xs font-semibold ${
                 node.depth === 0
-                  ? 'bg-charcoal-900 text-white'
-                  : 'bg-charcoal-100 text-charcoal-700'
+                  ? 'bg-dusad-green-900 text-white'
+                  : 'bg-dusad-green-100/80 text-dusad-green-700'
               }`}
             >
               {getInitials(emp.name)}
             </span>
             <div className="min-w-0">
-              <p className="text-sm font-semibold leading-snug text-charcoal-900">
+              <p className="text-sm font-semibold leading-snug text-sage-900">
                 {emp.name}
               </p>
-              <p className="mt-0.5 text-[11px] leading-snug text-charcoal-500">
-                {ROLE_SHORT_LABELS[emp.role]} · {emp.employeeCode}
+              <p className="mt-0.5 text-[11px] leading-snug text-sage-700">
+                {ROLE_SHORT_LABELS[emp.role]} ·{' '}
+                <span className="whitespace-nowrap">{emp.employeeCode}</span>
               </p>
             </div>
           </div>
@@ -216,27 +220,27 @@ export function ReportingHierarchyView({
               type="button"
               aria-label={`Edit reporting for ${emp.name}`}
               onClick={() => openEditReporting(emp)}
-              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-charcoal-400 hover:bg-charcoal-100 hover:text-charcoal-900"
+              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-sage-700 hover:bg-sage-300/70 hover:text-sage-900"
             >
               <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
           )}
         </div>
 
-        <p className="mt-2 text-xs leading-snug text-charcoal-700">{emp.designation}</p>
-        <p className="mt-0.5 text-[11px] leading-snug text-charcoal-500">
+        <p className="mt-2 text-xs leading-snug text-sage-800">{emp.designation}</p>
+        <p className="mt-0.5 text-[11px] leading-snug text-sage-700">
           {dept?.name ?? 'Unassigned'}
           {emp.subDepartment ? ` / ${emp.subDepartment}` : ''}
         </p>
 
         {teamLead && (
-          <p className="mt-1 text-[11px] text-charcoal-500">
-            Team Lead: <span className="text-charcoal-700">{teamLead.name}</span>
+          <p className="mt-1 text-[11px] text-sage-700">
+            Team Lead: <span className="text-sage-800">{teamLead.name}</span>
           </p>
         )}
 
         {(node.isOrphanRoot || node.hasInactiveManager || !emp.active) && (
-          <div className="mt-2 flex items-center gap-1 text-[11px] font-medium text-status-warning">
+          <div className="mt-2 flex items-center gap-1 text-[11px] font-medium text-dusad-warm-700">
             <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
             <span>
               {!emp.active
@@ -249,8 +253,8 @@ export function ReportingHierarchyView({
         )}
 
         {node.children.length > 0 && (
-          <div className="mt-2.5 flex items-center justify-between border-t border-charcoal-100 pt-2">
-            <span className="text-[11px] tabular-nums text-charcoal-500">
+          <div className="mt-2.5 flex items-center justify-between border-t border-sage-500/50 pt-2">
+            <span className="text-[11px] tabular-nums text-sage-700">
               {node.children.length} direct {node.children.length === 1 ? 'report' : 'reports'}
             </span>
             <button
@@ -258,7 +262,7 @@ export function ReportingHierarchyView({
               aria-expanded={!isCollapsed}
               aria-label={`${isCollapsed ? 'Expand' : 'Collapse'} reports under ${emp.name}`}
               onClick={() => toggleCollapse(emp.id)}
-              className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-brand-green-text hover:bg-brand-green-soft"
+              className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-dusad-green-700 hover:bg-dusad-green-100/80"
             >
               {isCollapsed ? (
                 <>
@@ -293,7 +297,7 @@ export function ReportingHierarchyView({
         {connector && !connector.isOnly && (
           <div
             aria-hidden="true"
-            className={`absolute top-0 h-px bg-charcoal-300 ${
+            className={`absolute top-0 h-px bg-sage-500 ${
               connector.isFirst
                 ? 'left-1/2 right-0'
                 : connector.isLast
@@ -305,13 +309,13 @@ export function ReportingHierarchyView({
         {connector && (
           <div
             aria-hidden="true"
-            className="absolute left-1/2 top-0 h-5 w-px -translate-x-1/2 bg-charcoal-300"
+            className="absolute left-1/2 top-0 h-5 w-px -translate-x-1/2 bg-sage-500"
           />
         )}
         {renderNodeCard(node, false)}
         {hasChildren && (
           <div className="flex flex-col items-center">
-            <div className="h-5 w-px bg-charcoal-300" aria-hidden="true" />
+            <div className="h-5 w-px bg-sage-500" aria-hidden="true" />
             <ul className="relative flex items-start justify-center">
               {node.children.map((child, idx) =>
                 renderChartBranch(child, {
@@ -336,12 +340,12 @@ export function ReportingHierarchyView({
         {isChild && (
           <span
             aria-hidden="true"
-            className="absolute -left-5 top-7 h-px w-5 bg-charcoal-200"
+            className="absolute -left-5 top-7 h-px w-5 bg-sage-500"
           />
         )}
         {renderNodeCard(node, true)}
         {hasChildren && (
-          <ul className="ml-5 flex flex-col gap-2.5 border-l border-charcoal-200 pl-5">
+          <ul className="ml-5 flex flex-col gap-2.5 border-l border-sage-500 pl-5">
             {node.children.map((child) => renderTreeBranch(child, true))}
           </ul>
         )}
@@ -354,28 +358,28 @@ export function ReportingHierarchyView({
       {/* Header Toolbar */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-xs font-medium text-brand-gold-text">
+          <p className="text-xs font-medium text-dusad-green-700">
             {stats.totalActive} active · {stats.maxDepth} levels · {stats.rootCount}{' '}
             {stats.rootCount === 1 ? 'root' : 'roots'}
           </p>
-          <h2 className="mt-0.5 font-display text-xl font-semibold text-charcoal-900">
+          <h2 className="mt-0.5 font-display text-xl font-semibold text-sage-900">
             Reporting Hierarchy
           </h2>
-          <p className="mt-1 text-sm text-charcoal-500">
+          <p className="mt-1 text-sm text-sage-700">
             Visual organisation structure with cycle-safe editable reporting lines.
             {!canEdit && ' Read-only view for your current demonstration role.'}
           </p>
         </div>
 
         {/* Desktop View Mode Toggle */}
-        <div className="hidden items-center gap-1 self-start rounded-lg bg-charcoal-100 p-1 md:inline-flex sm:self-auto">
+        <div className="hidden items-center gap-1 self-start rounded-lg bg-sage-300/70 p-1 md:inline-flex sm:self-auto">
           <button
             type="button"
             onClick={() => setViewMode('chart')}
             className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
               viewMode === 'chart'
-                ? 'bg-white text-charcoal-900 shadow-xs'
-                : 'text-charcoal-600 hover:text-charcoal-900'
+                ? 'bg-white text-dusad-green-700 shadow-xs'
+                : 'text-sage-800 hover:text-sage-900'
             }`}
           >
             <GitBranch className="h-3.5 w-3.5" aria-hidden="true" />
@@ -386,8 +390,8 @@ export function ReportingHierarchyView({
             onClick={() => setViewMode('tree')}
             className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
               viewMode === 'tree'
-                ? 'bg-white text-charcoal-900 shadow-xs'
-                : 'text-charcoal-600 hover:text-charcoal-900'
+                ? 'bg-white text-dusad-green-700 shadow-xs'
+                : 'text-sage-800 hover:text-sage-900'
             }`}
           >
             <ListTree className="h-3.5 w-3.5" aria-hidden="true" />
@@ -400,7 +404,7 @@ export function ReportingHierarchyView({
       {(stats.orphanCount > 0 || stats.inactiveManagerCount > 0) && (
         <div
           role="status"
-          className="flex items-start gap-2.5 rounded-lg border border-amber-200 bg-brand-gold-soft px-4 py-3 text-sm text-brand-gold-text"
+          className="flex items-start gap-2.5 rounded-lg border border-dusad-warm-200 bg-brand-orange-soft px-4 py-3 text-sm text-[#7A3B08]"
         >
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <p>
@@ -424,14 +428,14 @@ export function ReportingHierarchyView({
 
       {/* Search & Controls */}
       <Surface className="p-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="grid flex-1 grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="relative">
               <label htmlFor="org-search" className="sr-only">
                 Highlight employee in hierarchy
               </label>
               <Search
-                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-charcoal-400"
+                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-sage-700"
                 aria-hidden="true"
               />
               <input
@@ -440,7 +444,7 @@ export function ReportingHierarchyView({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Highlight employee, code, or role…"
-                className="min-h-10 w-full rounded-lg border border-charcoal-200 bg-white pl-9 pr-3 text-sm text-charcoal-900 placeholder:text-charcoal-400 focus:border-brand-green"
+                className="min-h-10 w-full rounded-lg border border-sage-500 bg-white pl-9 pr-3 text-sm text-sage-900 placeholder:text-sage-700/70 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
               />
             </div>
 
@@ -451,7 +455,7 @@ export function ReportingHierarchyView({
               id="org-dept-filter"
               value={departmentFilter}
               onChange={(e) => setDepartmentFilter(e.target.value)}
-              className="min-h-10 w-full rounded-lg border border-charcoal-200 bg-white px-3 text-sm text-charcoal-900 focus:border-brand-green"
+              className="min-h-10 w-full rounded-lg border border-sage-500 bg-white px-3 text-sm text-sage-900 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
             >
               <option value="All">All Departments (Full Tree)</option>
               {dataset.departments.map((d) => (
@@ -484,7 +488,7 @@ export function ReportingHierarchyView({
           <>
             {/* Desktop Chart View */}
             <div className={viewMode === 'chart' ? 'hidden md:block' : 'hidden'}>
-              <p className="mb-3 text-xs text-charcoal-500">
+              <p className="mb-3 text-xs text-sage-700">
                 Scroll horizontally inside this panel if wide branches extend past your screen width.
               </p>
               <div className="overflow-x-auto pb-4">
@@ -517,19 +521,19 @@ export function ReportingHierarchyView({
           role="dialog"
           aria-modal="true"
           aria-labelledby="rep-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-charcoal-950/60 p-4"
+          className="anim-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-dusad-green-900/55 p-4 backdrop-blur-[1px]"
         >
           <form
             onSubmit={handleSaveReporting}
             noValidate
-            className="w-full max-w-md rounded-xl border border-charcoal-200 bg-white p-6 shadow-xl"
+            className="anim-modal-enter w-full max-w-md rounded-xl border border-sage-500 bg-white p-6 shadow-xl"
           >
             <div className="flex items-start justify-between gap-2">
               <div>
-                <h3 id="rep-modal-title" className="font-display text-lg font-semibold text-charcoal-900">
+                <h3 id="rep-modal-title" className="font-display text-lg font-semibold text-sage-900">
                   Edit Reporting Line
                 </h3>
-                <p className="mt-0.5 text-xs text-charcoal-500">
+                <p className="mt-0.5 text-xs text-sage-700">
                   {editingEmp.name} ({editingEmp.employeeCode})
                 </p>
               </div>
@@ -537,7 +541,7 @@ export function ReportingHierarchyView({
                 type="button"
                 aria-label="Close modal"
                 onClick={() => setEditingEmp(null)}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-md text-charcoal-500 hover:bg-charcoal-100"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-md text-sage-700 hover:bg-sage-300/70"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>

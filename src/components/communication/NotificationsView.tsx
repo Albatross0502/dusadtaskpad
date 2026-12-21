@@ -4,7 +4,6 @@ import {
   Check,
   CheckCheck,
   ChevronDown,
-  ChevronUp,
   ExternalLink,
   Info,
   RefreshCw,
@@ -45,17 +44,17 @@ interface NotificationsViewProps {
 }
 
 const TONE_DOT: Record<'info' | 'warning' | 'danger' | 'success', string> = {
-  info: 'bg-brand-navy',
-  warning: 'bg-brand-gold',
+  info: 'bg-sage-700',
+  warning: 'bg-dusad-warm-500',
   danger: 'bg-status-danger',
   success: 'bg-brand-green',
 };
 
 const TONE_TEXT: Record<'info' | 'warning' | 'danger' | 'success', string> = {
-  info: 'text-charcoal-700',
-  warning: 'text-status-warning',
+  info: 'text-sage-800',
+  warning: 'text-dusad-warm-700',
   danger: 'text-status-danger',
-  success: 'text-brand-green-text',
+  success: 'text-dusad-green-700',
 };
 
 export function NotificationsView({
@@ -146,10 +145,13 @@ export function NotificationsView({
     <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h2 className="font-display text-xl font-semibold text-charcoal-900">
+          <p className="text-xs font-semibold uppercase tracking-wide text-dusad-green-700">
+            Communication
+          </p>
+          <h2 className="mt-0.5 font-display text-xl font-semibold text-sage-900">
             Notifications Centre
           </h2>
-          <p className="mt-1 text-sm text-charcoal-500">
+          <p className="mt-1 text-sm text-sage-700">
             Track task, review, overdue, and discussion alerts across 11 demonstration event types.
           </p>
         </div>
@@ -176,10 +178,10 @@ export function NotificationsView({
       </div>
 
       {/* Honest Frontend-Only Banner */}
-      <div className="flex items-start gap-2.5 rounded-lg border border-charcoal-200 bg-charcoal-50 px-3.5 py-2.5 text-xs text-charcoal-600">
-        <Info className="mt-0.5 h-4 w-4 shrink-0 text-charcoal-500" aria-hidden="true" />
+      <div className="flex items-start gap-2.5 rounded-lg border border-sage-500/80 bg-sage-100 px-3.5 py-2.5 text-xs text-sage-800">
+        <Info className="mt-0.5 h-4 w-4 shrink-0 text-dusad-green-700" aria-hidden="true" />
         <p>
-          <strong className="font-semibold text-charcoal-800">In-session demonstration only:</strong>{' '}
+          <strong className="font-semibold text-sage-900">In-session demonstration only:</strong>{' '}
           Alerts are saved in browser LocalStorage and update only while this tab is open. No email,
           SMS, push notification, or closed-browser background reminder is sent.
         </p>
@@ -194,35 +196,39 @@ export function NotificationsView({
 
       {/* KPI Strip */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Surface className="p-4">
-          <p className="text-xs font-medium text-charcoal-500">Unread for You</p>
-          <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-charcoal-900">
+        <Surface className="relative overflow-hidden p-4">
+          <span aria-hidden="true" className="absolute inset-x-0 top-0 h-[3px] bg-brand-green" />
+          <p className="text-xs font-medium text-sage-700">Unread for You</p>
+          <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-dusad-green-700">
             {myUnreadCount}
           </p>
-          <p className="mt-0.5 text-[11px] text-charcoal-500">Synced with header bell</p>
+          <p className="mt-0.5 text-[11px] text-sage-700">Synced with header bell</p>
         </Surface>
-        <Surface className="p-4">
-          <p className="text-xs font-medium text-charcoal-500">Visible Alerts</p>
-          <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-charcoal-900">
+        <Surface className="relative overflow-hidden p-4">
+          <span aria-hidden="true" className="absolute inset-x-0 top-0 h-[3px] bg-sage-700" />
+          <p className="text-xs font-medium text-sage-700">Visible Alerts</p>
+          <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-sage-900">
             {scopeAll.length}
           </p>
-          <p className="mt-0.5 text-[11px] text-charcoal-500">
+          <p className="mt-0.5 text-[11px] text-sage-700">
             {effectiveScope === 'all' ? 'All demo users' : 'My account only'}
           </p>
         </Surface>
-        <Surface className="p-4">
-          <p className="text-xs font-medium text-charcoal-500">Overdue / Due Soon</p>
+        <Surface className="relative overflow-hidden p-4">
+          <span aria-hidden="true" className="absolute inset-x-0 top-0 h-[3px] bg-status-danger" />
+          <p className="text-xs font-medium text-sage-700">Overdue / Due Soon</p>
           <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-status-danger">
             {overdueOrDueSoonCount}
           </p>
-          <p className="mt-0.5 text-[11px] text-charcoal-500">Updated on manual scan</p>
+          <p className="mt-0.5 text-[11px] text-sage-700">Updated on manual scan</p>
         </Surface>
-        <Surface className="p-4">
-          <p className="text-xs font-medium text-charcoal-500">Approval Pending</p>
-          <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-status-warning">
+        <Surface className="relative overflow-hidden p-4">
+          <span aria-hidden="true" className="absolute inset-x-0 top-0 h-[3px] bg-dusad-warm-500" />
+          <p className="text-xs font-medium text-sage-700">Approval Pending</p>
+          <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-dusad-warm-700">
             {approvalPendingCount}
           </p>
-          <p className="mt-0.5 text-[11px] text-charcoal-500">Awaiting review action</p>
+          <p className="mt-0.5 text-[11px] text-sage-700">Awaiting review action</p>
         </Surface>
       </div>
 
@@ -234,7 +240,7 @@ export function NotificationsView({
               Search notifications
             </label>
             <Search
-              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-charcoal-400"
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-sage-700"
               aria-hidden="true"
             />
             <input
@@ -243,20 +249,20 @@ export function NotificationsView({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search task ID, message, or event..."
-              className="h-9 w-full rounded-lg border border-charcoal-200 bg-charcoal-50 pl-9 pr-3 text-xs text-charcoal-900 placeholder:text-charcoal-400 focus:border-brand-green focus:bg-white"
+              className="h-9 w-full rounded-lg border border-sage-500 bg-white pl-9 pr-3 text-xs text-sage-900 placeholder:text-sage-700/70 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
             />
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             {allowAllScope && (
-              <div className="inline-flex overflow-hidden rounded-lg border border-charcoal-200 bg-charcoal-50 p-0.5">
+              <div className="inline-flex overflow-hidden rounded-lg border border-sage-500/70 bg-sage-300/70 p-0.5">
                 <button
                   type="button"
                   onClick={() => setScope('mine')}
                   className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
                     scope === 'mine'
-                      ? 'bg-white text-charcoal-900 shadow-xs'
-                      : 'text-charcoal-500 hover:text-charcoal-800'
+                      ? 'bg-white text-dusad-green-700 shadow-xs'
+                      : 'text-sage-800 hover:text-sage-900'
                   }`}
                 >
                   My Alerts
@@ -266,8 +272,8 @@ export function NotificationsView({
                   onClick={() => setScope('all')}
                   className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
                     scope === 'all'
-                      ? 'bg-white text-charcoal-900 shadow-xs'
-                      : 'text-charcoal-500 hover:text-charcoal-800'
+                      ? 'bg-white text-dusad-green-700 shadow-xs'
+                      : 'text-sage-800 hover:text-sage-900'
                   }`}
                 >
                   All Demo Users
@@ -282,7 +288,7 @@ export function NotificationsView({
               id="notifications-event-filter"
               value={eventType}
               onChange={(e) => setEventType(e.target.value)}
-              className="h-9 rounded-lg border border-charcoal-200 bg-white px-2.5 text-xs text-charcoal-700 focus:border-brand-green"
+              className="h-9 rounded-lg border border-sage-500 bg-white px-2.5 text-xs text-sage-800 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
             >
               <option value="All">All 11 Event Types</option>
               {NOTIFICATION_EVENT_TYPES.map((ev) => (
@@ -299,7 +305,7 @@ export function NotificationsView({
               id="notifications-read-filter"
               value={readFilter}
               onChange={(e) => setReadFilter(e.target.value as NotificationReadFilter)}
-              className="h-9 rounded-lg border border-charcoal-200 bg-white px-2.5 text-xs text-charcoal-700 focus:border-brand-green"
+              className="h-9 rounded-lg border border-sage-500 bg-white px-2.5 text-xs text-sage-800 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
             >
               <option value="all">All Status</option>
               <option value="unread">Unread Only</option>
@@ -323,7 +329,7 @@ export function NotificationsView({
             }}
           />
         ) : (
-          <ul className="divide-y divide-charcoal-100">
+          <ul className="divide-y divide-sage-500/45">
             {filtered.map((item) => {
               const tone = getNotificationTone(item.category);
               const targetTask = item.taskId ? taskMap.get(item.taskId) : undefined;
@@ -333,44 +339,44 @@ export function NotificationsView({
                 <li
                   key={item.id}
                   className={`flex flex-col gap-3 p-4 transition-colors sm:flex-row sm:items-start sm:justify-between ${
-                    item.read ? 'bg-white' : 'bg-brand-green-soft/30'
+                    item.read ? 'bg-white hover:bg-sage-100/50' : 'bg-dusad-green-100/35 hover:bg-dusad-green-100/50'
                   }`}
                 >
                   <div className="flex min-w-0 items-start gap-3">
                     <span
                       aria-hidden="true"
                       className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${
-                        item.read ? 'bg-charcoal-200' : TONE_DOT[tone]
+                        item.read ? 'bg-sage-500/60' : TONE_DOT[tone]
                       }`}
                     />
                     <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
                         <span className={`font-semibold ${TONE_TEXT[tone]}`}>
                           {item.category}
                         </span>
                         {!item.read && (
-                          <span className="font-mono text-[10px] font-semibold uppercase tracking-wide text-brand-green-text">
+                          <span className="rounded bg-dusad-green-100/80 px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wide text-dusad-green-700">
                             Unread
                           </span>
                         )}
-                        <span aria-hidden="true" className="text-charcoal-300">
+                        <span aria-hidden="true" className="text-sage-500">
                           ·
                         </span>
-                        <span className="font-mono text-[11px] tabular-nums text-charcoal-500">
+                        <span className="font-mono text-[11px] tabular-nums text-sage-700">
                           {item.createdAt}
                         </span>
                         {effectiveScope === 'all' && (
                           <>
-                            <span aria-hidden="true" className="text-charcoal-300">
+                            <span aria-hidden="true" className="text-sage-500">
                               ·
                             </span>
-                            <span className="text-charcoal-500">For: {recipientName}</span>
+                            <span className="text-sage-700">For: {recipientName}</span>
                           </>
                         )}
                       </div>
                       <p
                         className={`mt-1 text-sm leading-relaxed ${
-                          item.read ? 'text-charcoal-600' : 'font-medium text-charcoal-900'
+                          item.read ? 'text-sage-800' : 'font-medium text-sage-900'
                         }`}
                       >
                         {item.message}
@@ -392,7 +398,7 @@ export function NotificationsView({
                     <button
                       type="button"
                       onClick={() => onToggleRead(item.id, !item.read)}
-                      className="inline-flex h-9 items-center gap-1 rounded-lg border border-charcoal-200 bg-white px-2.5 text-xs font-medium text-charcoal-700 hover:bg-charcoal-50"
+                      className="inline-flex h-9 items-center gap-1 rounded-lg border border-sage-500/80 bg-white px-2.5 text-xs font-medium text-sage-800 transition-colors hover:bg-sage-100 hover:text-sage-900"
                       aria-label={item.read ? `Mark ${item.id} unread` : `Mark ${item.id} read`}
                     >
                       <Check className="h-3.5 w-3.5 text-brand-green" aria-hidden="true" />
@@ -401,7 +407,7 @@ export function NotificationsView({
                     <button
                       type="button"
                       onClick={() => onDismiss(item.id)}
-                      className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-charcoal-200 bg-white text-charcoal-500 hover:border-red-200 hover:bg-red-50 hover:text-status-danger"
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-sage-500/80 bg-white text-sage-700 transition-colors hover:border-status-danger/40 hover:bg-status-danger/8 hover:text-status-danger"
                       aria-label={`Dismiss notification ${item.id}`}
                     >
                       <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -420,22 +426,23 @@ export function NotificationsView({
           type="button"
           aria-expanded={prefsOpen}
           onClick={() => setPrefsOpen((prev) => !prev)}
-          className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left hover:bg-charcoal-50"
+          className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-sage-100/70"
         >
-          <span className="flex items-center gap-2 text-sm font-semibold text-charcoal-900">
+          <span className="flex items-center gap-2 text-sm font-semibold text-sage-900">
             <SlidersHorizontal className="h-4 w-4 text-brand-green" aria-hidden="true" />
             <span>11 Notification Event Types &amp; Demo Preferences</span>
           </span>
-          {prefsOpen ? (
-            <ChevronUp className="h-4 w-4 text-charcoal-500" aria-hidden="true" />
-          ) : (
-            <ChevronDown className="h-4 w-4 text-charcoal-500" aria-hidden="true" />
-          )}
+          <ChevronDown
+            className={`h-4 w-4 text-sage-700 transition-transform duration-150 ${
+              prefsOpen ? 'rotate-180' : ''
+            }`}
+            aria-hidden="true"
+          />
         </button>
 
         {prefsOpen && (
-          <div className="border-t border-charcoal-100 p-4">
-            <p className="mb-3 text-xs text-charcoal-500">
+          <div className="anim-collapse-enter border-t border-sage-500/60 p-4">
+            <p className="mb-3 text-xs text-sage-700">
               Toggle which alert types are enabled for local due/overdue scans in this browser.
             </p>
             <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
@@ -444,7 +451,7 @@ export function NotificationsView({
                 return (
                   <label
                     key={ev.type}
-                    className="flex cursor-pointer items-start justify-between gap-3 rounded-lg border border-charcoal-200 p-3 hover:bg-charcoal-50"
+                    className="flex cursor-pointer items-start justify-between gap-3 rounded-lg border border-sage-500/60 bg-white p-3 transition-colors hover:bg-sage-100/70"
                   >
                     <span className="flex min-w-0 items-start gap-2.5">
                       <Bell
@@ -452,10 +459,10 @@ export function NotificationsView({
                         aria-hidden="true"
                       />
                       <span className="min-w-0">
-                        <span className="block text-xs font-semibold text-charcoal-900">
+                        <span className="block text-xs font-semibold text-sage-900">
                           {ev.type}
                         </span>
-                        <span className="block text-[11px] leading-snug text-charcoal-500">
+                        <span className="block text-[11px] leading-snug text-sage-700">
                           {ev.description}
                         </span>
                       </span>
@@ -464,7 +471,7 @@ export function NotificationsView({
                       type="checkbox"
                       checked={enabled}
                       onChange={(e) => onUpdatePref(ev.type, e.target.checked)}
-                      className="mt-1 h-4 w-4 shrink-0 rounded border-charcoal-300 accent-brand-green"
+                      className="mt-1 h-4 w-4 shrink-0 rounded border-sage-500 accent-brand-green"
                     />
                   </label>
                 );

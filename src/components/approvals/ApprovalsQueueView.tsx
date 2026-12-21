@@ -30,6 +30,7 @@ import {
 } from '../../utils/taskWorkspace';
 import { Button } from '../ui/Button';
 import { TextArea } from '../ui/FormField';
+import { useEscapeKey } from '../ui/Modal';
 import { EmptyState, Surface } from '../ui/StateDisplay';
 import { ApprovalsSubNav } from './ApprovalsSubNav';
 
@@ -88,10 +89,10 @@ type ModalAction =
   | { type: 'reject'; task: TaskRecord }
   | { type: 'reopen'; task: TaskRecord };
 
-const PRIORITY_TEXT: Record<TaskPriority, string> = {
-  High: 'text-status-danger font-medium',
-  Medium: 'text-status-warning font-medium',
-  Low: 'text-charcoal-600',
+const PRIORITY_CHIP: Record<TaskPriority, string> = {
+  High: 'border border-status-danger/25 bg-status-danger/8 text-status-danger font-semibold',
+  Medium: 'border border-dusad-warm-200 bg-brand-orange-soft text-brand-orange-text font-semibold',
+  Low: 'border border-sage-500/80 bg-sage-100 text-sage-800 font-medium',
 };
 
 export function ApprovalsQueueView({
@@ -112,6 +113,8 @@ export function ApprovalsQueueView({
   const [sortBy, setSortBy] = useState<ApprovalSortKey>('due_asc');
 
   const [modal, setModal] = useState<ModalAction | null>(null);
+
+  useEscapeKey(Boolean(modal), () => setModal(null));
   const [note, setNote] = useState('');
   const [noteError, setNoteError] = useState<string | null>(null);
 
@@ -267,7 +270,7 @@ export function ApprovalsQueueView({
           type="button"
           aria-label={`View task ${task.id}`}
           onClick={() => onViewTask(task)}
-          className="inline-flex h-8 w-8 items-center justify-center rounded-md text-charcoal-500 hover:bg-charcoal-100 hover:text-charcoal-900"
+          className="inline-flex h-8 w-8 items-center justify-center rounded-md text-sage-700 transition-colors hover:bg-sage-200 hover:text-sage-900"
         >
           <Eye className="h-4 w-4" aria-hidden="true" />
         </button>
@@ -276,7 +279,7 @@ export function ApprovalsQueueView({
             type="button"
             aria-label={`Approve task ${task.id}`}
             onClick={() => openAction('approve', task)}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-brand-green hover:bg-brand-green-soft"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-brand-green transition-colors hover:bg-dusad-green-100"
           >
             <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -286,7 +289,7 @@ export function ApprovalsQueueView({
             type="button"
             aria-label={`Return task ${task.id}`}
             onClick={() => openAction('return', task)}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-status-warning hover:bg-brand-gold-soft"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-dusad-warm-700 transition-colors hover:bg-brand-orange-soft"
           >
             <Undo2 className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -296,7 +299,7 @@ export function ApprovalsQueueView({
             type="button"
             aria-label={`Reject or close incomplete ${task.id}`}
             onClick={() => openAction('reject', task)}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-charcoal-500 hover:bg-red-50 hover:text-status-danger"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-sage-700 transition-colors hover:bg-status-danger/8 hover:text-status-danger"
           >
             <XCircle className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -319,42 +322,54 @@ export function ApprovalsQueueView({
     <div className="flex flex-col gap-5">
       {/* Header */}
       <div>
-        <p className="text-xs font-medium text-brand-gold-text">
+        <p className="text-xs font-semibold uppercase tracking-wide text-dusad-green-700">
           {visibleTasks.length} {visibleTasks.length === 1 ? 'task' : 'tasks'} in queue
         </p>
-        <h2 className="mt-0.5 font-display text-xl font-semibold text-charcoal-900">
+        <h2 className="mt-0.5 font-display text-xl font-semibold text-sage-900">
           {meta.title}
         </h2>
-        <p className="mt-1 text-sm text-charcoal-500">
+        <p className="mt-1 text-sm text-sage-700">
           {meta.subtitle} All review actions update browser-local demo state only.
         </p>
       </div>
 
       {/* KPI Summary Strip */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Surface className="p-4">
-          <p className="text-xs font-medium text-charcoal-500">My Reviews</p>
-          <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-brand-gold-text">
-            {counts.myReviews}
-          </p>
+        <Surface className="overflow-hidden">
+          <div className="h-[3px] w-full bg-dusad-warm-500" aria-hidden="true" />
+          <div className="p-4">
+            <p className="text-xs font-medium text-sage-700">My Reviews</p>
+            <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-dusad-warm-700">
+              {counts.myReviews}
+            </p>
+          </div>
         </Surface>
-        <Surface className="p-4">
-          <p className="text-xs font-medium text-charcoal-500">Pending Queue</p>
-          <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-charcoal-900">
-            {counts.pending}
-          </p>
+        <Surface className="overflow-hidden">
+          <div className="h-[3px] w-full bg-sage-500" aria-hidden="true" />
+          <div className="p-4">
+            <p className="text-xs font-medium text-sage-700">Pending Queue</p>
+            <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-sage-900">
+              {counts.pending}
+            </p>
+          </div>
         </Surface>
-        <Surface className="p-4">
-          <p className="text-xs font-medium text-charcoal-500">Returned</p>
-          <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-status-warning">
-            {counts.returned}
-          </p>
+        <Surface className="overflow-hidden">
+          <div className="h-[3px] w-full bg-status-danger" aria-hidden="true" />
+          <div className="p-4">
+            <p className="text-xs font-medium text-sage-700">Returned</p>
+            <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-status-danger">
+              {counts.returned}
+            </p>
+          </div>
         </Surface>
-        <Surface className="p-4">
-          <p className="text-xs font-medium text-charcoal-500">Verified Approved</p>
-          <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-brand-green">
-            {counts.approved}
-          </p>
+        <Surface className="overflow-hidden">
+          <div className="h-[3px] w-full bg-brand-green" aria-hidden="true" />
+          <div className="p-4">
+            <p className="text-xs font-medium text-sage-700">Verified Approved</p>
+            <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-dusad-green-700">
+              {counts.approved}
+            </p>
+          </div>
         </Surface>
       </div>
 
@@ -374,7 +389,7 @@ export function ApprovalsQueueView({
               Search approvals
             </label>
             <Search
-              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-charcoal-400"
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-sage-700"
               aria-hidden="true"
             />
             <input
@@ -383,7 +398,7 @@ export function ApprovalsQueueView({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search task ID, title, person, reason…"
-              className="min-h-10 w-full rounded-lg border border-charcoal-200 bg-white pl-9 pr-3 text-sm text-charcoal-900 placeholder:text-charcoal-400 focus:border-brand-green"
+              className="min-h-10 w-full rounded-lg border border-sage-500 bg-sage-100 pl-9 pr-3 text-sm text-sage-900 placeholder:text-sage-700/80 transition-colors focus:border-brand-green focus:bg-white focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none"
             />
           </div>
 
@@ -391,7 +406,7 @@ export function ApprovalsQueueView({
             aria-label="Filter approvals by department"
             value={departmentId}
             onChange={(e) => setDepartmentId(e.target.value)}
-            className="min-h-10 w-full rounded-lg border border-charcoal-200 bg-white px-3 text-sm text-charcoal-900 focus:border-brand-green"
+            className="min-h-10 w-full rounded-lg border border-sage-500 bg-white px-3 text-sm text-sage-900 transition-colors focus:border-brand-green focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none"
           >
             <option value="all">All Departments</option>
             {dataset.departments.map((d) => (
@@ -405,7 +420,7 @@ export function ApprovalsQueueView({
             aria-label="Filter approvals by priority"
             value={priority}
             onChange={(e) => setPriority(e.target.value as 'All' | TaskPriority)}
-            className="min-h-10 w-full rounded-lg border border-charcoal-200 bg-white px-3 text-sm text-charcoal-900 focus:border-brand-green"
+            className="min-h-10 w-full rounded-lg border border-sage-500 bg-white px-3 text-sm text-sage-900 transition-colors focus:border-brand-green focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none"
           >
             <option value="All">All Priorities</option>
             <option value="High">High Priority</option>
@@ -417,7 +432,7 @@ export function ApprovalsQueueView({
             aria-label="Sort approval queue"
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as ApprovalSortKey)}
-            className="min-h-10 w-full rounded-lg border border-charcoal-200 bg-white px-3 text-sm text-charcoal-900 focus:border-brand-green"
+            className="min-h-10 w-full rounded-lg border border-sage-500 bg-white px-3 text-sm text-sage-900 transition-colors focus:border-brand-green focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none"
           >
             <option value="due_asc">Due Date (Soonest)</option>
             <option value="due_desc">Due Date (Latest)</option>
@@ -440,7 +455,7 @@ export function ApprovalsQueueView({
             <div className="hidden overflow-x-auto md:block">
               <table className="w-full border-collapse text-left text-sm">
                 <thead>
-                  <tr className="border-b border-charcoal-100 bg-charcoal-50/70 text-xs font-semibold text-charcoal-600">
+                  <tr className="border-b border-sage-300 bg-sage-100/80 text-xs font-semibold text-sage-800">
                     <th className="whitespace-nowrap pl-4 pr-2 py-3">ID</th>
                     <th className="px-3 py-3">Task &amp; Remarks</th>
                     <th className="px-3 py-3">Assignee / Reviewer</th>
@@ -450,7 +465,7 @@ export function ApprovalsQueueView({
                     <th className="whitespace-nowrap pl-2 pr-4 py-3 text-right">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-charcoal-100">
+                <tbody className="divide-y divide-sage-300/70">
                   {visibleTasks.map((task) => {
                     const isOverdue = !task.closedIncomplete && task.status !== 'Completed' && task.dueDate < todayIso;
                     const activeStage = getApprovalStages(task).find((s) => s.state === 'active' || s.state === 'returned');
@@ -463,19 +478,19 @@ export function ApprovalsQueueView({
                       : task.status;
 
                     return (
-                      <tr key={task.id} className="hover:bg-charcoal-50/50">
-                        <td className="whitespace-nowrap pl-4 pr-2 py-3 align-top font-mono text-xs tabular-nums text-charcoal-600">
+                      <tr key={task.id} className="transition-colors hover:bg-sage-100/60">
+                        <td className="whitespace-nowrap pl-4 pr-2 py-3 align-top font-mono text-xs tabular-nums text-dusad-green-700">
                           {task.id}
                         </td>
                         <td className="max-w-[290px] px-3 py-3 align-top">
                           <button
                             type="button"
                             onClick={() => onViewTask(task)}
-                            className="text-left font-medium leading-snug text-charcoal-900 hover:text-brand-green hover:underline"
+                            className="text-left font-medium leading-snug text-sage-900 hover:text-dusad-green-700 hover:underline"
                           >
                             {task.title}
                           </button>
-                          <p className="mt-0.5 text-[11px] text-charcoal-500">
+                          <p className="mt-0.5 text-[11px] text-sage-700">
                             {deptName.get(task.departmentId) ?? 'Department'}
                             {task.subDepartment ? ` / ${task.subDepartment}` : ''} · {task.category}
                           </p>
@@ -485,40 +500,42 @@ export function ApprovalsQueueView({
                             </p>
                           )}
                         </td>
-                        <td className="px-3 py-3 align-top text-xs text-charcoal-700">
+                        <td className="px-3 py-3 align-top text-xs text-sage-800">
                           <div>{empName.get(task.assigneeId) ?? 'Unassigned'}</div>
-                          <div className="mt-0.5 text-[11px] text-charcoal-500">
+                          <div className="mt-0.5 text-[11px] text-sage-700">
                             Rev: {empName.get(task.reviewerId) ?? 'Reviewer'}
                           </div>
                         </td>
-                        <td className={`whitespace-nowrap px-3 py-3 align-top text-xs ${PRIORITY_TEXT[task.priority]}`}>
-                          {task.priority}
+                        <td className="whitespace-nowrap px-3 py-3 align-top text-xs">
+                          <span className={`inline-flex rounded px-2 py-0.5 text-[11px] ${PRIORITY_CHIP[task.priority]}`}>
+                            {task.priority}
+                          </span>
                         </td>
                         <td className="whitespace-nowrap px-3 py-3 align-top text-xs">
                           <div
-                            className={`font-medium ${
+                            className={`font-semibold ${
                               task.closedIncomplete
                                 ? 'text-status-danger'
                                 : task.verifiedApproved
-                                ? 'text-brand-green'
+                                ? 'text-dusad-green-700'
                                 : task.status === 'Changes Requested'
-                                ? 'text-status-warning'
-                                : 'text-charcoal-900'
+                                ? 'text-dusad-warm-700'
+                                : 'text-sage-900'
                             }`}
                           >
                             {statusLabel}
                           </div>
                           {activeStage && !task.closedIncomplete && (
-                            <div className="mt-0.5 text-[11px] text-charcoal-500">
+                            <div className="mt-0.5 text-[11px] text-sage-700">
                               Stage: {activeStage.label}
                             </div>
                           )}
                         </td>
                         <td className="whitespace-nowrap px-3 py-3 align-top font-mono text-xs tabular-nums">
-                          <div className={isOverdue ? 'font-medium text-status-danger' : 'text-charcoal-700'}>
+                          <div className={isOverdue ? 'font-semibold text-status-danger' : 'text-sage-800'}>
                             {task.dueDate}
                           </div>
-                          <div className="text-[11px] text-charcoal-400">
+                          <div className="text-[11px] text-sage-700">
                             {task.rejectedAt ? `Closed ${task.rejectedAt}` : task.submittedAt ? `Sub ${task.submittedAt}` : task.dueTime}
                           </div>
                         </td>
@@ -533,7 +550,7 @@ export function ApprovalsQueueView({
             </div>
 
             {/* Mobile Cards */}
-            <ul className="divide-y divide-charcoal-100 md:hidden">
+            <ul className="divide-y divide-sage-300/70 md:hidden">
               {visibleTasks.map((task) => {
                 const statusLabel = task.closedIncomplete
                   ? 'Rejected / Incomplete'
@@ -546,16 +563,16 @@ export function ApprovalsQueueView({
                 return (
                   <li key={task.id} className="p-4">
                     <div className="flex items-start justify-between gap-2">
-                      <p className="font-mono text-[11px] tabular-nums text-charcoal-500">
+                      <p className="font-mono text-[11px] tabular-nums text-dusad-green-700">
                         {task.id} · {task.priority} · Due {task.dueDate}
                       </p>
                       <span
-                        className={`shrink-0 text-right text-[11px] font-medium ${
+                        className={`shrink-0 text-right text-[11px] font-semibold ${
                           task.closedIncomplete
                             ? 'text-status-danger'
                             : task.verifiedApproved
-                            ? 'text-brand-green'
-                            : 'text-status-warning'
+                            ? 'text-dusad-green-700'
+                            : 'text-dusad-warm-700'
                         }`}
                       >
                         {statusLabel}
@@ -564,11 +581,11 @@ export function ApprovalsQueueView({
                     <button
                       type="button"
                       onClick={() => onViewTask(task)}
-                      className="mt-1 text-left text-sm font-semibold leading-snug text-charcoal-900 hover:text-brand-green"
+                      className="mt-1 text-left text-sm font-semibold leading-snug text-sage-900 hover:text-dusad-green-700"
                     >
                       {task.title}
                     </button>
-                    <p className="mt-1 text-xs text-charcoal-600">
+                    <p className="mt-1 text-xs text-sage-700">
                       {empName.get(task.assigneeId) ?? 'Unassigned'} · Rev:{' '}
                       {empName.get(task.reviewerId) ?? 'Reviewer'}
                     </p>
@@ -592,16 +609,16 @@ export function ApprovalsQueueView({
           role="dialog"
           aria-modal="true"
           aria-labelledby="approval-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-charcoal-950/60 p-4"
+          className="anim-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-dusad-green-900/55 p-4 backdrop-blur-[1px]"
         >
           <form
             onSubmit={handleConfirmModal}
             noValidate
-            className="w-full max-w-md rounded-xl border border-charcoal-200 bg-white p-6 shadow-xl"
+            className="anim-modal-enter w-full max-w-md rounded-xl border border-sage-500 bg-white p-6 shadow-xl"
           >
             <div className="flex items-start justify-between gap-2">
               <div>
-                <h3 id="approval-modal-title" className="font-display text-lg font-semibold text-charcoal-900">
+                <h3 id="approval-modal-title" className="font-display text-lg font-semibold text-sage-900">
                   {modal.type === 'approve'
                     ? `Approve ${modal.task.id}`
                     : modal.type === 'return'
@@ -610,13 +627,13 @@ export function ApprovalsQueueView({
                     ? `Mark ${modal.task.id} Rejected / Incomplete`
                     : `Reopen ${modal.task.id}`}
                 </h3>
-                <p className="mt-0.5 text-xs text-charcoal-500">{modal.task.title}</p>
+                <p className="mt-0.5 text-xs text-sage-700">{modal.task.title}</p>
               </div>
               <button
                 type="button"
                 aria-label="Close modal"
                 onClick={() => setModal(null)}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-md text-charcoal-500 hover:bg-charcoal-100"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-md text-sage-700 hover:bg-sage-200 hover:text-sage-900"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>

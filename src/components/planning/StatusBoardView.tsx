@@ -15,6 +15,7 @@ import {
 } from '../../utils/planning';
 import { canPerformWorkflowAction, type TaskWorkflowAction } from '../../utils/taskWorkspace';
 import { Button } from '../ui/Button';
+import { useEscapeKey } from '../ui/Modal';
 import { Surface } from '../ui/StateDisplay';
 import { PriorityText } from '../dashboards/DashboardShared';
 
@@ -27,6 +28,16 @@ interface StatusBoardViewProps {
   onViewTask: (task: TaskRecord) => void;
   onWorkflowAction: (taskId: string, action: TaskWorkflowAction, note: string) => void;
 }
+
+const COLUMN_ACCENT_BAR: Record<TaskStatus, string> = {
+  Assigned: 'bg-brand-green/65',
+  'Not Started': 'bg-sage-500',
+  'In Progress': 'bg-brand-lime',
+  'Under Review': 'bg-dusad-warm-500',
+  'Changes Requested': 'bg-status-danger',
+  'On Hold': 'bg-sage-700/60',
+  Completed: 'bg-brand-green',
+};
 
 export function StatusBoardView({
   dataset,
@@ -41,6 +52,8 @@ export function StatusBoardView({
   const [departmentFilter, setDepartmentFilter] = useState('all');
   const [priorityFilter, setPriorityFilter] = useState<'All' | TaskPriority>('All');
   const [pendingReturn, setPendingReturn] = useState<{ task: TaskRecord; action: TaskWorkflowAction } | null>(null);
+
+  useEscapeKey(Boolean(pendingReturn), () => setPendingReturn(null));
   const [returnReason, setReturnReason] = useState('');
   const [returnError, setReturnError] = useState<string | null>(null);
 
@@ -100,15 +113,15 @@ export function StatusBoardView({
   return (
     <div className="flex flex-col gap-5">
       <div>
-        <p className="text-xs font-medium text-brand-gold-text">
+        <p className="text-xs font-semibold uppercase tracking-wide text-dusad-green-700">
           7-Column Workflow Board · {filteredTasks.length} tasks shown
         </p>
-        <h2 className="mt-0.5 font-display text-xl font-semibold text-charcoal-900">
+        <h2 className="mt-0.5 font-display text-xl font-semibold text-sage-900">
           Status Board
         </h2>
-        <p className="mt-1 text-sm text-charcoal-500">
+        <p className="mt-1 text-sm text-sage-700">
           Transitions enforce workflow rules and simulated permissions for{' '}
-          <strong className="text-charcoal-800">{currentUser.roleLabel}</strong>. Moving to Changes
+          <strong className="text-sage-900">{currentUser.roleLabel}</strong>. Moving to Changes
           Requested requires a return reason.
         </p>
       </div>
@@ -121,7 +134,7 @@ export function StatusBoardView({
               Search status board tasks
             </label>
             <Search
-              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-charcoal-400"
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-sage-700"
               aria-hidden="true"
             />
             <input
@@ -130,14 +143,14 @@ export function StatusBoardView({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search by ID, title, or assignee..."
-              className="h-9 w-full rounded-lg border border-charcoal-200 bg-charcoal-50 pl-9 pr-3 text-xs text-charcoal-900 placeholder:text-charcoal-400 focus:border-brand-green focus:bg-white"
+              className="h-9 w-full rounded-lg border border-sage-500 bg-sage-100 pl-9 pr-3 text-xs text-sage-900 placeholder:text-sage-700/80 transition-colors focus:border-brand-green focus:bg-white focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none"
             />
           </div>
           <select
             aria-label="Filter board by department"
             value={departmentFilter}
             onChange={(e) => setDepartmentFilter(e.target.value)}
-            className="h-9 rounded-lg border border-charcoal-200 bg-white px-2.5 text-xs text-charcoal-900 focus:border-brand-green"
+            className="h-9 rounded-lg border border-sage-500 bg-white px-2.5 text-xs text-sage-900 transition-colors focus:border-brand-green focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none"
           >
             <option value="all">All Departments</option>
             {dataset.departments.map((d) => (
@@ -150,7 +163,7 @@ export function StatusBoardView({
             aria-label="Filter board by priority"
             value={priorityFilter}
             onChange={(e) => setPriorityFilter(e.target.value as 'All' | TaskPriority)}
-            className="h-9 rounded-lg border border-charcoal-200 bg-white px-2.5 text-xs text-charcoal-900 focus:border-brand-green"
+            className="h-9 rounded-lg border border-sage-500 bg-white px-2.5 text-xs text-sage-900 transition-colors focus:border-brand-green focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none"
           >
             <option value="All">All Priorities</option>
             <option value="High">High</option>
@@ -169,85 +182,88 @@ export function StatusBoardView({
               <section
                 key={status}
                 aria-label={`${status} column`}
-                className="flex flex-col rounded-xl border border-charcoal-200 bg-charcoal-100/50 p-2.5"
+                className="flex flex-col overflow-hidden rounded-xl border border-sage-500/75 bg-sage-300/50"
               >
-                <div className="flex items-center justify-between px-1 pb-2.5">
-                  <h3 className="text-xs font-semibold text-charcoal-800">{status}</h3>
-                  <span className="font-mono text-[11px] font-semibold tabular-nums text-charcoal-500">
-                    {colTasks.length}
-                  </span>
-                </div>
+                <div className={`h-[3px] w-full ${COLUMN_ACCENT_BAR[status]}`} aria-hidden="true" />
+                <div className="flex flex-col p-2.5">
+                  <div className="flex items-center justify-between px-1 pb-2.5">
+                    <h3 className="text-xs font-semibold text-sage-900">{status}</h3>
+                    <span className="rounded bg-white/80 px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-sage-700">
+                      {colTasks.length}
+                    </span>
+                  </div>
 
-                <div className="flex flex-col gap-2">
-                  {colTasks.length === 0 ? (
-                    <p className="rounded-lg border border-dashed border-charcoal-200 px-2.5 py-4 text-center text-[11px] text-charcoal-400">
-                      No tasks
-                    </p>
-                  ) : (
-                    colTasks.map((task) => {
-                      const overdue = isTaskOverdue(task, todayIso);
-                      const validTargets = getValidBoardDestinations(task.status).filter((dest) => {
-                        const action = getBoardTransitionAction(task.status, dest);
+                  <div className="flex flex-col gap-2">
+                    {colTasks.length === 0 ? (
+                      <p className="rounded-lg border border-dashed border-sage-500 px-2.5 py-4 text-center text-[11px] text-sage-700">
+                        No tasks
+                      </p>
+                    ) : (
+                      colTasks.map((task) => {
+                        const overdue = isTaskOverdue(task, todayIso);
+                        const validTargets = getValidBoardDestinations(task.status).filter((dest) => {
+                          const action = getBoardTransitionAction(task.status, dest);
+                          return (
+                            action !== null &&
+                            canPerformWorkflowAction(task, action, currentUser.role, actorId)
+                          );
+                        });
+
                         return (
-                          action !== null &&
-                          canPerformWorkflowAction(task, action, currentUser.role, actorId)
-                        );
-                      });
-
-                      return (
-                        <article
-                          key={task.id}
-                          className="rounded-lg border border-charcoal-200 bg-white p-3"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-mono text-[10px] tabular-nums text-charcoal-500">
-                              {task.id}
-                            </span>
-                            <PriorityText priority={task.priority} />
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => onViewTask(task)}
-                            className="mt-1.5 block text-left text-xs font-semibold leading-snug text-charcoal-900 hover:text-brand-green"
+                          <article
+                            key={task.id}
+                            className="rounded-lg border border-sage-300 bg-white p-3 shadow-2xs transition-colors hover:border-brand-green/60"
                           >
-                            {task.title}
-                          </button>
-                          <p className="mt-1.5 truncate text-[11px] text-charcoal-500">
-                            {empName.get(task.assigneeId) ?? 'Unassigned'}
-                          </p>
-                          <p
-                            className={`mt-0.5 font-mono text-[10px] tabular-nums ${
-                              overdue ? 'font-semibold text-status-danger' : 'text-charcoal-400'
-                            }`}
-                          >
-                            Due {task.dueDate}
-                            {overdue ? ' · Overdue' : ''}
-                          </p>
-
-                          {validTargets.length > 0 && (
-                            <select
-                              aria-label={`Move ${task.id} to status`}
-                              value=""
-                              onChange={(e) => {
-                                const val = e.target.value as TaskStatus;
-                                if (val) {
-                                  handleMove(task, val);
-                                }
-                              }}
-                              className="mt-2.5 h-8 w-full rounded-md border border-charcoal-200 bg-charcoal-50 px-2 text-[11px] text-charcoal-700 focus:border-brand-green focus:bg-white"
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-mono text-[10px] font-medium tabular-nums text-dusad-green-700">
+                                {task.id}
+                              </span>
+                              <PriorityText priority={task.priority} />
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => onViewTask(task)}
+                              className="mt-1.5 block text-left text-xs font-semibold leading-snug text-sage-900 transition-colors hover:text-dusad-green-700"
                             >
-                              <option value="">Move to…</option>
-                              {validTargets.map((target) => (
-                                <option key={target} value={target}>
-                                  {target}
-                                </option>
-                              ))}
-                            </select>
-                          )}
-                        </article>
-                      );
-                    })
-                  )}
+                              {task.title}
+                            </button>
+                            <p className="mt-1.5 truncate text-[11px] text-sage-700">
+                              {empName.get(task.assigneeId) ?? 'Unassigned'}
+                            </p>
+                            <p
+                              className={`mt-0.5 font-mono text-[10px] tabular-nums ${
+                                overdue ? 'font-semibold text-status-danger' : 'text-sage-700/80'
+                              }`}
+                            >
+                              Due {task.dueDate}
+                              {overdue ? ' · Overdue' : ''}
+                            </p>
+
+                            {validTargets.length > 0 && (
+                              <select
+                                aria-label={`Move ${task.id} to status`}
+                                value=""
+                                onChange={(e) => {
+                                  const val = e.target.value as TaskStatus;
+                                  if (val) {
+                                    handleMove(task, val);
+                                  }
+                                }}
+                                className="mt-2.5 h-8 w-full rounded-md border border-sage-500/80 bg-sage-100 px-2 text-[11px] text-sage-800 transition-colors focus:border-brand-green focus:bg-white focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none"
+                              >
+                                <option value="">Move to…</option>
+                                {validTargets.map((target) => (
+                                  <option key={target} value={target}>
+                                    {target}
+                                  </option>
+                                ))}
+                              </select>
+                            )}
+                          </article>
+                        );
+                      })
+                    )}
+                  </div>
                 </div>
               </section>
             );
@@ -261,18 +277,18 @@ export function StatusBoardView({
           role="dialog"
           aria-modal="true"
           aria-labelledby="board-return-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-charcoal-950/60 p-4"
+          className="anim-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-dusad-green-900/55 p-4 backdrop-blur-[1px]"
         >
           <form
             onSubmit={submitReturnModal}
             noValidate
-            className="w-full max-w-md rounded-xl border border-charcoal-200 bg-white p-6 shadow-xl"
+            className="anim-modal-enter w-full max-w-md rounded-xl border border-sage-500 bg-white p-6 shadow-xl"
           >
-            <h3 id="board-return-title" className="font-display text-lg font-semibold text-charcoal-900">
+            <h3 id="board-return-title" className="font-display text-lg font-semibold text-sage-900">
               Return {pendingReturn.task.id} for Correction
             </h3>
-            <p className="mt-1 text-xs text-charcoal-600">{pendingReturn.task.title}</p>
-            <label htmlFor="board-return-reason" className="mt-4 block text-sm font-medium text-charcoal-900">
+            <p className="mt-1 text-xs text-sage-700">{pendingReturn.task.title}</p>
+            <label htmlFor="board-return-reason" className="mt-4 block text-sm font-medium text-sage-900">
               Return Reason (Required)
             </label>
             <textarea
@@ -286,7 +302,7 @@ export function StatusBoardView({
                 }
               }}
               placeholder="Explain what needs correction (English or Hindi)..."
-              className="mt-1.5 w-full rounded-lg border border-charcoal-200 px-3 py-2 text-sm text-charcoal-900 focus:border-brand-green"
+              className="mt-1.5 w-full rounded-lg border border-sage-500 px-3 py-2 text-sm text-sage-900 placeholder:text-sage-700/75 focus:border-brand-green focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none"
             />
             {returnError && (
               <p role="alert" className="mt-1.5 text-xs text-status-danger">

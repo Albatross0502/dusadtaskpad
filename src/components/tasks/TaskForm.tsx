@@ -168,13 +168,13 @@ export function TaskForm({
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="text-xs font-medium text-brand-gold-text">
+          <p className="text-xs font-semibold text-dusad-green-700">
             {editingTask ? `Editing ${editingTask.id}` : 'New Task Record'}
           </p>
-          <h2 className="mt-0.5 font-display text-xl font-semibold text-charcoal-900">
+          <h2 className="mt-0.5 font-display text-xl font-semibold text-sage-900">
             {editingTask ? 'Edit Task Details' : 'Create Task'}
           </h2>
-          <p className="mt-1 text-sm text-charcoal-500">
+          <p className="mt-1 text-sm text-sage-700">
             Saved directly in your browser LocalStorage and reflected immediately in dashboards.
           </p>
         </div>
@@ -191,8 +191,11 @@ export function TaskForm({
       <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-6">
         {/* Section 1: Core Task Info */}
         <Surface className="p-6">
-          <h3 className="text-base font-semibold text-charcoal-900">
-            01. Task Details &amp; Classification
+          <h3 className="flex items-center gap-2.5 text-base font-semibold text-sage-900">
+            <span className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-dusad-green-100 font-mono text-xs font-semibold text-dusad-green-700">
+              01
+            </span>
+            <span>Task Details &amp; Classification</span>
           </h3>
           <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
             <div className="md:col-span-2">
@@ -295,8 +298,11 @@ export function TaskForm({
 
         {/* Section 2: Schedule & Recurrence */}
         <Surface className="p-6">
-          <h3 className="text-base font-semibold text-charcoal-900">
-            02. Schedule &amp; Recurrence
+          <h3 className="flex items-center gap-2.5 text-base font-semibold text-sage-900">
+            <span className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-dusad-green-100 font-mono text-xs font-semibold text-dusad-green-700">
+              02
+            </span>
+            <span>Schedule &amp; Recurrence</span>
           </h3>
           <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <TextInput
@@ -348,8 +354,11 @@ export function TaskForm({
         {/* Section 3: Assignment & Approval Chain */}
         <Surface className="p-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-base font-semibold text-charcoal-900">
-              03. Assignment Model &amp; Approval Chain
+            <h3 className="flex items-center gap-2.5 text-base font-semibold text-sage-900">
+              <span className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-dusad-green-100 font-mono text-xs font-semibold text-dusad-green-700">
+                03
+              </span>
+              <span>Assignment Model &amp; Approval Chain</span>
             </h3>
             {activeEmployee && (
               <Button
@@ -392,8 +401,8 @@ export function TaskForm({
           </div>
 
           {/* Explicit Assignment Model Selector */}
-          <div className="mt-5 border-t border-charcoal-100 pt-5">
-            <p className="text-sm font-medium text-charcoal-900">Assignment Model</p>
+          <div className="mt-5 border-t border-sage-500/60 pt-5">
+            <p className="text-sm font-medium text-sage-900">Assignment Model</p>
             <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
               {(
                 [
@@ -421,12 +430,12 @@ export function TaskForm({
                   onClick={() => updateField('assignmentModel', option.id)}
                   className={`rounded-lg border p-3 text-left transition-colors disabled:opacity-50 ${
                     form.assignmentModel === option.id
-                      ? 'border-brand-green bg-brand-green-soft'
-                      : 'border-charcoal-200 bg-white hover:border-charcoal-300'
+                      ? 'border-brand-green bg-dusad-green-100/80'
+                      : 'border-sage-500/80 bg-white hover:border-brand-green/50 hover:bg-sage-100/60'
                   }`}
                 >
-                  <p className="text-xs font-semibold text-charcoal-900">{option.label}</p>
-                  <p className="mt-0.5 text-[11px] text-charcoal-600">{option.desc}</p>
+                  <p className="text-xs font-semibold text-sage-900">{option.label}</p>
+                  <p className="mt-0.5 text-[11px] text-sage-700">{option.desc}</p>
                 </button>
               ))}
             </div>
@@ -434,7 +443,7 @@ export function TaskForm({
             {form.assignmentModel !== 'single' && (
               <div className="mt-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-xs font-semibold text-charcoal-700">
+                  <p className="text-xs font-semibold text-sage-800">
                     Additional Assignees ({form.additionalAssigneeIds.length} selected)
                   </p>
                   {deptEmployees.length > 1 && (
@@ -457,8 +466,8 @@ export function TaskForm({
                           key={emp.id}
                           className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-xs transition-colors ${
                             checked
-                              ? 'border-brand-green bg-brand-green-soft/60 text-charcoal-900'
-                              : 'border-charcoal-200 text-charcoal-700 hover:bg-charcoal-50'
+                              ? 'border-brand-green bg-dusad-green-100/65 text-sage-900'
+                              : 'border-sage-500/80 text-sage-800 hover:bg-sage-100'
                           }`}
                         >
                           <input
@@ -477,9 +486,9 @@ export function TaskForm({
           </div>
 
           {/* Approval Chain */}
-          <div className="mt-5 border-t border-charcoal-100 pt-5">
-            <p className="text-sm font-medium text-charcoal-900">Approval Sequence</p>
-            <p className="mt-0.5 text-xs text-charcoal-500">
+          <div className="mt-5 border-t border-sage-500/60 pt-5">
+            <p className="text-sm font-medium text-sage-900">Approval Sequence</p>
+            <p className="mt-0.5 text-xs text-sage-700">
               Select the simulated review stages for this task (configurable example chain).
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
@@ -492,8 +501,8 @@ export function TaskForm({
                     onClick={() => toggleApprovalStep(stage)}
                     className={`min-h-9 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
                       active
-                        ? 'border-brand-gold bg-brand-gold-soft text-charcoal-900'
-                        : 'border-charcoal-200 bg-white text-charcoal-600 hover:bg-charcoal-50'
+                        ? 'border-dusad-warm-500 bg-brand-orange-soft text-[#7A3B08] font-semibold'
+                        : 'border-sage-500 bg-white text-sage-800 hover:bg-sage-100'
                     }`}
                   >
                     {stage}
@@ -506,8 +515,11 @@ export function TaskForm({
 
         {/* Section 4: Completion Evidence, Attachment & Notes */}
         <Surface className="p-6">
-          <h3 className="text-base font-semibold text-charcoal-900">
-            04. Evidence, Attachment &amp; Notes
+          <h3 className="flex items-center gap-2.5 text-base font-semibold text-sage-900">
+            <span className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-dusad-green-100 font-mono text-xs font-semibold text-dusad-green-700">
+              04
+            </span>
+            <span>Evidence, Attachment &amp; Notes</span>
           </h3>
           <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
             <SelectInput
@@ -519,14 +531,14 @@ export function TaskForm({
             />
 
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="task-attachment" className="text-sm font-medium text-charcoal-900">
-                Attachment (Metadata Only in F4)
+              <label htmlFor="task-attachment" className="text-sm font-medium text-sage-900">
+                Attachment Reference (Optional)
               </label>
               <label
                 htmlFor="task-attachment"
-                className="flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border border-dashed border-charcoal-300 bg-charcoal-50/70 px-3 text-xs text-charcoal-700 hover:border-charcoal-400"
+                className="flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border border-dashed border-sage-500 bg-sage-100/70 px-3 text-xs text-sage-800 transition-colors hover:border-brand-green/60 hover:bg-dusad-green-100/35"
               >
-                <Paperclip className="h-4 w-4 shrink-0 text-charcoal-500" aria-hidden="true" />
+                <Paperclip className="h-4 w-4 shrink-0 text-sage-700" aria-hidden="true" />
                 <span className="truncate">
                   {form.attachmentMeta
                     ? `${form.attachmentMeta.name} (${(form.attachmentMeta.sizeBytes / 1024).toFixed(1)} KB)`
@@ -548,8 +560,9 @@ export function TaskForm({
                   <X className="h-3 w-3" aria-hidden="true" /> Remove file reference
                 </button>
               )}
-              <p className="text-[11px] text-charcoal-500">
-                Full browser file storage and previews arrive in Phases F5 &amp; F12.
+              <p className="text-[11px] text-sage-700">
+                Upload full files (≤ 350 KB LocalStorage, up to 5 MB IndexedDB) inside Task Details
+                after saving.
               </p>
             </div>
 

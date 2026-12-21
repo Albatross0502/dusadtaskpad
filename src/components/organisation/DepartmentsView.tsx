@@ -22,6 +22,7 @@ import {
 } from '../../utils/organisation';
 import { Button } from '../ui/Button';
 import { SelectInput, TextInput } from '../ui/FormField';
+import { useEscapeKey } from '../ui/Modal';
 import { Surface } from '../ui/StateDisplay';
 
 interface DepartmentsViewProps {
@@ -69,6 +70,11 @@ export function DepartmentsView({
   const [newSubDept, setNewSubDept] = useState('');
   const [errors, setErrors] = useState<DepartmentFormErrors>({});
   const [pendingToggle, setPendingToggle] = useState<DepartmentRecord | null>(null);
+
+  useEscapeKey(modalOpen || Boolean(pendingToggle), () => {
+    setModalOpen(false);
+    setPendingToggle(null);
+  });
 
   const empName = (id: string) =>
     dataset.employees.find((e) => e.id === id)?.name ?? 'Unassigned';
@@ -142,13 +148,13 @@ export function DepartmentsView({
       {/* Header Toolbar */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-xs font-medium text-brand-gold-text">
+          <p className="text-xs font-medium text-dusad-green-700">
             {dataset.departments.length} departments · {totalSubDepartments} sub-departments
           </p>
-          <h2 className="mt-0.5 font-display text-xl font-semibold text-charcoal-900">
+          <h2 className="mt-0.5 font-display text-xl font-semibold text-sage-900">
             Departments &amp; Sub-Departments
           </h2>
-          <p className="mt-1 text-sm text-charcoal-500">
+          <p className="mt-1 text-sm text-sage-700">
             Core company structure including the Accounts sub-departments used in tasks and recurring schedules.
             {!canEdit && ' Read-only view for your current demonstration role.'}
           </p>
@@ -174,21 +180,23 @@ export function DepartmentsView({
               <div>
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-charcoal-50 text-charcoal-600">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-dusad-green-100/80 text-dusad-green-700">
                       <Building2 className="h-4 w-4" aria-hidden="true" />
                     </span>
                     <div className="min-w-0">
-                      <h3 className="font-display text-base font-semibold leading-snug text-charcoal-900">
+                      <h3 className="font-display text-base font-semibold leading-snug text-sage-900">
                         {dept.name}
                       </h3>
-                      <p className="mt-0.5 truncate text-xs text-charcoal-500">
+                      <p className="mt-0.5 truncate text-xs text-sage-700">
                         Head: {empName(dept.managerId)}
                       </p>
                     </div>
                   </div>
                   <span
-                    className={`shrink-0 text-xs font-medium ${
-                      dept.active ? 'text-brand-green' : 'text-charcoal-500'
+                    className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                      dept.active
+                        ? 'bg-dusad-green-100/80 text-dusad-green-700'
+                        : 'bg-sage-300/70 text-sage-700'
                     }`}
                   >
                     {dept.active ? 'Active' : 'Inactive'}
@@ -196,32 +204,32 @@ export function DepartmentsView({
                 </div>
 
                 {/* Numeric Workload Summary */}
-                <dl className="mt-4 grid grid-cols-4 gap-2 border-y border-charcoal-100 py-3 text-center">
+                <dl className="mt-4 grid grid-cols-4 gap-2 border-y border-sage-500/60 py-3 text-center">
                   <div>
-                    <dt className="text-[11px] text-charcoal-500">Staff</dt>
-                    <dd className="font-display text-base font-semibold tabular-nums text-charcoal-900">
+                    <dt className="text-[11px] text-sage-700">Staff</dt>
+                    <dd className="font-display text-base font-semibold tabular-nums text-sage-900">
                       {metrics.activeEmployees}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-[11px] text-charcoal-500">Open</dt>
-                    <dd className="font-display text-base font-semibold tabular-nums text-charcoal-900">
+                    <dt className="text-[11px] text-sage-700">Open</dt>
+                    <dd className="font-display text-base font-semibold tabular-nums text-sage-900">
                       {metrics.openTasks}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-[11px] text-charcoal-500">Overdue</dt>
+                    <dt className="text-[11px] text-sage-700">Overdue</dt>
                     <dd
                       className={`font-display text-base font-semibold tabular-nums ${
-                        metrics.overdueTasks > 0 ? 'text-status-danger' : 'text-charcoal-700'
+                        metrics.overdueTasks > 0 ? 'text-status-danger' : 'text-sage-800'
                       }`}
                     >
                       {metrics.overdueTasks}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-[11px] text-charcoal-500">Done</dt>
-                    <dd className="font-display text-base font-semibold tabular-nums text-brand-green">
+                    <dt className="text-[11px] text-sage-700">Done</dt>
+                    <dd className="font-display text-base font-semibold tabular-nums text-dusad-green-700">
                       {metrics.completedTasks}
                     </dd>
                   </div>
@@ -229,26 +237,26 @@ export function DepartmentsView({
 
                 {/* Sub-Departments */}
                 <div className="mt-3.5">
-                  <p className="text-xs font-medium text-charcoal-600">
+                  <p className="text-xs font-medium text-sage-800">
                     Sub-Departments ({dept.subDepartments.length})
                   </p>
                   {dept.subDepartments.length === 0 ? (
-                    <p className="mt-1 text-xs text-charcoal-400">
+                    <p className="mt-1 text-xs text-sage-700/80">
                       No sub-departments configured.
                     </p>
                   ) : (
-                    <p className="mt-1 text-xs leading-relaxed text-charcoal-700">
+                    <p className="mt-1 text-xs leading-relaxed text-sage-800">
                       {dept.subDepartments.join(' · ')}
                     </p>
                   )}
                 </div>
               </div>
 
-              <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-charcoal-100 pt-3">
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-sage-500/60 pt-3">
                 <button
                   type="button"
                   onClick={() => onViewDepartmentEmployees(dept.id)}
-                  className="inline-flex items-center gap-1.5 text-xs font-medium text-brand-green-text hover:underline"
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-dusad-green-700 hover:underline"
                 >
                   <Users className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>View Employees ({metrics.totalEmployees})</span>
@@ -259,7 +267,7 @@ export function DepartmentsView({
                       type="button"
                       aria-label={`Edit ${dept.name}`}
                       onClick={() => openEdit(dept)}
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-md text-charcoal-500 hover:bg-charcoal-100 hover:text-charcoal-900"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-md text-sage-700 hover:bg-sage-300/70 hover:text-sage-900"
                     >
                       <Pencil className="h-4 w-4" aria-hidden="true" />
                     </button>
@@ -271,8 +279,8 @@ export function DepartmentsView({
                       onClick={() => setPendingToggle(dept)}
                       className={`inline-flex h-8 w-8 items-center justify-center rounded-md ${
                         dept.active
-                          ? 'text-charcoal-500 hover:bg-red-50 hover:text-status-danger'
-                          : 'text-charcoal-500 hover:bg-brand-green-soft hover:text-brand-green-text'
+                          ? 'text-sage-700 hover:bg-status-danger/8 hover:text-status-danger'
+                          : 'text-sage-700 hover:bg-dusad-green-100/80 hover:text-dusad-green-700'
                       }`}
                     >
                       <Power className="h-4 w-4" aria-hidden="true" />
@@ -291,19 +299,19 @@ export function DepartmentsView({
           role="dialog"
           aria-modal="true"
           aria-labelledby="dept-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-charcoal-950/60 p-4"
+          className="anim-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-dusad-green-900/55 p-4 backdrop-blur-[1px]"
         >
           <form
             onSubmit={handleSubmit}
             noValidate
-            className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-xl border border-charcoal-200 bg-white p-6 shadow-xl"
+            className="anim-modal-enter max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-xl border border-sage-500 bg-white p-6 shadow-xl"
           >
             <div className="flex items-start justify-between gap-2">
               <div>
-                <h3 id="dept-modal-title" className="font-display text-lg font-semibold text-charcoal-900">
+                <h3 id="dept-modal-title" className="font-display text-lg font-semibold text-sage-900">
                   {editing ? `Edit ${editing.name}` : 'New Department'}
                 </h3>
-                <p className="mt-0.5 text-xs text-charcoal-500">
+                <p className="mt-0.5 text-xs text-sage-700">
                   Manage department head and optional sub-departments stored locally in browser storage.
                 </p>
               </div>
@@ -311,7 +319,7 @@ export function DepartmentsView({
                 type="button"
                 aria-label="Close modal"
                 onClick={() => setModalOpen(false)}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-md text-charcoal-500 hover:bg-charcoal-100"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-md text-sage-700 hover:bg-sage-300/70"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -338,7 +346,7 @@ export function DepartmentsView({
               />
 
               <div>
-                <label htmlFor="subdept-input" className="text-sm font-medium text-charcoal-900">
+                <label htmlFor="subdept-input" className="text-sm font-medium text-sage-900">
                   Sub-Departments
                 </label>
                 <div className="mt-1.5 flex gap-2">
@@ -354,7 +362,7 @@ export function DepartmentsView({
                       }
                     }}
                     placeholder="Add sub-department (e.g. Banking)"
-                    className="min-h-10 flex-1 rounded-lg border border-charcoal-200 bg-white px-3 text-sm text-charcoal-900 placeholder:text-charcoal-400 focus:border-brand-green"
+                    className="min-h-10 flex-1 rounded-lg border border-sage-500 bg-white px-3 text-sm text-sage-900 placeholder:text-sage-700/70 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
                   />
                   <Button variant="secondary" size="md" onClick={addSubDepartment}>
                     Add
@@ -367,7 +375,7 @@ export function DepartmentsView({
                 )}
 
                 {form.subDepartments.length > 0 && (
-                  <ul className="mt-3 divide-y divide-charcoal-100 rounded-lg border border-charcoal-100">
+                  <ul className="mt-3 divide-y divide-sage-500/60 rounded-lg border border-sage-500/70">
                     {form.subDepartments.map((sub, idx) => (
                       <li
                         key={`${sub}-${idx}`}
@@ -385,13 +393,13 @@ export function DepartmentsView({
                               ),
                             }))
                           }
-                          className="min-w-0 flex-1 rounded border border-transparent bg-transparent px-1 py-0.5 text-charcoal-900 hover:border-charcoal-200 focus:border-brand-green focus:bg-white"
+                          className="min-w-0 flex-1 rounded border border-transparent bg-transparent px-1 py-0.5 text-sage-900 hover:border-sage-500 focus:border-brand-green focus:bg-white focus:outline-none"
                         />
                         <button
                           type="button"
                           aria-label={`Remove sub-department ${sub}`}
                           onClick={() => removeSubDepartment(idx)}
-                          className="inline-flex h-7 w-7 items-center justify-center rounded text-charcoal-400 hover:bg-red-50 hover:text-status-danger"
+                          className="inline-flex h-7 w-7 items-center justify-center rounded text-sage-700 hover:bg-status-danger/8 hover:text-status-danger"
                         >
                           <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
@@ -420,13 +428,13 @@ export function DepartmentsView({
           role="dialog"
           aria-modal="true"
           aria-labelledby="dept-toggle-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-charcoal-950/60 p-4"
+          className="anim-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-dusad-green-900/55 p-4 backdrop-blur-[1px]"
         >
-          <div className="w-full max-w-md rounded-xl border border-charcoal-200 bg-white p-6 shadow-xl">
-            <h3 id="dept-toggle-title" className="font-display text-lg font-semibold text-charcoal-900">
+          <div className="anim-modal-enter w-full max-w-md rounded-xl border border-sage-500 bg-white p-6 shadow-xl">
+            <h3 id="dept-toggle-title" className="font-display text-lg font-semibold text-sage-900">
               {pendingToggle.active ? 'Deactivate' : 'Reactivate'} {pendingToggle.name}?
             </h3>
-            <p className="mt-2 text-sm text-charcoal-600">
+            <p className="mt-2 text-sm text-sage-800">
               {pendingToggle.active
                 ? 'Existing employees and tasks remain preserved. You can reactivate this department anytime.'
                 : 'This department will be marked Active again across views.'}

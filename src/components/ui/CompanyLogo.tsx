@@ -21,10 +21,10 @@ export function CompanyLogo({ size = 'md', className = '' }: CompanyLogoProps) {
 
   return (
     <div
-      className={`inline-flex shrink-0 items-center justify-center bg-white border border-charcoal-100 ${SIZE_CLASSES[size]} ${className}`}
+      className={`inline-flex shrink-0 items-center justify-center bg-white border border-sage-300 ${SIZE_CLASSES[size]} ${className}`}
     >
       {hasError ? (
-        <span className="text-center font-display text-[10px] font-bold leading-tight text-charcoal-900">
+        <span className="text-center font-display text-[10px] font-bold leading-tight text-sage-900">
           DUSAD
         </span>
       ) : (

@@ -29,13 +29,13 @@ export function ModulePlaceholder({
       <Surface className="p-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div>
-            <p className="text-xs font-medium text-brand-gold-text">
+            <p className="text-xs font-semibold uppercase tracking-wide text-dusad-green-700">
               Scheduled for Phase {item.phase}
             </p>
-            <h2 className="mt-1 font-display text-xl font-semibold text-charcoal-900">
+            <h2 className="mt-1 font-display text-xl font-semibold text-sage-900">
               {item.label}
             </h2>
-            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-charcoal-600">
+            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-sage-700">
               {item.description}
             </p>
           </div>
@@ -51,7 +51,7 @@ export function ModulePlaceholder({
           )}
         </div>
 
-        <div className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-charcoal-100 pt-4 text-xs text-charcoal-500">
+        <div className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-sage-500/60 pt-4 text-xs text-sage-700">
           <span>Module: {group.label}</span>
           <span aria-hidden="true">·</span>
           <span className="font-mono">Route ID: {item.id}</span>
@@ -64,19 +64,19 @@ export function ModulePlaceholder({
 
       {/* Reusable Loading / Empty / Error State Showcase */}
       <Surface className="overflow-hidden">
-        <div className="flex flex-col gap-3 border-b border-charcoal-100 p-6 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-3 border-b border-sage-500/60 p-6 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h3 className="text-base font-semibold text-charcoal-900">
+            <h3 className="text-base font-semibold text-sage-900">
               Reusable View States
             </h3>
-            <p className="mt-0.5 text-xs text-charcoal-500">
+            <p className="mt-0.5 text-xs text-sage-700">
               Preview the standard loading, empty, and error states wired for this route.
             </p>
           </div>
           <div
             role="group"
             aria-label="Preview route state"
-            className="inline-flex shrink-0 flex-wrap items-center gap-1 rounded-lg bg-charcoal-50 p-1"
+            className="inline-flex shrink-0 flex-wrap items-center gap-1 rounded-lg bg-sage-300/70 p-1"
           >
             {(['default', 'loading', 'empty', 'error'] as const).map((state) => (
               <button
@@ -85,8 +85,8 @@ export function ModulePlaceholder({
                 onClick={() => setPreviewState(state)}
                 className={`min-h-8 whitespace-nowrap rounded-md px-3 py-1 text-xs font-medium capitalize transition-colors ${
                   previewState === state
-                    ? 'bg-white text-charcoal-900 shadow-xs'
-                    : 'text-charcoal-600 hover:text-charcoal-900'
+                    ? 'bg-white text-dusad-green-700 shadow-xs'
+                    : 'text-sage-800 hover:text-sage-900'
                 }`}
               >
                 {state}
@@ -97,13 +97,13 @@ export function ModulePlaceholder({
 
         <div className="px-6 py-4">
           {previewState === 'default' && (
-            <div className="py-4 text-sm leading-relaxed text-charcoal-600">
-              <p className="font-medium text-charcoal-900">
+            <div className="py-4 text-sm leading-relaxed text-sage-800">
+              <p className="font-medium text-sage-900">
                 Phase F2 shell navigation is active for this screen.
               </p>
               <p className="mt-1">
                 Full interactive workflows, forms, and browser-side records for{' '}
-                <span className="font-medium text-charcoal-900">{item.label}</span> will be added
+                <span className="font-medium text-sage-900">{item.label}</span> will be added
                 in Phase {item.phase} after your approval.
               </p>
             </div>
@@ -131,7 +131,7 @@ export function ModulePlaceholder({
       {/* Sibling Quick Navigation */}
       {siblingItems.length > 0 && (
         <Surface className="p-6">
-          <h3 className="text-sm font-semibold text-charcoal-900">
+          <h3 className="text-sm font-semibold text-sage-900">
             More in {group.label}
           </h3>
           <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
@@ -140,10 +140,10 @@ export function ModulePlaceholder({
                 key={sibling.id}
                 type="button"
                 onClick={() => onNavigate(sibling.id)}
-                className="flex min-h-10 items-center justify-between gap-2 rounded-lg border border-charcoal-100 bg-charcoal-50/50 px-3.5 py-2 text-left text-sm text-charcoal-800 transition-colors hover:border-charcoal-300 hover:bg-white"
+                className="flex min-h-10 items-center justify-between gap-2 rounded-lg border border-sage-500/70 bg-sage-100/60 px-3.5 py-2 text-left text-sm text-sage-900 transition-colors hover:border-brand-green/50 hover:bg-white"
               >
                 <span className="truncate font-medium">{sibling.label}</span>
-                <ArrowRight className="h-3.5 w-3.5 shrink-0 text-charcoal-400" aria-hidden="true" />
+                <ArrowRight className="h-3.5 w-3.5 shrink-0 text-sage-700" aria-hidden="true" />
               </button>
             ))}
           </div>
