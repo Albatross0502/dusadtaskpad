@@ -43,16 +43,20 @@ export function DepartmentManagerDashboard({
   );
 
   const activeDepartment =
-    dataset.departments.find((d) => d.id === selectedDeptId) ?? dataset.departments[1];
+    dataset.departments.find((d) => d.id === selectedDeptId) ??
+    dataset.departments.find((d) => d.id === 'dept-acc') ??
+    dataset.departments[0];
+
+  const activeDepartmentId = activeDepartment?.id ?? '';
 
   const deptTasks = useMemo(
-    () => dataset.tasks.filter((t) => t.departmentId === activeDepartment.id),
-    [dataset.tasks, activeDepartment.id]
+    () => (activeDepartmentId ? dataset.tasks.filter((t) => t.departmentId === activeDepartmentId) : []),
+    [dataset.tasks, activeDepartmentId]
   );
 
   const deptEmployees = useMemo(
-    () => dataset.employees.filter((e) => e.departmentId === activeDepartment.id),
-    [dataset.employees, activeDepartment.id]
+    () => (activeDepartmentId ? dataset.employees.filter((e) => e.departmentId === activeDepartmentId) : []),
+    [dataset.employees, activeDepartmentId]
   );
 
   const empNameById = useMemo(
@@ -71,8 +75,11 @@ export function DepartmentManagerDashboard({
   );
 
   const recurringForDept = useMemo(
-    () => dataset.recurringTemplates.filter((r) => r.departmentId === activeDepartment.id),
-    [dataset.recurringTemplates, activeDepartment.id]
+    () =>
+      activeDepartmentId
+        ? dataset.recurringTemplates.filter((r) => r.departmentId === activeDepartmentId)
+        : [],
+    [dataset.recurringTemplates, activeDepartmentId]
   );
 
   const upcomingTasks = useMemo(
@@ -89,6 +96,18 @@ export function DepartmentManagerDashboard({
     return `${assignee}${sub}`;
   }
 
+  if (!activeDepartment) {
+    return (
+      <div className="flex flex-col gap-5">
+        <DashboardHero
+          eyebrow="Department Manager View"
+          title="No Department Available"
+          description="No department records exist in the current browser demonstration dataset."
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col gap-5">
       <DashboardHero
@@ -97,7 +116,7 @@ export function DepartmentManagerDashboard({
         description="Calculated department workload, recurring schedules, and provisional employee task counts."
         actions={
           allowDepartmentSwitch ? (
-            <div className="flex items-center gap-2">
+            <div className="flex w-full flex-col gap-1 sm:w-auto sm:flex-row sm:items-center sm:gap-2">
               <label htmlFor="dept-mgr-switch" className="text-xs font-medium text-sage-800">
                 Department:
               </label>
@@ -106,7 +125,7 @@ export function DepartmentManagerDashboard({
                 aria-label="Select department"
                 value={activeDepartment.id}
                 onChange={(e) => setSelectedDeptId(e.target.value)}
-                className="h-9 rounded-lg border border-sage-500 bg-white px-3 text-xs font-medium text-sage-900 shadow-xs focus:border-brand-green focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none"
+                className="h-9 w-full max-w-full rounded-lg border border-sage-500 bg-white px-3 text-xs font-medium text-sage-900 shadow-xs focus:border-brand-green focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none sm:w-auto"
               >
                 {dataset.departments.map((dept) => (
                   <option key={dept.id} value={dept.id}>

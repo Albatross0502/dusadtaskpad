@@ -92,7 +92,7 @@ export function AppShell({
 }: AppShellProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [expandedGroupIds, setExpandedGroupIds] = useState<string[]>([activeGroup.id]);
+  const [expandedGroupId, setExpandedGroupId] = useState<string | null>(activeGroup.id);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
@@ -114,10 +114,12 @@ export function AppShell({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
+  useEffect(() => {
+    setExpandedGroupId(activeGroup.id);
+  }, [activeGroup.id]);
+
   function toggleGroup(groupId: string) {
-    setExpandedGroupIds((prev) =>
-      prev.includes(groupId) ? prev.filter((id) => id !== groupId) : [...prev, groupId]
-    );
+    setExpandedGroupId((prev) => (prev === groupId ? null : groupId));
   }
 
   function handleSelectRoute(routeId: string, groupId: string) {
@@ -127,7 +129,7 @@ export function AppShell({
     setSearchFocused(false);
     setNotificationsOpen(false);
     setProfileMenuOpen(false);
-    setExpandedGroupIds((prev) => (prev.includes(groupId) ? prev : [...prev, groupId]));
+    setExpandedGroupId(groupId);
   }
 
   function closePopovers() {
@@ -241,16 +243,17 @@ export function AppShell({
           <div className="flex flex-col gap-0.5">
             {visibleGroups.map((group) => {
               const Icon = ICON_MAP[group.iconName];
-              const isExpanded =
-                expandedGroupIds.includes(group.id) || group.id === activeGroup.id;
+              const isExpanded = expandedGroupId === group.id;
               const isGroupActive = group.id === activeGroup.id;
+              const submenuId = `nav-group-${group.id}`;
 
               return (
                 <div key={group.id} className="flex flex-col">
-                  {/* Expanded label button (mobile always, desktop when not collapsed) */}
+                  {/* Group toggle button (mobile always, desktop when not collapsed) */}
                   <button
                     type="button"
-                    aria-expanded={isExpanded}
+                    aria-expanded={sidebarCollapsed ? undefined : isExpanded}
+                    aria-controls={sidebarCollapsed ? undefined : submenuId}
                     onClick={() => {
                       if (sidebarCollapsed && window.innerWidth >= 1024) {
                         handleSelectRoute(group.items[0].id, group.id);
@@ -258,13 +261,21 @@ export function AppShell({
                         toggleGroup(group.id);
                       }
                     }}
-                    title={sidebarCollapsed ? group.label : undefined}
+                    title={
+                      sidebarCollapsed
+                        ? group.label
+                        : isGroupActive && !isExpanded
+                          ? `${group.label} — Active: ${activeItem.label}`
+                          : undefined
+                    }
                     className={`flex min-h-9 items-center rounded-lg px-2.5 py-1.5 text-left text-[13px] font-medium transition-colors ${
                       sidebarCollapsed ? 'justify-between lg:justify-center' : 'justify-between gap-2'
                     } ${
-                      isGroupActive
-                        ? 'bg-white/8 text-white'
-                        : 'text-[#DCECE1]/90 hover:bg-white/7 hover:text-white'
+                      isGroupActive && !isExpanded
+                        ? 'bg-white/10 text-white ring-1 ring-brand-lime/35'
+                        : isGroupActive
+                          ? 'bg-white/8 text-white'
+                          : 'text-[#DCECE1]/90 hover:bg-white/7 hover:text-white'
                     }`}
                   >
                     <span className={`flex min-w-0 items-center ${sidebarCollapsed ? 'gap-2.5 lg:gap-0' : 'gap-2.5'}`}>
@@ -278,7 +289,13 @@ export function AppShell({
                         {group.label}
                       </span>
                     </span>
-                    <span className={sidebarCollapsed ? 'lg:hidden' : ''}>
+                    <span className={`flex items-center gap-1.5 ${sidebarCollapsed ? 'lg:hidden' : ''}`}>
+                      {isGroupActive && !isExpanded && (
+                        <span
+                          className="h-1.5 w-1.5 shrink-0 rounded-full bg-brand-lime"
+                          aria-label={`Active screen: ${activeItem.label}`}
+                        />
+                      )}
                       <ChevronRight
                         className={`h-3.5 w-3.5 shrink-0 text-[#9FC0AA] transition-transform duration-150 ${
                           isExpanded ? 'rotate-90' : ''
@@ -290,6 +307,7 @@ export function AppShell({
 
                   {isExpanded && (
                     <div
+                      id={submenuId}
                       className={`anim-collapse-enter ml-5 mt-0.5 flex flex-col gap-0.5 border-l border-[#7BC943]/25 pb-1.5 pl-2.5 ${
                         sidebarCollapsed ? 'lg:hidden' : ''
                       }`}
@@ -324,7 +342,10 @@ export function AppShell({
         <div className="border-t border-white/10 px-3 py-3">
           <button
             type="button"
-            onClick={onOpenFoundation}
+            onClick={() => {
+              setMobileMenuOpen(false);
+              onOpenFoundation();
+            }}
             title={sidebarCollapsed ? 'Foundation Archive' : undefined}
             className={`flex min-h-9 w-full items-center rounded-lg px-2 py-1.5 text-xs font-medium text-[#DCECE1]/90 transition-colors hover:bg-white/8 hover:text-white ${
               sidebarCollapsed ? 'gap-2 lg:justify-center' : 'gap-2'

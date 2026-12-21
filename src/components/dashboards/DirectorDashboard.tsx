@@ -25,6 +25,12 @@ import {
   filterTasks,
   isTaskUpcoming,
 } from '../../utils/dashboard';
+import {
+  DEFAULT_DASHBOARD_FILTERS,
+  applyDepartmentFilterChange,
+  getEmployeesForDepartment,
+  normalizeDashboardFilters,
+} from '../../utils/dashboardFilters';
 import { Button } from '../ui/Button';
 import { Surface } from '../ui/StateDisplay';
 import {
@@ -42,12 +48,7 @@ interface DirectorDashboardProps {
   onNavigate: (routeId: string) => void;
 }
 
-const DEFAULT_FILTERS: DashboardFilters = {
-  departmentId: 'all',
-  employeeId: 'all',
-  category: 'All',
-  dateRange: 'all',
-};
+const DEFAULT_FILTERS: DashboardFilters = DEFAULT_DASHBOARD_FILTERS;
 
 export function DirectorDashboard({
   dataset,
@@ -55,6 +56,24 @@ export function DirectorDashboard({
   onNavigate,
 }: DirectorDashboardProps) {
   const [filters, setFilters] = useState<DashboardFilters>(DEFAULT_FILTERS);
+
+  const effectiveFilters = useMemo(
+    () => normalizeDashboardFilters(filters, dataset.departments, dataset.employees),
+    [filters, dataset.departments, dataset.employees]
+  );
+
+  const availableEmployees = useMemo(
+    () => getEmployeesForDepartment(dataset.employees, effectiveFilters.departmentId),
+    [dataset.employees, effectiveFilters.departmentId]
+  );
+
+  const visibleDepartments = useMemo(
+    () =>
+      effectiveFilters.departmentId === 'all'
+        ? dataset.departments
+        : dataset.departments.filter((d) => d.id === effectiveFilters.departmentId),
+    [dataset.departments, effectiveFilters.departmentId]
+  );
 
   const deptNameById = useMemo(
     () => new Map(dataset.departments.map((d) => [d.id, d.name])),
@@ -66,8 +85,8 @@ export function DirectorDashboard({
   );
 
   const filteredTasks = useMemo(
-    () => filterTasks(dataset.tasks, filters, todayIso),
-    [dataset.tasks, filters, todayIso]
+    () => filterTasks(dataset.tasks, effectiveFilters, todayIso),
+    [dataset.tasks, effectiveFilters, todayIso]
   );
 
   const summary = useMemo(
@@ -76,13 +95,13 @@ export function DirectorDashboard({
   );
 
   const departmentRows = useMemo(
-    () => computeDepartmentSummaries(dataset.departments, filteredTasks, todayIso),
-    [dataset.departments, filteredTasks, todayIso]
+    () => computeDepartmentSummaries(visibleDepartments, filteredTasks, todayIso),
+    [visibleDepartments, filteredTasks, todayIso]
   );
 
   const employeeRows = useMemo(
-    () => computeEmployeeSummaries(dataset.employees, dataset.departments, filteredTasks, todayIso),
-    [dataset.employees, dataset.departments, filteredTasks, todayIso]
+    () => computeEmployeeSummaries(availableEmployees, dataset.departments, filteredTasks, todayIso),
+    [availableEmployees, dataset.departments, filteredTasks, todayIso]
   );
 
   const highPriorityTasks = useMemo(
@@ -108,10 +127,10 @@ export function DirectorDashboard({
   );
 
   const isFiltered =
-    filters.departmentId !== 'all' ||
-    filters.employeeId !== 'all' ||
-    filters.category !== 'All' ||
-    filters.dateRange !== 'all';
+    effectiveFilters.departmentId !== 'all' ||
+    effectiveFilters.employeeId !== 'all' ||
+    effectiveFilters.category !== 'All' ||
+    effectiveFilters.dateRange !== 'all';
 
   function getTaskSubtitle(task: TaskRecord): string {
     const dept = deptNameById.get(task.departmentId) ?? 'Department';
@@ -146,9 +165,14 @@ export function DirectorDashboard({
             </label>
             <select
               id="dir-filter-dept"
-              value={filters.departmentId}
-              onChange={(e) => setFilters((prev) => ({ ...prev, departmentId: e.target.value }))}
-              className="h-9 rounded-lg border border-sage-500 bg-sage-100/55 px-2.5 text-xs text-sage-900 transition-colors focus:border-brand-green focus:bg-white focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none"
+              value={effectiveFilters.departmentId}
+              onChange={(e) => {
+                const nextDeptId = e.target.value;
+                setFilters((prev) =>
+                  applyDepartmentFilterChange(prev, nextDeptId, dataset.departments, dataset.employees)
+                );
+              }}
+              className="h-9 w-full rounded-lg border border-sage-500 bg-sage-100/55 px-2.5 text-xs text-sage-900 transition-colors focus:border-brand-green focus:bg-white focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none"
             >
               <option value="all">All Departments</option>
               {dataset.departments.map((dept) => (
@@ -165,12 +189,23 @@ export function DirectorDashboard({
             </label>
             <select
               id="dir-filter-emp"
-              value={filters.employeeId}
-              onChange={(e) => setFilters((prev) => ({ ...prev, employeeId: e.target.value }))}
-              className="h-9 rounded-lg border border-sage-500 bg-sage-100/55 px-2.5 text-xs text-sage-900 transition-colors focus:border-brand-green focus:bg-white focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none"
+              value={effectiveFilters.employeeId}
+              onChange={(e) => {
+                const nextEmpId = e.target.value;
+                setFilters((prev) =>
+                  normalizeDashboardFilters(
+                    { ...prev, employeeId: nextEmpId },
+                    dataset.departments,
+                    dataset.employees
+                  )
+                );
+              }}
+              className="h-9 w-full rounded-lg border border-sage-500 bg-sage-100/55 px-2.5 text-xs text-sage-900 transition-colors focus:border-brand-green focus:bg-white focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none"
             >
-              <option value="all">All Employees</option>
-              {dataset.employees.map((emp) => (
+              <option value="all">
+                {availableEmployees.length === 0 ? 'All Employees (0)' : 'All Employees'}
+              </option>
+              {availableEmployees.map((emp) => (
                 <option key={emp.id} value={emp.id}>
                   {emp.name}
                 </option>
@@ -184,14 +219,17 @@ export function DirectorDashboard({
             </label>
             <select
               id="dir-filter-cat"
-              value={filters.category}
+              value={effectiveFilters.category}
               onChange={(e) =>
-                setFilters((prev) => ({
-                  ...prev,
-                  category: e.target.value as 'All' | TaskCategory,
-                }))
+                setFilters((prev) =>
+                  normalizeDashboardFilters(
+                    { ...prev, category: e.target.value as 'All' | TaskCategory },
+                    dataset.departments,
+                    dataset.employees
+                  )
+                )
               }
-              className="h-9 rounded-lg border border-sage-500 bg-sage-100/55 px-2.5 text-xs text-sage-900 transition-colors focus:border-brand-green focus:bg-white focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none"
+              className="h-9 w-full rounded-lg border border-sage-500 bg-sage-100/55 px-2.5 text-xs text-sage-900 transition-colors focus:border-brand-green focus:bg-white focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none"
             >
               <option value="All">All Categories</option>
               <option value="Daily">Daily</option>
@@ -207,14 +245,17 @@ export function DirectorDashboard({
             </label>
             <select
               id="dir-filter-date"
-              value={filters.dateRange}
+              value={effectiveFilters.dateRange}
               onChange={(e) =>
-                setFilters((prev) => ({
-                  ...prev,
-                  dateRange: e.target.value as DateRangeFilter,
-                }))
+                setFilters((prev) =>
+                  normalizeDashboardFilters(
+                    { ...prev, dateRange: e.target.value as DateRangeFilter },
+                    dataset.departments,
+                    dataset.employees
+                  )
+                )
               }
-              className="h-9 rounded-lg border border-sage-500 bg-sage-100/55 px-2.5 text-xs text-sage-900 transition-colors focus:border-brand-green focus:bg-white focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none"
+              className="h-9 w-full rounded-lg border border-sage-500 bg-sage-100/55 px-2.5 text-xs text-sage-900 transition-colors focus:border-brand-green focus:bg-white focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none"
             >
               <option value="all">All Dates</option>
               <option value="today">Due Today</option>
@@ -331,7 +372,14 @@ export function DirectorDashboard({
               </tr>
             </thead>
             <tbody className="divide-y divide-sage-300/75">
-              {departmentRows.map((row) => (
+              {departmentRows.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="px-5 py-7 text-center text-xs text-sage-700">
+                    No department records match the active filters.
+                  </td>
+                </tr>
+              ) : (
+                departmentRows.map((row) => (
                 <tr key={row.departmentId} className="transition-colors hover:bg-sage-100/60">
                   <td className="px-5 py-2.5 font-medium text-sage-900">{row.departmentName}</td>
                   <td className="px-4 py-2.5 text-right font-mono text-xs tabular-nums text-sage-800">
@@ -373,7 +421,8 @@ export function DirectorDashboard({
                     </div>
                   </td>
                 </tr>
-              ))}
+                ))
+              )}
             </tbody>
           </table>
         </div>
