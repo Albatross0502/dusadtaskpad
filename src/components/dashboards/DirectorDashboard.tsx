@@ -33,7 +33,13 @@ import {
   getEmployeesForDepartment,
   normalizeDashboardFilters,
 } from '../../utils/dashboardFilters';
+import {
+  createEmptyCustomDateSelection,
+  formatCustomDateSummary,
+  isCustomDateSelectionActive,
+} from '../../utils/customDates';
 import { Button } from '../ui/Button';
+import { CustomDateFilter } from '../ui/CustomDateFilter';
 import { Surface } from '../ui/StateDisplay';
 import {
   DashboardHero,
@@ -136,6 +142,8 @@ export function DirectorDashboard({
     effectiveFilters.employeeId !== 'all' ||
     effectiveFilters.category !== 'All' ||
     effectiveFilters.dateRange !== 'all';
+
+  const customDateSummary = formatCustomDateSummary(effectiveFilters.customDates, language, 3);
 
   function getTaskSubtitle(task: TaskRecord): string {
     const dept = deptNameById.get(task.departmentId) ?? t('dashboard.shared.departmentFallback');
@@ -269,9 +277,7 @@ export function DirectorDashboard({
               <option value="next_7_days">{t('dashboard.director.dateNext7')}</option>
               <option value="overdue">{t('dashboard.director.dateOverdue')}</option>
               <option value="this_month">{t('dashboard.director.dateThisMonth')}</option>
-              <option value="custom_dates_slot" disabled>
-                {t('dashboard.shared.customDatesSlot')}
-              </option>
+              <option value="custom">{t('dashboard.shared.customDatesSlot')}</option>
             </select>
           </div>
 
@@ -288,9 +294,33 @@ export function DirectorDashboard({
             </Button>
           </div>
         </div>
-        <p className="mt-2.5 text-[11px] text-sage-700">
-          {t('dashboard.shared.customDatesHint')}
-        </p>
+        {effectiveFilters.dateRange === 'custom' ? (
+          <CustomDateFilter
+            variant="inline"
+            idPrefix="director-custom-dates"
+            value={effectiveFilters.customDates ?? createEmptyCustomDateSelection()}
+            onApply={(next) =>
+              setFilters((prev) => ({
+                ...prev,
+                dateRange: isCustomDateSelectionActive(next) ? 'custom' : 'all',
+                customDates: next,
+              }))
+            }
+            onReset={() =>
+              setFilters((prev) => ({
+                ...prev,
+                dateRange: 'all',
+                customDates: createEmptyCustomDateSelection(),
+              }))
+            }
+            className="mt-3"
+          />
+        ) : (
+          <p className="mt-2.5 text-[11px] text-sage-700">
+            {t('dashboard.shared.customDatesHint')}
+            {customDateSummary ? ` · ${customDateSummary}` : ''}
+          </p>
+        )}
       </Surface>
 
       {/* Primary KPI Strip */}

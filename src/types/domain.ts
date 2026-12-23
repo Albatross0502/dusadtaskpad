@@ -214,13 +214,33 @@ export interface TaskRecord {
   closureStatus?: TaskClosureStatus;
   closureReason?: string;
   closureHistory?: TaskClosureEvent[];
+  currentApprovalStage?: number;
+  approvalStageHistory?: ApprovalStageHistoryEntry[];
   editHistory?: TaskFieldChangeEvent[];
   recurringTemplateId?: string;
+  sourceTemplateId?: string;
+  dependsOnTaskIds?: string[];
+  subtasks?: TaskSubtaskRecord[];
+  extensionRequests?: TaskExtensionRequest[];
+  handoverHistory?: TaskHandoverRecord[];
+  updatedAt?: string;
+}
+
+export interface ApprovalStageHistoryEntry {
+  id: string;
+  stageIndex: number;
+  stageLabel: string;
+  decision: 'approved' | 'returned' | 'closed_incomplete' | 'reopened';
+  actorId: string;
+  actorName: string;
+  decidedAt: string; // YYYY-MM-DD HH:mm
+  note?: string;
 }
 
 export interface RecurringTemplateRecord {
   id: string;
   title: string;
+  description?: string;
   departmentId: string;
   subDepartment?: string;
   assigneeId: string;
@@ -231,6 +251,34 @@ export interface RecurringTemplateRecord {
   active: boolean;
 }
 
+export interface TaskTemplateRecord {
+  id: string;
+  title: string;
+  instructions: string;
+  departmentId: string;
+  subDepartment?: string;
+  category: TaskCategory;
+  taskType: string;
+  priority: TaskPriority;
+  defaultAssigneeId: string;
+  defaultReviewerId: string;
+  defaultDueTime: string;
+  defaultOffsetDays: number;
+  approvalChain: string[];
+  requiredEvidence: string;
+  checklistNote?: string;
+  active: boolean;
+  usageCount: number;
+  createdById: string;
+  updatedAt: string;
+}
+
+export interface TaskCommentAttachmentRef {
+  attachmentId: string;
+  name: string;
+  storageKind?: 'localstorage' | 'indexeddb' | 'metadata';
+}
+
 export interface TaskCommentRecord {
   id: string;
   taskId: string;
@@ -238,6 +286,9 @@ export interface TaskCommentRecord {
   authorName: string;
   body: string;
   createdAt: string;
+  parentCommentId?: string | null;
+  mentionedEmployeeIds?: string[];
+  attachmentRefs?: TaskCommentAttachmentRef[];
 }
 
 export interface ActivityLogRecord {
@@ -286,19 +337,21 @@ export interface DemoDataset {
   employees: EmployeeRecord[];
   tasks: TaskRecord[];
   recurringTemplates: RecurringTemplateRecord[];
+  taskTemplates?: TaskTemplateRecord[];
   comments: TaskCommentRecord[];
   activities: ActivityLogRecord[];
   notifications: NotificationRecord[];
   linkedDocuments?: LinkedDocumentRecord[];
 }
 
-export type DateRangeFilter = 'all' | 'today' | 'next_7_days' | 'overdue' | 'this_month';
+export type DateRangeFilter = 'all' | 'today' | 'next_7_days' | 'overdue' | 'this_month' | 'custom';
 
 export interface DashboardFilters {
   departmentId: string;
   employeeId: string;
   category: 'All' | TaskCategory;
   dateRange: DateRangeFilter;
+  customDates?: CustomDateSelection;
 }
 
 /* Super Master Foundation Contracts (Additive & Backward-Compatible) */
@@ -378,4 +431,105 @@ export interface PermissionPolicyConfig {
   updatedAt: string;
   updatedBy: string;
 }
+
+/* Phase 13 — Advanced Productivity Types (Additive & Backward-Compatible) */
+
+export interface TaskSubtaskRecord {
+  id: string;
+  title: string;
+  completed: boolean;
+  completedAt?: string;
+  completedById?: string;
+  completedByName?: string;
+}
+
+export type ExtensionRequestStatus = 'pending' | 'approved' | 'rejected';
+
+export interface TaskExtensionRequest {
+  id: string;
+  requestedById: string;
+  requestedByName: string;
+  requestedAt: string; // YYYY-MM-DD HH:mm
+  currentDueDate: string; // YYYY-MM-DD
+  requestedDueDate: string; // YYYY-MM-DD
+  reason: string;
+  status: ExtensionRequestStatus;
+  decidedById?: string;
+  decidedByName?: string;
+  decidedAt?: string;
+  decisionNote?: string;
+}
+
+export interface TaskHandoverRecord {
+  id: string;
+  fromEmployeeId: string;
+  fromEmployeeName: string;
+  toEmployeeId: string;
+  toEmployeeName: string;
+  reason: string;
+  handedOverById: string;
+  handedOverByName: string;
+  handedOverAt: string; // YYYY-MM-DD HH:mm
+}
+
+export interface TaskDraftRecord {
+  id: string;
+  ownerUserId: string;
+  mode: 'create' | 'edit';
+  editingTaskId?: string;
+  title: string;
+  instructions: string;
+  departmentId: string;
+  subDepartment?: string;
+  category: TaskCategory;
+  taskType?: string;
+  priority: TaskPriority;
+  startDate?: string;
+  assignmentModel?: AssignmentModel;
+  assigneeId: string;
+  additionalAssigneeIds?: string[];
+  reviewerId?: string;
+  approvalChain?: string[];
+  recurrenceFrequency?: 'None' | RecurrenceFrequency;
+  requiredEvidence?: string;
+  notes?: string;
+  dueDate: string;
+  dueTime: string;
+  dependsOnTaskIds?: string[];
+  updatedAt: string; // ISO string
+  baseTaskUpdatedAt?: string;
+  offlineSaved?: boolean;
+}
+
+export interface SavedTaskViewFilters {
+  searchQuery: string;
+  departmentFilter: string;
+  categoryFilter: 'All' | TaskCategory;
+  priorityFilter: 'All' | TaskPriority;
+  statusFilter: 'All' | TaskStatus;
+  blockedOnly?: boolean;
+  customDates?: CustomDateSelection;
+}
+
+export interface SavedTaskViewRecord {
+  id: string;
+  name: string;
+  ownerUserId: string;
+  filters: SavedTaskViewFilters;
+  createdAt: string;
+}
+
+export type EscalationTrigger = 'overdue_days' | 'review_pending' | 'blocked_dependency';
+
+export interface EscalationRuleRecord {
+  id: string;
+  name: string;
+  trigger: EscalationTrigger;
+  thresholdDays: number;
+  notifyRole: UserRole;
+  enabled: boolean;
+  autoBumpPriority: boolean;
+  createdAt: string;
+}
+
 

@@ -2,6 +2,7 @@ export { Badge, type BadgeTone } from './Badge';
 export { Button, type ButtonSize, type ButtonVariant } from './Button';
 export { CompanyLogo } from './CompanyLogo';
 export { ConfirmDialog, type ConfirmDialogTone } from './ConfirmDialog';
+export { CustomDateFilter } from './CustomDateFilter';
 export { DataTable } from './DataTable';
 export { ErrorBoundary } from './ErrorBoundary';
 export { FieldWrapper, SelectInput, TextArea, TextInput } from './FormField';

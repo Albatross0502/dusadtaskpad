@@ -1,4 +1,5 @@
 import type { DocumentsRouteId } from '../../utils/documents';
+import { useLanguage } from '../../contexts/LanguageContext';
 
 interface DocumentsSubNavProps {
   activeRouteId: DocumentsRouteId;
@@ -13,15 +14,16 @@ export function DocumentsSubNav({
   linkedCount,
   onNavigate,
 }: DocumentsSubNavProps) {
+  const { t } = useLanguage();
   const tabs: { id: DocumentsRouteId; label: string; count: number }[] = [
-    { id: 'docs-attachments', label: 'Task Attachments', count: attachmentCount },
-    { id: 'docs-linked', label: 'Linked Documents', count: linkedCount },
+    { id: 'docs-attachments', label: t('docs.subNav.attachments'), count: attachmentCount },
+    { id: 'docs-linked', label: t('docs.subNav.linked'), count: linkedCount },
   ];
 
   return (
     <div
       role="tablist"
-      aria-label="Documents views"
+      aria-label={t('docs.subNav.ariaLabel')}
       className="flex flex-wrap items-center gap-1.5 border-b border-sage-500/70 pb-3"
     >
       {tabs.map((tab) => {

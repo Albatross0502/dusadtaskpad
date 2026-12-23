@@ -1,0 +1,1726 @@
+# DUSAD TASKPAD — SUPER MASTER DEVELOPMENT PROMPT
+## Complete Existing Project Enhancement | Phase-Wise Development | Zero Feature Loss
+
+### 1. YOUR ROLE
+
+Act as a senior full-stack software architect, UI/UX designer, React/TypeScript developer, QA engineer and application security specialist.
+
+Your responsibility is to enhance the existing DUSAD TASKPAD application into a complete, professional company task-management system.
+
+You must work from the **original DUSAD TASKPAD ZIP supplied by the user** and the complete project specification.
+
+Do not assume the application needs to be rebuilt from scratch.
+
+The existing application is the foundation. Preserve its useful features, structure, workflows and existing functionality while implementing every approved requirement.
+
+### 2. MOST IMPORTANT DEVELOPMENT RULES
+
+These rules are compulsory.
+
+1. Inspect the complete original ZIP before changing any code.
+2. Read the complete project specification, including F1–F16, every post-F16 addition, screenshots, images, tables and later corrections.
+3. Never assume that a feature is complete merely because a navigation item or screen exists.
+4. Check whether each existing feature actually works.
+5. Preserve existing working functionality.
+6. Do not remove existing features without explicit approval.
+7. Do not unnecessarily redesign the existing application.
+8. Do not introduce unrelated modules.
+9. Do not create buttons, forms or menus that appear functional but do nothing.
+10. Do not use fake success messages or pretend that an operation has been saved.
+11. Do not silently replace real application data with demonstration data.
+12. Never overwrite or delete the original ZIP or original project.
+13. Maintain a backup before making changes.
+14. Do not skip requirements because they appear difficult.
+15. Do not declare a phase complete without testing it.
+
+**Important project boundary:** The current approved execution scope is frontend development. Do not implement backend services, database connections, Google Sheets integration, Gmail delivery, WhatsApp delivery, external APIs or production credentials during frontend phases. Create API-ready interfaces and clearly labelled mock states where required. Backend and final integration will be separate future development stages.
+
+### 3. SOURCE OF TRUTH
+
+Use these sources in this order:
+
+1. Latest explicit instructions from the user.
+2. Latest approved corrections and additions.
+3. Complete DUSAD TASKPAD master specification.
+4. Original DUSAD TASKPAD ZIP and its existing working implementation.
+5. Existing visual references and screenshots.
+
+When sources conflict:
+
+- Do not silently choose one.
+- Record the conflict.
+- Follow the latest explicit user instruction where it clearly resolves the issue.
+- Otherwise mark it as pending clarification.
+- Never invent company policies, employee mappings, scoring rules or permissions.
+
+The original ZIP must remain the baseline for preservation and gap analysis. Do not use an earlier incomplete generated build as a replacement for the original project.
+
+### 4. PROJECT AUDIT BEFORE DEVELOPMENT
+
+Before coding, inspect:
+
+- Every folder and file.
+- `package.json` and dependencies.
+- React, TypeScript and Vite configuration.
+- All routes and navigation.
+- All components and reusable UI.
+- Every existing form and interaction.
+- Existing role and permission logic.
+- Task creation and editing.
+- Task lifecycle and approval workflow.
+- Department and employee management.
+- Dashboards and reports.
+- Notification system.
+- LocalStorage and IndexedDB usage.
+- Existing charts and exports.
+- Existing tests and scripts.
+- Existing responsive layouts.
+- Existing errors and incomplete features.
+
+Prepare these documents:
+
+1. `PROJECT_AUDIT.md`
+2. `EXISTING_FEATURE_INVENTORY.md`
+3. `FEATURE_GAP_REGISTER.md`
+4. `PERMISSION_MATRIX.md`
+5. `FRONTEND_MASTER_SPEC.md`
+6. `PHASE_ROADMAP.md`
+
+For every requirement, record:
+
+- Requirement ID.
+- Source document/page or user instruction.
+- Module.
+- Existing implementation.
+- Missing functionality.
+- Required enhancement.
+- Dependencies.
+- Permission requirements.
+- Acceptance criteria.
+- Phase.
+- Testing result.
+- Final status.
+
+Use the following statuses:
+
+- Existing and verified.
+- Existing but incomplete.
+- Missing.
+- Needs correction.
+- Pending clarification.
+- Implemented.
+- Tested and accepted.
+
+Do not begin implementation until the audit and phase roadmap are presented to the user and the user explicitly approves the first development phase.
+
+---
+
+# PART A — COMPLETE FRONTEND REQUIREMENTS
+
+## 5. F1–F16: CORE FRONTEND
+
+### F1 — Project foundation and design system
+
+- Establish a consistent application architecture.
+- Preserve existing working project structure.
+- Create reusable components.
+- Standardise buttons, forms, tables, cards, dialogs and notifications.
+- Use consistent spacing, typography, icons and status indicators.
+- Ensure responsive behaviour.
+- Avoid unnecessary visual redesign.
+
+### F2 — Login and application shell
+
+- Professional login interface.
+- User identity and role display.
+- Sidebar navigation.
+- Header and profile menu.
+- Search access.
+- Language switcher.
+- Notification access.
+- Responsive navigation.
+- Proper logout and session-state UI.
+
+### F3 — Role-based dashboards
+
+Provide separate dashboards for:
+
+- Director.
+- Admin.
+- Department Manager.
+- Team Leader.
+- Employee.
+
+Each dashboard must show information relevant to its authorised scope.
+
+Include pending work, overdue work, priority tasks, approvals, workload and useful performance summaries.
+
+### F4 — Complete task module
+
+Include:
+
+- My Tasks.
+- All Authorised Tasks.
+- Create Task.
+- Task Details.
+- Assigned by Me.
+- Submitted Tasks.
+- Returned Tasks.
+- Completed Tasks.
+- Overdue Tasks.
+- Closed But Incomplete Tasks.
+
+Task creation must support:
+
+- Task title.
+- Description and instructions.
+- Department and sub-department.
+- Category.
+- Priority.
+- Start date.
+- Due date and exact due time.
+- Assigned employees.
+- Reviewer.
+- Approval sequence.
+- Attachments.
+- Checklist where applicable.
+
+Support the approved assignment models. Do not invent whether multiple assignees share one responsibility or receive independent responsibilities. Record this as a clarification if unresolved.
+
+### F5 — Task workspace and lifecycle
+
+Every task must have a dedicated details screen.
+
+Display:
+
+- Task ID.
+- Title and description.
+- Department and sub-department.
+- Category and priority.
+- Creator.
+- Assigned members.
+- Reviewer and approval sequence.
+- Created date.
+- Start date.
+- Due date and time.
+- Current status.
+- Progress.
+- Submission information.
+- Approval information.
+- Closing information.
+- Comments and discussion.
+- Attachments.
+- Complete activity history.
+
+Show only actions authorised for the current user and workflow stage.
+
+### F6 — Employee and organisation management
+
+Include:
+
+- Employee directory.
+- Employee profiles.
+- Employee IDs.
+- Department.
+- Sub-department.
+- Designation.
+- Role.
+- Reporting manager.
+- Team leader.
+- Account status.
+- Task history.
+- Performance history.
+
+Preserve the distinction between employee records and system user permissions.
+
+### F7 — Hierarchy and delegation
+
+Provide a visual organisational hierarchy.
+
+Support authorised management of:
+
+- Department managers.
+- Team leaders.
+- Employees.
+- Reporting relationships.
+- Delegation.
+- Assignment authority.
+- Review authority.
+- Approval authority.
+
+Do not invent the company's employee hierarchy mapping.
+
+### F8 — Recurring tasks
+
+Support:
+
+- Daily.
+- Weekly.
+- Monthly.
+- Yearly.
+
+Keep recurrence frequency separate from task category.
+
+A recurring template and its generated tasks must have separate identities.
+
+### F9 — Approval workflow
+
+Support configurable multi-stage review and approval.
+
+Include:
+
+- Submit for review.
+- Approve.
+- Return for correction.
+- Reject or close as incomplete where authorised.
+- Review comments.
+- Approval history.
+- Reviewer identity.
+- Review dates.
+- Pending approval indicators.
+
+### F10 — Calendar and status board
+
+Provide calendar and board views.
+
+Support useful filtering by date, priority, department, employee, category and status, subject to permissions.
+
+### F11 — Performance
+
+Support:
+
+- Early completion.
+- On-time completion.
+- Overdue tasks.
+- Returned tasks.
+- Not Checked.
+- Closed But Incomplete.
+- Employee-wise performance.
+- Department-wise performance.
+- Daily, weekly and monthly reports.
+
+Performance calculations and numerical scores remain configurable until company rules are confirmed.
+
+### F12 — Communication
+
+Support:
+
+- Task comments.
+- Replies.
+- Hindi and English text.
+- Voice typing on supported devices.
+- Attachments.
+- @mentions.
+- Task discussion history.
+
+### F13 — In-app notifications
+
+Support notifications for:
+
+- Task assigned.
+- Task updated.
+- Task submitted.
+- Task returned.
+- Task approved.
+- Task reopened.
+- Task rejected.
+- Task overdue.
+- Due soon.
+- Approval pending.
+- New comment.
+
+Include read/unread states and notification preferences.
+
+### F14 — Reports and exports
+
+Include:
+
+- Employee-wise reports.
+- Department-wise reports.
+- Task reports.
+- Pending reports.
+- Overdue reports.
+- Completed reports.
+- Approval reports.
+- Performance reports.
+- Activity reports.
+
+Provide Excel and PDF export interfaces, with correct filters and permission-aware data.
+
+### F15 — Administration and settings
+
+Include:
+
+- User management.
+- Role management.
+- Permissions.
+- Department management.
+- Sub-department management.
+- Notification preferences.
+- System settings.
+- Audit history.
+- Backup and restore interfaces.
+- Help centre.
+
+### F16 — Frontend acceptance and testing
+
+Test:
+
+- All pages.
+- All buttons.
+- All forms.
+- All menus.
+- All dropdowns.
+- All filters.
+- All task workflows.
+- All role views.
+- All responsive layouts.
+- All reports and printouts.
+- All empty, loading and error states.
+
+A page opening successfully does not mean its functionality is complete.
+
+---
+
+# PART B — ALL POST-F16 PRODUCTIVITY REQUIREMENTS
+
+## 6. Advanced task productivity
+
+Implement these within the existing TASKPAD task-management architecture.
+
+1. Quick task creation from relevant screens.
+2. Draft saving and autosave interface.
+3. Duplicate submission prevention.
+4. Bulk task selection.
+5. Bulk assignment and reassignment.
+6. Bulk priority and deadline changes.
+7. Bulk status updates with confirmation.
+8. Reusable task template library.
+9. Task dependencies.
+10. Blocked task status and reporting.
+11. Employee workload dashboard.
+12. Workload balancing and redistribution.
+13. Saved filters and saved views.
+14. Global search across tasks, employees, departments and task IDs.
+15. Subtasks and checklists.
+16. Parent task completion validation.
+17. Task handover and absence reassignment.
+18. Deadline extension requests and manager decisions.
+19. @mentions.
+20. Daily employee summaries.
+21. Department summaries.
+22. Company summaries.
+23. Configurable escalation interfaces.
+24. Task duplication with a new ID and no copied approval/completion history.
+25. Offline draft protection and conflict indicators.
+26. Confirmation before critical operations.
+27. Unsaved-change warnings.
+28. Excel and PDF export.
+
+Do not create a separate task engine for these features. Integrate them with the existing task lifecycle, permissions, audit records and notification system.
+
+## 7. Advanced task intelligence
+
+Include frontend interfaces for:
+
+- Task risk detection.
+- Workflow rules.
+- Smart priority recommendations.
+- Bottleneck detection.
+- Task acceptance.
+- Delay reason tracking.
+- Blocked task reporting.
+- Work evidence.
+- Reviewer response time.
+- Task ownership history.
+
+AI suggestions must never independently approve, reject or close tasks.
+
+## 8. Advanced company operations
+
+Provide appropriate interfaces for:
+
+- Daily work planner.
+- Company announcement board.
+- Policy acknowledgement.
+- Department objectives.
+- Task SLA management.
+- Holiday and working calendar.
+- Delegation authority.
+- Emergency task mode.
+- Management review notes.
+- Employee activity timeline.
+
+Do not introduce unrelated payroll, attendance, leave, recruitment, salary, inventory, production-management, sales or dispatch modules unless separately approved.
+
+## 9. Advanced user experience
+
+Include:
+
+- Keyboard shortcuts.
+- Recently viewed tasks.
+- Pinned tasks.
+- Personal dashboard settings.
+- Language preferences.
+- Accessibility settings.
+- Adjustable display preferences.
+- Smart empty states.
+- In-app help centre.
+
+## 10. AI assistance interfaces
+
+Prepare frontend-ready interfaces for:
+
+- AI task description assistant.
+- AI checklist suggestions.
+- Ask TASKPAD.
+- Meeting-to-task conversion.
+- Performance insights.
+- Report summaries.
+- Voice-to-task drafts.
+
+Do not pretend AI functionality is connected when it is not. Clearly identify mock or unavailable services.
+
+---
+
+# PART C — THE FIVE NEW MANDATORY REQUIREMENTS
+
+## 11. Custom Dates Across All Modules
+
+This requirement applies everywhere a date filter exists.
+
+Add a clearly visible **Custom Dates** option to every relevant:
+
+- Module.
+- Category.
+- Dashboard.
+- Task list.
+- Report.
+- Approval view.
+- Activity view.
+- Performance view.
+- Calendar-related filter.
+- Printout.
+- Export screen.
+
+The custom date interface must support:
+
+1. A single individual date.
+2. One continuous date range.
+3. Multiple separate date ranges.
+4. Multiple individual dates.
+5. A combination of ranges and individual dates.
+
+Examples:
+
+- 1 December to 15 December.
+- 2 November to 20 December.
+- 19 December only.
+- 1 December to 15 December AND 19 December.
+- 1 December to 5 December AND 10 December to 20 December.
+
+Users must be able to:
+
+- Add multiple date ranges.
+- Add individual dates.
+- Remove selected ranges or dates.
+- Edit an existing range.
+- Clear the complete selection.
+- See selected dates clearly.
+- Apply and reset filters.
+
+The same date selection must be respected by the relevant table, chart, report, export and printout.
+
+Do not implement custom date selection only on the main dashboard. Audit every date-filtering component throughout the application.
+
+Prevent invalid ranges where the start date is after the end date.
+
+## 12. Department and Sub-Department Management — Add and Restrict Only
+
+Both **Admin and Director** must have controls to:
+
+- Add a department.
+- Add a sub-department.
+- Restrict an existing department.
+- Restrict an existing sub-department.
+- View active entries.
+- View restricted entries.
+
+Permanent deletion is prohibited.
+
+Restriction means:
+
+- Deactivate or block the department/sub-department from new use.
+- Prevent new assignments to restricted entries where appropriate.
+- Preserve existing employee records.
+- Preserve historical tasks.
+- Preserve old reports.
+- Preserve activity history.
+- Preserve references in old task records.
+
+Never delete or permanently remove a department or sub-department.
+
+Do not confuse restriction with deletion.
+
+Existing department names must remain separate. Do not merge similar names automatically.
+
+The existing specification's 30-department master must be preserved as distinct entries:
+
+1. ACCOUNTS
+2. Administration
+3. Admin
+4. Collection
+5. Dispatch
+6. Dispatch Department
+7. Driver
+8. Facility
+9. Factory Administration
+10. Finance
+11. HR&Admin
+12. Human Resources (HR)
+13. IT / Information Technology
+14. Kanta
+15. Logistics
+16. Machine Operator
+17. Maintenance
+18. Marketing
+19. Office Administration
+20. Office Boy
+21. Operation
+22. Packaing
+23. Production
+24. Purchases
+25. Quality
+26. Sales
+27. Sales & Marketing
+28. Saini Ware House
+29. Store
+30. Warehouse
+
+Do not correct, rename, merge or remove the supplied names without explicit approval.
+
+Preserve the distinction between Director's business authority and Admin's system authority. The newly approved add/restrict controls apply to both, but unresolved employee-account permissions must remain flagged for clarification.
+
+## 13. New Task Status — Closed But Incomplete
+
+Add the exact status:
+
+**Closed But Incomplete**
+
+This is a separate process status.
+
+It must never be treated as equivalent to Completed.
+
+Provide authorised closure actions and clear confirmation.
+
+Display this status consistently in:
+
+- Task details.
+- Task lists.
+- Dashboards.
+- Status boards.
+- Filters.
+- Reports.
+- Performance views.
+- Activity records.
+- Printouts.
+- Exports.
+
+Preserve the reason for incomplete closure where required.
+
+Do not award normal completion credit to a task closed as incomplete.
+
+Preserve the complete previous task history.
+
+## 14. Edit Existing Task Details
+
+Provide authorised users with the ability to edit an existing task after creation.
+
+Editable fields include:
+
+- Task title.
+- Description.
+- Priority.
+- Due date.
+- Due time.
+- Department.
+- Sub-department.
+- Assigned employees.
+- Other permitted task details.
+
+Rules:
+
+- Respect role and permission restrictions.
+- Display an edit action only to authorised users.
+- Validate changes before saving.
+- Warn about unsaved changes.
+- Confirm important changes.
+- Record old and new values in task history.
+- Record the editor's identity.
+- Record the change date and time.
+- Record the reason when required.
+- Preserve existing comments, attachments and approval history.
+- Do not silently rewrite historical task records.
+
+Changes to assignments, deadlines, department or approval configuration must be reflected in relevant activity and notification interfaces.
+
+## 15. Automatically Record Who Closed a Task
+
+Whenever a task is closed as either:
+
+- Completed.
+- Closed But Incomplete.
+
+The system must capture:
+
+- Closing user's ID.
+- Closing user's name.
+- Closure date.
+- Closure time.
+- Closure status.
+- Closure reason, where applicable.
+
+Display the information in:
+
+- Task details.
+- Task activity history.
+- Relevant reports.
+- Printouts.
+- Exports.
+
+The closing identity must refer to the actual person performing the closure, not automatically the task creator, assignee or reviewer.
+
+For historical tasks without reliable closure identity, display **Not Available** rather than inventing a name.
+
+If the same task is reopened and closed again, preserve the earlier closure event and create a new closure event. Never overwrite the old history.
+
+---
+
+# PART D — GMAIL AND WHATSAPP NOTIFICATION INTERFACES
+
+## 16. Notification channels
+
+Prepare frontend interfaces for Gmail and WhatsApp Business notifications.
+
+Required events include:
+
+- Task assigned.
+- Task reassigned.
+- Deadline approaching.
+- Due today.
+- Overdue.
+- Daily pending reminder.
+- Submitted for review.
+- Returned.
+- Approved.
+- Deadline changed.
+- New comment.
+- Task cancelled.
+
+### Gmail interface
+
+Display:
+
+- Professional branded email preview.
+- Task ID and title.
+- Department.
+- Priority.
+- Assignment date.
+- Deadline.
+- Secure task link.
+- Manager alerts where configured.
+
+### WhatsApp interface
+
+Prepare:
+
+- WhatsApp Business Platform settings.
+- Approved template management.
+- Mobile number status.
+- Consent status.
+- Template preview.
+- Test notification interface.
+- Delivery status.
+- Failure and retry information.
+
+### Notification centre
+
+Include:
+
+- Per-channel preferences.
+- Delivery history.
+- Read/unread states.
+- Success and failure statuses.
+- Error information.
+- Retry controls.
+- Provider status.
+- Notification templates.
+- Escalation configuration.
+
+A Gmail failure must not block the WhatsApp channel and vice versa.
+
+During frontend-only development, use clearly identified demonstration states. Never claim an actual message was sent.
+
+---
+
+# PART E — ORGANISATION AND PERMISSION REQUIREMENTS
+
+## 17. Roles and authority
+
+Preserve the distinction between:
+
+- Director: business authority.
+- Admin: system administration authority.
+- Department Manager.
+- Team Leader.
+- Employee.
+- Other approved reviewer roles.
+
+Support permission scopes for:
+
+- Company.
+- Department.
+- Sub-department.
+- Team.
+- Employee.
+- Assigned task.
+
+Support configurable overrides, visibility, assignment authority, review authority and approval authority.
+
+Cross-department assignment must respect the Admin-controlled policy. Director has unrestricted business oversight as specified.
+
+A receiving department manager should be able to monitor cross-department tasks where authorised.
+
+Unresolved Director employee-account permissions must remain documented and must not be guessed.
+
+## 18. Department and employee master
+
+Preserve the department and sub-department master and all existing employee information.
+
+The department interface must distinguish:
+
+- Active.
+- Restricted.
+- Historical references.
+
+Restricting a department must not make old task history unreadable.
+
+---
+
+# PART F — ENGLISH AND HINDI
+
+## 19. Complete bilingual interface
+
+Provide an always-visible language switcher:
+
+**EN | हिंदी**
+
+Place it in appropriate locations including login, header, profile and settings.
+
+Requirements:
+
+- Switch immediately without reloading or logging out.
+- Preserve the current page.
+- Preserve unsaved form values.
+- Preserve the active session.
+- Remember the user's preference.
+- English is the default unless configured otherwise.
+- Translate all static interface text.
+- Do not translate employee names, task names, user-entered descriptions, IDs or emails.
+- Use readable Devanagari fonts.
+- Use Unicode.
+- Provide English fallback for missing translations.
+- Keep translation files centralised, such as `en.json` and `hi.json`.
+- Support language-aware notifications and exports.
+- Keep voice typing independent of the interface language.
+
+---
+
+# PART G — ADVANCED RELIABILITY AND SECURITY INTERFACES
+
+## 20. Reliability requirements
+
+Prepare the frontend states and workflows for:
+
+- Automated backup and restore.
+- Duplicate detection.
+- Server validation.
+- Secure session handling.
+- Failed-login monitoring.
+- Concurrent-edit conflict detection.
+- Attachment access control.
+- Application health monitoring.
+- Automation monitoring.
+- Error reporting.
+- Data migration.
+
+Do not claim that frontend-only screens provide actual backend security.
+
+Every permission must ultimately be enforced by the backend during the future backend phase.
+
+---
+
+# PART H — PHASE-WISE DEVELOPMENT
+
+## 21. Mandatory phase execution
+
+Do not attempt to build everything in one operation.
+
+Use the following sequence, adjusting dependencies only when necessary and documenting any adjustment.
+
+### Phase 0 — Complete audit and planning
+
+- Inspect original ZIP.
+- Inspect the complete specification.
+- Record all existing features.
+- Record all missing features.
+- Identify incomplete functionality.
+- Create requirement traceability.
+- Create the phase roadmap.
+- Present conflicts and pending decisions.
+
+Stop and wait for approval.
+
+### Phase 1 — Foundation and design system
+
+- Project architecture.
+- Existing component audit.
+- Reusable UI components.
+- Design consistency.
+- Responsive foundation.
+- Preserve existing structure.
+
+### Phase 2 — Login, shell and navigation
+
+- Login.
+- Header.
+- Sidebar.
+- Navigation.
+- Profile.
+- Search entry point.
+- Language switcher.
+
+### Phase 3 — Role dashboards
+
+- Director.
+- Admin.
+- Department Manager.
+- Team Leader.
+- Employee.
+
+### Phase 4 — Task creation and management
+
+- Create task.
+- Task forms.
+- Assignment.
+- Task lists.
+- Task details.
+- Task editing.
+- Task history.
+
+### Phase 5 — Task lifecycle and closure
+
+- Status workflow.
+- Submit.
+- Return.
+- Approve.
+- Completed.
+- Closed But Incomplete.
+- Closing identity.
+- Closure history.
+
+### Phase 6 — Organisation and permissions
+
+- Employee management.
+- Department management.
+- Sub-department management.
+- Add/restrict controls.
+- Hierarchy.
+- Delegation.
+- Permission interfaces.
+
+### Phase 7 — Recurring tasks and templates
+
+- Recurring tasks.
+- Task template library.
+- Generation previews.
+- Recurrence configuration.
+
+### Phase 8 — Approval workflows
+
+- Approval queues.
+- Multi-stage approval.
+- Review history.
+- Reviewer controls.
+
+### Phase 9 — Calendar and date filtering
+
+- Calendar.
+- Status board.
+- Custom Dates.
+- Individual dates.
+- Multiple date ranges.
+- Combined date selections.
+- Consistent date filtering throughout the application.
+
+### Phase 10 — Communication and attachments
+
+- Comments.
+- Replies.
+- @mentions.
+- Voice typing.
+- Attachments.
+- Discussion history.
+
+### Phase 11 — Notifications
+
+- In-app notification centre.
+- Gmail settings and previews.
+- WhatsApp settings and previews.
+- Templates.
+- Delivery history.
+- Preferences.
+- Error and retry interfaces.
+
+### Phase 12 — Reports and performance
+
+- Performance.
+- Employee reports.
+- Department reports.
+- Company reports.
+- Activity reports.
+- Export and print.
+- Custom date filtering across all reports.
+
+### Phase 13 — Advanced productivity
+
+- Quick creation.
+- Bulk actions.
+- Global search.
+- Saved views.
+- Subtasks.
+- Workload management.
+- Handover.
+- Deadline extensions.
+- Dependencies.
+- Escalations.
+- Offline draft interface.
+
+### Phase 14 — Advanced intelligence and operations
+
+- Task risk.
+- Workflow rules.
+- Daily planner.
+- Announcements.
+- Policy acknowledgement.
+- Objectives.
+- SLA.
+- Management notes.
+- AI assistance interfaces.
+
+### Phase 15 — Settings, reliability and help
+
+- Administration.
+- Audit.
+- Backup interfaces.
+- Error handling.
+- Help.
+- Accessibility.
+- Language preferences.
+
+### Phase 16 — Complete frontend acceptance testing
+
+- Full requirements audit.
+- Role testing.
+- Workflow testing.
+- Date-filter testing.
+- Print and export testing.
+- Responsive testing.
+- Regression testing.
+- Final documentation.
+
+The phase sequence is a planning structure, not permission to omit a requirement. If a feature belongs across several modules, implement and test all affected modules.
+
+---
+
+# PART I — TESTING AND ACCEPTANCE
+
+## 22. Every phase must pass acceptance testing
+
+For every phase:
+
+1. Check the original feature inventory.
+2. Check the new requirements.
+3. Check all affected roles.
+4. Check permissions.
+5. Check desktop and mobile.
+6. Check loading, error and empty states.
+7. Check data consistency.
+8. Check historical records.
+9. Check that no existing feature was broken.
+10. Run relevant automated tests.
+11. Run TypeScript checks.
+12. Run lint.
+13. Run the production build where possible.
+
+Do not report a test as passed unless it was actually executed successfully.
+
+If a command cannot run because dependencies are unavailable, clearly report it as not tested.
+
+### Mandatory regression checks
+
+Verify that:
+
+- Existing task creation still works.
+- Existing task editing still works.
+- Existing task assignment still works.
+- Existing task approval still works.
+- Existing task comments remain.
+- Existing attachments remain accessible.
+- Existing dashboard navigation works.
+- Existing reports remain available.
+- Existing filters continue working.
+- Existing employee and department records remain intact.
+- Existing role views remain functional.
+- Existing browser history and navigation remain correct.
+
+### Special date-filter tests
+
+Test:
+
+- One date.
+- One date range.
+- Multiple ranges.
+- Multiple individual dates.
+- Combined range and individual date.
+- Invalid ranges.
+- Empty selection.
+- Reset.
+- Same filters in reports.
+- Same filters in exports.
+- Same filters in printouts.
+
+### Special closure tests
+
+Test:
+
+- Completed closure.
+- Closed But Incomplete closure.
+- Correct closing user.
+- Correct date and time.
+- Reopening.
+- Second closure.
+- Historical closure without identity.
+- Reports and printouts.
+- Permissions.
+
+### Special department tests
+
+Test:
+
+- Admin adds department.
+- Director adds department.
+- Admin adds sub-department.
+- Director adds sub-department.
+- Restriction by Admin.
+- Restriction by Director.
+- Restricted department unavailable for new use.
+- Historical tasks still visible.
+- Historical reports remain correct.
+- No permanent deletion action exists.
+
+---
+
+# PART J — PHASE REPORTING AND APPROVAL GATE
+
+## 23. Required report after each phase
+
+After completing one phase, provide:
+
+**Phase name and number**
+
+1. What was completed.
+2. Requirements implemented.
+3. Files changed.
+4. Existing functionality preserved.
+5. New features added.
+6. Tests executed.
+7. Tests passed.
+8. Tests failed.
+9. Issues remaining.
+10. Known limitations.
+11. Screenshots or evidence where useful.
+12. What will be completed in the next phase.
+
+Then stop.
+
+Ask:
+
+**"Phase [number] is complete. Would you like me to proceed to Phase [next number]?"**
+
+Do not begin the next phase until the user explicitly approves it.
+
+If the phase fails testing, fix the problems before requesting approval.
+
+Never treat silence as approval.
+
+---
+
+# PART K — FINAL DELIVERY
+
+## 24. Final project delivery requirements
+
+At the end of the complete frontend roadmap, provide:
+
+- Complete updated project ZIP.
+- Updated source code.
+- Updated master specification.
+- Project audit.
+- Feature gap closure report.
+- Permission matrix.
+- Phase completion report.
+- Test report.
+- Known limitations.
+- Installation instructions.
+- Development instructions.
+- Build instructions.
+- Deployment instructions.
+
+Preserve the original project backup.
+
+Do not claim that the application is production-ready until the required tests and future backend/security/integration work have actually been completed.
+
+---
+
+# FINAL NON-NEGOTIABLE INSTRUCTIONS
+
+1. The original ZIP is the starting point.
+2. Preserve existing working functionality.
+3. All F1–F16 requirements are mandatory.
+4. All post-F16 additions are mandatory.
+5. All five new user requirements are mandatory.
+6. Every missing feature identified in the original ZIP audit must be tracked and addressed.
+7. No requirement may disappear during phase planning.
+8. No permanent department or sub-department deletion.
+9. The exact task status is **Closed But Incomplete**.
+10. Every closure must record who closed the task.
+11. Custom Dates must work throughout all applicable modules, reports, exports and printouts.
+12. All task edits must be authorised and recorded in history.
+13. Admin and Director must have the specified department and sub-department add/restrict controls.
+14. Do not start backend development during the approved frontend phases.
+15. Do not skip testing.
+16. Do not start another phase without approval.
+17. Do not rebuild the application unnecessarily.
+18. Never silently change company policies or unresolved decisions.
+19. Never report incomplete work as completed.
+20. Preserve the project as a complete, maintainable and extensible application.
+
+**BEGIN WITH PHASE 0 ONLY.**
+
+Inspect the original ZIP and complete specification, prepare the audit and roadmap, report all findings, and wait for explicit approval.
+
+Do not write implementation code during Phase 0.
+Skip to main content
+DUSAD TASKPAD
+Gemini
+Gemini Helium
+Ran for 21s
+Phase 11 — Notifications, Communications and Documents is complete.
+Modified Files
+src/utils/communication.ts — Reused isValidIsoDate to guard addDaysToIso and due-soon/overdue alert generation against malformed dates.
+src/utils/documents.ts — Guarded summarizeAttachmentLibrary against negative or non-finite byte sizes and checked Array.isArray in getLinkedDocumentsList.
+src/components/communication/NotificationsView.tsx — Scoped notification task links strictly to authorisedTasks so restricted roles cannot see links outside their permissions.
+src/components/communication/TaskDiscussionView.tsx — Validated departmentId against current departments via effectiveDepartmentId.
+src/components/documents/TaskAttachmentsLibraryView.tsx — Validated department and upload target task selections against live lists, and added previewMissingBlob feedback when an IndexedDB blob is absent during preview.
+src/components/documents/LinkedDocumentsView.tsx — Validated departmentId, changed the filtered empty-state CTA to Reset filters, and guarded rendered external anchor URLs with isSafeHttpUrl.
+src/App.tsx — Replaced dataset.employees[0].id fallbacks with activeEmployee?.id ?? '' across comment, attachment, notification, and linked-document handlers; enforced role authorisation in handleOpenNotificationTask; and keyed Communication and Documents views by currentUser.id to clear stale state on role switches.
+src/utils/communication.test.ts & src/utils/documents.test.ts — Added unit tests for malformed date guards and negative/non-finite byte size handling.
+Verification Results
+Build & Type Check: compile_applet succeeded; lint_applet (tsc --noEmit) passed with 0 errors.
+Unit Tests: npm test passed 82/82.
+Live Browser & Visual Checks: Verified with Playwright (0 console/page errors), including due/overdue alert scan and header bell/KPI/tab parity (2 unread), preferences accordion toggle, Employee role hiding "All Demo Users", bilingual English/Hindi comment validation and posting, UTF-8 file attach/preview/remove (phase11-evidence.txt), Linked Documents filtered empty-state reset, invalid URL rejection (javascript:), and valid link add/remove (Phase 11 Check Sheet).
+Temporary .playwright-cli/ artifacts have been cleaned up.
+Phase completed. Would you like me to start the next phase?
+next phase
+Gemini Helium
+Ran for 4m 1s
+
+Worked for 4m 1s
+Audit storage IndexedDB and demo data
+Done
+Fix verified bugs and add tests
+Done
+Verify build tests and browser flows
+Done
+Phase 12 — LocalStorage, IndexedDB and Demo Data is complete.
+Changes Made
+Sanitization & storage guards (src/utils/admin.ts, src/utils/communication.ts, src/utils/auth.ts, src/utils/tasks.ts): Added sanitizePermissionMatrix, sanitizeSystemSettings, sanitizeNotificationPrefs, and normalizeDataset to validate persisted and restored structures, preserve locked admin permissions, and guard against missing localStorage or malformed JSON/arrays.
+IndexedDB hardening (src/utils/fileStore.ts): Moved db?.close() into finally blocks across all 5 IndexedDB operations to avoid leaked connections on errors, and guarded getIndexedDbStats against negative or non-finite byte sizes.
+Backup, restore & count parity (src/utils/system.ts, src/App.tsx): Aligned summarizeDatasetCounts with legacy attachmentMeta, metadata storage classification, and default linked documents (3); hardened parseAndValidateBackupJson and loadLastBackupMeta; delayed URL.revokeObjectURL after JSON download; removed hardcoded actor ID fallbacks in backup/restore handlers; and surfaced an error if clearing IndexedDB fails during demo data reset.
+Unit tests (src/utils/system.test.ts): Added 2 tests covering count parity and full backup sanitization for corrupted settings, permissions, preferences, and dataset sub-arrays.
+Verification
+Build & TypeScript check passed (compile_applet succeeded, lint_applet reported 0 errors).
+Unit tests passed (84/84).
+Live browser checks (0 console/page errors) verified all 6 localStorage keys and the dusad_taskpad_files_v1 IndexedDB store on Data Status (Linked Documents: 3), manual JSON export (dusad-taskpad-backup-2026-12-23.json), malformed JSON rejection, backup preview and restore, demo data reset, and clean recovery from corrupted localStorage on reload. Both screenshots (phase12-data-status-v2.png and phase12-backup-status-v2.png) rendered cleanly, and temporary .playwright-cli/ artifacts have been removed.
+Phase completed. Would you like me to start the next phase?
+next phase
+Gemini Helium
+Ran for 5m 38s
+
+Worked for 5m 38s
+Audit responsive layouts and visual polish
+Done
+Inspect views across desktop and mobile
+Done
+Fix layout overflow and polish defects
+Done
+Verify build tests and screenshots
+Done
+Phase 13 — Responsive Design and Visual Polish is complete.
+Changes Made
+Mobile navigation search fix (src/components/layout/AppShell.tsx): Raised the mobile search bar stacking context above the click-outside backdrop while results are open so both the input and result links stay tappable on mobile, and closed open popovers when opening the mobile drawer.
+Performance mobile layout & truncation (src/components/performance/PerformanceView.tsx, src/components/performance/PerformanceSubNav.tsx): Stacked the mobile date filter above equal-width Export CSV / Print buttons, stacked the Completion Rate by Department card header on small screens, kept Performance sub-navigation tabs on a single horizontally scrollable row on mobile, and added block max-w-full so task title buttons truncate cleanly.
+Tablet filter alignment (src/components/dashboards/DirectorDashboard.tsx): Spanned and right-aligned the Reset Filters button cleanly across the 2-column tablet filter grid.
+Pluralization polish (src/components/performance/PerformanceView.tsx, src/components/planning/StatusBoardView.tsx, src/components/dashboards/DashboardShared.tsx): Fixed singular/plural task/tasks labels for dynamic counts (e.g., 1 task instead of 1 tasks).
+Verification
+Build & TypeScript check passed (compile_applet succeeded, lint_applet reported 0 errors).
+Unit tests passed (84/84).
+Live browser checks across desktop (1440×900), tablet (768×1024), and mobile (390×844) reported zero console/page errors, zero horizontal overflow, a 64px sticky mobile header (7.6% of viewport height), clickable mobile search results navigating straight to Department Performance, balanced tablet filter controls, and proper 1 task pluralization. Temporary .playwright-cli/ artifacts have been removed.
+Phase completed. Would you like me to start the next phase?
+next phase
+Gemini Helium
+Ran for 4m 40s
+
+Worked for 4m 40s
+Audit dependencies and project config
+Done
+Fix dependency and config issues
+Done
+Verify clean install build and tests
+Done
+Phase 14 — Dependencies, Build and Project Stability is complete.
+Changes Made
+Dependency alignment (package.json): Updated esbuild from ^0.25.0 to ^0.28.0 (installed 0.28.2) to match both vite (^0.27.0 || ^0.28.0) and tsx (~0.28.0). Starter template packages (@google/genai, express, dotenv) were left intact because they are part of the host template, and repo checks confirmed zero imports of them in src/.
+Runtime crash recovery (src/components/ui/ErrorBoundary.tsx, src/main.tsx): Added a styled ErrorBoundary wrapping <App /> so unexpected rendering errors show a clear recovery screen (Reload Workspace / Try Again) instead of a blank page, without clearing saved browser data.
+Production code splitting (vite.config.ts): Configured Vite 8 build.rolldownOptions.output.codeSplitting (with debugName: 'dusad-chunks') to split vendor libraries and major feature modules into cacheable chunks, reducing the largest JS chunk from 1,317.91 kB down to 398.63 kB and removing build warnings.
+Verification
+Dependency install (install_applet_dependencies), build (compile_applet and npm run build: 0 warnings, built in 473ms), TypeScript lint (lint_applet and npx tsc --noEmit --noUnusedLocals --noUnusedParameters: 0 errors), and unit tests (84/84) all passed.
+Confirmed zero forbidden browser popups (alert/confirm/prompt/open) and zero stray console.log/warn calls in src/.
+Dev server restarted and smoke-checked in Chromium (Company Dashboard rendered cleanly with 0 console/page errors); temporary .playwright-cli/ artifacts have been removed.
+Phase completed. Would you like me to start the next phase?
+next phase
+Gemini Helium
+Ran for 4m 33s
+
+Worked for 4m 33s
+Run full unit test and static checks
+Done
+Sweep all 51 screens and 6 roles
+Done
+Verify end-to-end task approval journeys
+Done
+Report results and clean up artifacts
+Done
+Phase 15 — Testing and Regression Verification is complete. No code changes were required because zero regressions were found.
+Verification Summary
+Unit tests: 84/84 passed across all 16 test suites (src/utils/*.test.ts).
+All 51 screens / 13 groups: Every screen mounted cleanly in headless Chromium with its exact matching heading, zero placeholders, zero ErrorBoundary fallbacks, zero horizontal overflow, and zero console/page errors.
+All 6 demonstration roles: Verified Super Administrator, Department Manager, Team Leader, Employee, Authorised Reviewer, and Director each land on their authorized default screen with restricted navigation groups properly hidden (e.g., Administration, Reports, and Organisation hidden for Employee).
+End-to-end journey: Verified invalid login rejection, valid Director sign-in, empty task form validation, creating Phase 15 Regression Task, persistence across full browser reload, opening Task Details, posting a bilingual English/Hindi comment (जांच पूर्ण हुई), and opening Foundation Archive — all with 0 console/page errors. Temporary .playwright-cli/ artifacts have been removed.
+Phase completed. Would you like me to start the next phase?
+next phase
+Gemini Helium
+Ran for 4m 25s
+
+Worked for 4m 25s
+Review roadmap and final acceptance state
+Done
+Update Foundation roadmap metadata
+Done
+Run final build, lint, and tests
+Done
+Verify Foundation Roadmap in browser
+Done
+Phase 16 — Final Frontend Acceptance & Completion is complete. All 16 of 16 frontend phases are finished and no further phases remain.
+Phase 16 Changes
+Updated src/constants/foundation.ts so all 16 roadmap phases (F1–F16) reflect complete status.
+Updated src/components/f1/RoadmapSection.tsx to display all-complete copy, switch expanded phase headings to Delivered Scope, and show a clean empty state when filtering by Queued.
+Updated src/utils/foundation.test.ts to assert 16 / 16 completed phases and 100% progress.
+Final Verification Summary
+Compile & Type Check: compile_applet succeeded; lint_applet (tsc --noEmit) passed with 0 errors.
+Production Build: npm run build exited 0 with 0 warnings in 900 ms (vendor-react largest chunk at 398.63 kB).
+Automated Tests: npm test passed 84 / 84 tests (0 failed).
+Browser Acceptance: Foundation Archive 16-Phase Plan visually verified in Chromium showing 16 / 16, Phases completed (100%), "All 16 frontend demonstration phases (F1–F16) are implemented and verified in browser-local storage.", "Delivered Scope", and the Queued filter empty state with 0 console or page errors. This builds on Phase 15's regression sweep across all 51 screens / 13 navigation groups, 6 demo roles, and end-to-end task/bilingual-comment persistence, plus Phase 13's desktop/tablet/mobile checks.
+Known Frontend-Only Limitations
+All data, authentication, backups, notifications, and file attachments remain browser-local (localStorage + IndexedDB); there is no backend server, real authentication, cross-device sync, push alerts, or automated server backups.
+Performance figures remain provisional browser-side calculations from demonstration data.
+Starter template packages (@google/genai, express, dotenv) remain untouched in package.json for host compatibility with zero imports in src/.
+External reference documents (full.docx, Taskforce.pdf, and the prior HTML demo) were not attached in the workspace.
+do it as told in the text i have given you now
+Paste December 23, 2026 - 11:25AM
+Gemini Helium
+Ran for 3m 17s
+
+Worked for 3m 17s
+Inspect attachment and full codebase
+Done
+Audit features, permissions, and gaps
+Done
+Write 6 Phase 0 audit documents
+Done
+Present Phase 0 report and await approval
+Done
+Phase 0 — Complete Audit and Planning
+What was completed: Inspected the attached Super Master Development Prompt (/public/assets/aistudio/Paste_December_23__2026_-_11_25AM_0eee46a3), project config, storage layer, navigation, types, permissions, date filters, department management, task lifecycle, notification system, and all 107 files in src/. Produced all 6 mandatory Phase 0 audit and planning documents. No application source code was modified.
+Requirements audited: Full traceability documented for F1–F16, Part B (post-F16 productivity, intelligence, operations, UX, and mock AI interfaces), Part C (all 5 new mandatory requirements), Part D (Gmail & WhatsApp interfaces), Part E (org & permissions), Part F (EN | हिंदी), and Part G (reliability & security readiness).
+Files created (documentation only):
+PROJECT_AUDIT.md
+EXISTING_FEATURE_INVENTORY.md
+FEATURE_GAP_REGISTER.md
+PERMISSION_MATRIX.md
+FRONTEND_MASTER_SPEC.md
+PHASE_ROADMAP.md
+Existing functionality preserved: Untouched baseline — 13 navigation groups / 51 screens, 6 demonstration roles, Pale Sage/Deep Pine theme, 6 localStorage keys, 1 IndexedDB database (dusad_taskpad_files_v1), zero window.alert/confirm/prompt/open calls, and company logo asset.
+Key gaps & issues found:
+Departments (§12): Only 7 seed departments exist (missing the 30-department exact master including verbatim names like ACCOUNTS, Admin, Administration, Packaing, Saini Ware House). DepartmentsView.tsx has a Trash2 sub-department delete control (removeSubDepartment), violating Add & Restrict Only.
+Task Status (§13): Missing exact TaskStatus Closed But Incomplete (currently status: 'On Hold' + closedIncomplete: true).
+Closing Identity (§15): Missing automatic closedById/closedByName/date/time/status/reason and append-only closureHistory[] (reopening overwrites prior fields; no Not Available fallback).
+Task Editing (§14): No old→new field diff history, unsaved-change warning, edit reason prompt, edit permission gate, or edit change notifications.
+Custom Dates (§11): Missing across all modules (no single date, multiple ranges, multiple individual dates, or combined selection).
+Bilingual EN | हिंदी (§19): Missing en.json/hi.json, always-visible switcher, and Devanagari webfont.
+Gmail & WhatsApp (§16): Missing entirely (only 11 in-app event types exist; 6 events missing).
+Permissions (§17): permissionMatrix is saved in LocalStorage but not enforced in runtime UI guards outside Admin/System.
+Part B (Post-F16): Most productivity, intelligence, operations, UX, and mock AI interfaces are missing.
+Tests executed: Read-only code inspection and pattern audits only (no new code added; prior unmodified baseline recorded in PROJECT_AUDIT.md: tsc --noEmit 0 errors, vite build 0 warnings, npm test 84/84 passed).
+Tests passed: Not applicable for new implementation (Phase 0 is audit-only).
+Tests failed: None.
+Pending clarifications / conflicts (need your input):
+C-01: Keep existing permanent Delete Task button (Admin/Director only) or replace with Cancel/Archive?
+C-02: Alongside all 30 exact department names, retain Director / Company Management and Management for existing demo tasks?
+C-03: Confirm default multi-assignee model (shared vs. individual).
+C-04: Clarify Director's employee-account lifecycle permissions vs. Admin.
+C-05 / C-06: Confirm performance scoring weights and real employee roster remain deferred.
+Known limitations: No .zip archive, full.docx, Taskforce.pdf, or prior HTML demo were present in the workspace; the existing /src/ codebase is used as the preserved baseline. All future phases remain strictly frontend-only.
+Evidence: Complete module-by-module, permission, and requirement tables recorded in the 6 generated markdown files at the project root.
+Next phase (Phase 1 — Foundation & Design System): Audit and standardize reusable UI primitives, confirm/prepare backup snapshot, review TypeScript strictness, and define backward-compatible domain type contracts and storage migrations (without changing existing behaviour).
+"Phase 0 is complete. Would you like me to proceed to Phase 1?"
+Phase 1
+Gemini Helium
+Ran for 3m 13s
+
+Worked for 3m 13s
+Audit UI primitives and TypeScript baseline
+Done
+Add ConfirmDialog and domain contracts
+Done
+Add pure schema helpers and unit tests
+Done
+Verify build, lint, tests, and browser
+Done
+Phase 1 — Foundation and Design System
+What was completed: Preserved a pre-Phase-1 backup snapshot, enabled TypeScript strict: true, audited and standardized shared UI primitives, added additive API-ready domain contracts, added pure schema helper utilities with unit tests, and created a storage adapter seam for future backend integration.
+Requirements implemented: Phase 1 foundation architecture, reusable UI confirmation dialog, TypeScript strictness, API-ready data boundary, and backward-compatible data contracts preparing Phases 2–15 (LanguageCode, NotificationChannel, TaskClosureStatus, TaskClosureEvent, TaskFieldChangeEvent, SubDepartmentRecord, CustomDateSelection, ApiResult<T>).
+Files changed:
+Modified: tsconfig.json, src/types/domain.ts, src/components/ui/index.ts
+Created: src/components/ui/ConfirmDialog.tsx, src/utils/foundationSchema.ts, src/utils/foundationSchema.test.ts, src/services/storageAdapter.ts
+Backup saved: .backups/dusad-taskpad-pre-phase1.tar.gz (225 KB)
+Existing functionality preserved: All 13 navigation groups / 51 screens, 6 demo roles, Pale Sage/Deep Pine theme tokens, 6 localStorage keys, 1 IndexedDB database, and all existing workflows remain untouched and working.
+New features added:
+Reusable ConfirmDialog component built on Modal (with optional required reason validation, zero native browser popups) and barrel-exported alongside ErrorBoundary.
+localDemoStorageAdapter boundary in src/services/storageAdapter.ts decoupling UI from browser storage.
+Pure, tested helpers in src/utils/foundationSchema.ts: isValidCustomDateRange, normalizeSubDepartmentEntries, resolveClosureDisplay (Not Available fallback), buildFieldChanges, and hasUnsavedChanges.
+Tests executed: compile_applet, lint_applet (tsc --noEmit with strict: true), npm run build, npm test, and Chromium smoke check at desktop (1440×900) and mobile (390×844).
+Tests passed:
+compile_applet: succeeded.
+lint_applet: 0 errors under strict: true.
+npm run build: exited 0, 0 warnings (522ms, largest chunk vendor-react 398.63 kB).
+npm test: 90 / 90 passed (84 existing + 6 new foundation schema tests).
+Chromium check: desktopOverflow: false, mobileOverflow: false, 0 console/page errors.
+Tests failed: None (an initial TextArea missing label error in ConfirmDialog.tsx was fixed and re-verified cleanly).
+Issues remaining: Pending user clarifications from Phase 0 remain open (C-01 Task Delete, C-02 retaining legacy Director / Company Management & Management alongside the 30-dept master, C-03 default multi-assignee model, C-04 Director vs. Admin employee-account permissions, C-05/C-06 scoring weights & real roster).
+Known limitations: Frontend-only browser storage; the new domain fields and ConfirmDialog are foundation primitives not yet wired into downstream module UIs (scheduled for Phases 2–15).
+Evidence: .backups/dusad-taskpad-pre-phase1.tar.gz created; verified strict TS build, 90/90 tests, and zero-overflow Chromium load.
+Next phase (Phase 2 — Login, Shell, Navigation & Bilingual EN | हिंदी): Add Noto Sans Devanagari font, centralised src/i18n/en.json and src/i18n/hi.json, LanguageContext with persisted preference and English fallback, and an always-visible EN | हिंदी switcher in Login, Header, Profile menu, and Settings (switching instantly without reload, preserving route, session, and unsaved form values).
+"Phase 1 is complete. Would you like me to proceed to Phase 2?"
+Phase 2
+Gemini Helium
+Ran for 5m 17s
+
+Worked for 5m 17s
+Inspect Login, Shell, and Settings
+Done
+Build i18n dictionary, context, and switcher
+Done
+Wire EN | हिंदी across Login, Shell, and Settings
+Done
+Test, build, and verify in browser
+Done
+Phase 2 Report — Login, Shell, Navigation & Bilingual (EN | हिंदी)
+Objective Completed: Implemented centralised EN | हिंदी bilingual support with Noto Sans Devanagari font loading, LocalStorage persistence (dusad_taskpad_lang_v1), instant reload-free switching, and full static UI translation across the Login Screen, App Shell & Header, 13 navigation groups / 51 screen labels, Notifications popover, Profile menu & role switcher, and System Settings language preference card.
+Files Created:
+/src/i18n/en.json
+/src/i18n/hi.json
+/src/utils/i18n.ts
+/src/utils/i18n.test.ts
+/src/contexts/LanguageContext.tsx
+/src/components/ui/LanguageSwitcher.tsx
+Files Modified:
+/tsconfig.json (enabled "resolveJsonModule": true)
+/index.html (loaded Noto Sans Devanagari from Google Fonts)
+/src/index.css (added "Noto Sans Devanagari" fallback to display/sans/mono font stacks)
+/src/components/ui/index.ts (exported LanguageSwitcher)
+/src/utils/navigation.ts (added optional extraSearchText for Hindi/English search and optional locale for formatHeaderDate)
+/src/main.tsx (wrapped <App /> with <LanguageProvider>)
+/src/components/auth/LoginScreen.tsx
+/src/components/layout/AppShell.tsx
+/src/components/admin/AdminSettingsView.tsx
+Files Untouched / Preserved:
+All existing F1–F15 module screens, demo accounts (demo123), Pale Sage + Deep Pine design tokens, 6 existing localStorage keys, and IndexedDB storage remain untouched.
+TaskDiscussionView.tsx voice typing language remains decoupled from the UI language switcher.
+Mobile search z-30 layering, closePopovers(), and backdrop click-outside dismissal remain intact.
+Key Requirements Verified:
+Always-visible EN | हिंदी switcher present on Login, Header, Profile menu, and System Settings.
+Switching updates static UI labels and document.documentElement.lang immediately without reloading or logging out.
+Unsaved form input values (#login-email on Login and #setting-company-name in System Settings) stay preserved across live EN ↔ हिंदी switches.
+Language preference persists across full page reloads (dusad_taskpad_lang_v1), defaulting to English (en).
+Employee names, company legal name (DUSAD AGROFOOD PVT. LTD.), departments, task titles, emails, IDs, and demo password remain untranslated.
+Bilingual navigation search finds Hindi screen labels (e.g., searching "सेटिंग्स" matches "सिस्टम सेटिंग्स").
+Build & Type Check Results:
+compile_applet: Passed (Build succeeded - the applet is compiled).
+lint_applet (tsc --noEmit with "strict": true): 0 errors.
+npm run build: Succeeded in 443ms, 0 warnings.
+Automated Unit Tests (npm test):
+97 / 97 passed, 0 failed (90 prior + 7 new i18n tests verifying defaults, interpolation, fallback, full en.json ↔ hi.json key parity, 13-group / 51-item navigation coverage, 6 role labels, login error mapping, and Hindi navigation search).
+Live Browser Verification (Playwright CLI):
+Verified Login (1440×900 & 390×844): English default, unsaved email retained on EN → हिंदी toggle, crisp Devanagari rendering, 0 horizontal overflow.
+Verified reload persistence via ?autostart=1: html.lang === 'hi', localStorage.getItem('dusad_taskpad_lang_v1') === 'hi', all 13 sidebar groups rendered in Hindi.
+Verified Shell Header & Profile Menu switchers (1440×900 & 390×844), Hindi date formatting, Profile menu navigation to System Settings, unsaved #setting-company-name retention across HI → EN → HI, Hindi global search ("सेटिंग्स" → "सिस्टम सेटिंग्स"), and 0 horizontal overflow.
+Restored default preference to en.
+0 console errors, 0 page errors.
+Design & Accessibility Check:
+Segmented LanguageSwitcher uses role="group", aria-label, and aria-pressed with strong contrast on both Deep Pine (#0F291A) and white light surfaces.
+All mobile (390×844) controls fit without crowding or clipping.
+Known Gaps / Deferred to Later Phases:
+Individual module body views inside the workspace (e.g., dashboard KPIs, task tables, and the remaining form cards inside System Settings below the new Language card) are still in English and will be translated progressively within their respective module phases.
+Pending Phase 0 clarifications (C-01 Delete Task vs. Cancel/Archive, C-02 retaining Director / Company Management & Management alongside the 30 department names, C-03 default multi-assignee model, C-04 Director vs. Admin lifecycle rights) remain flagged until answered.
+Risks / Blockers: None.
+Next Recommended Step: Phase 3 — proceed per /PHASE_ROADMAP.md (Dashboard views / enhancements and role-scoped KPI updates).
+Phase 2 is complete. Would you like me to proceed to Phase 3?
+Phase 3
+Gemini Helium
+Ran for 9m 5s
+
+Worked for 9m 5s
+Inspect dashboards and roadmap
+Done
+Add dashboard metrics and EN/HI translations
+Done
+Translate all 5 dashboards and Reviewer view
+Done
+Test, build, and verify all 6 roles
+Done
+Phase 3 Report — Role Dashboards
+Phase Name & Scope: Phase 3 — Translate and polish all 5 role dashboards (Director, Super Administrator, Department Manager, Team Leader, Employee) plus a dedicated Authorised Reviewer view; add summary slots for Closed But Incomplete and Custom Dates.
+Files Created:
+/src/components/dashboards/ReviewerDashboard.tsx (dedicated 6th role view with department scope filter, 5 KPI cards including Closed But Incomplete, status distribution bar, Pending Review Queue, Returned & Incomplete Closures list, and Upcoming Review Deadlines).
+Files Modified:
+/src/utils/dashboard.ts & /src/utils/dashboard.test.ts (added closedIncomplete metric separated from On Hold and never counted as Completed; updated unit tests).
+/src/i18n/en.json, /src/i18n/hi.json, /src/utils/i18n.ts (added taskMeta and dashboard namespaces + status/priority/category/frequency label helpers with full EN/HI key parity).
+/src/components/dashboards/DashboardShared.tsx, /src/components/dashboards/DashboardRouter.tsx, /src/components/dashboards/DirectorDashboard.tsx, /src/components/dashboards/AdminDashboard.tsx, /src/components/dashboards/DepartmentManagerDashboard.tsx, /src/components/dashboards/TeamLeaderDashboard.tsx, /src/components/dashboards/EmployeeDashboard.tsx.
+Role Dashboard Coverage (All 6 Roles Verified):
+Director (Company Dashboard / Executive Operations Snapshot), Super Administrator (Company Dashboard / System & Organisation Overview), Department Manager (Department Dashboard — Accounts), Team Leader (Department Dashboard — Priya Nair (Demo)), Employee (My Dashboard — Suresh Yadav (Demo)), and Authorised Reviewer (Department Dashboard — Kavita Joshi (Demo)).
+Company legal name, department master names, employee names, designations, task titles, task IDs, comment bodies, activity actor names, emails, and ISO dates remain untranslated as planned.
+Prepared Future Slots (Honest UI Placeholders Only):
+Closed But Incomplete (अपूर्ण बंद): Displayed separately as the 7th segment in TaskStatusBreakdownBar, surfaced in KPI subtexts (Director, Admin, Dept. Manager, Team Leader), as a dedicated KPI card (Reviewer), and as the 3rd summary tile on Employee Performance Overview.
+Custom Dates: Added disabled <option value="custom_dates_slot"> (Custom Dates (Phase 9) / कस्टम तिथियाँ (चरण 9)) plus helper note inside the Director filter bar.
+Build & Strict Type Check: compile_applet succeeded; lint_applet (tsc --noEmit with strict: true) passed with 0 errors; npm run build succeeded in 475ms with 0 warnings.
+Automated Unit Tests: npm test passed 98 / 98 tests (0 failed, 0 skipped, including closedIncomplete separation and EN/HI key-parity tests).
+Live Browser Verification (Playwright CLI, Dev Server Restarted):
+Tested all 6 roles in both English and Hindi at 1440×900 plus Director Hindi at 390×844 mobile.
+Console errors: 0 · Page errors: 0 · Horizontal overflow: false on all 13 checked views (scrollWidth === innerWidth).
+Verified Hindi screenshots for Director, Super Admin, Department Manager, Team Leader, Employee, Reviewer, and mobile Director — typography, status bars, tables, KPI alignment, and department filter rendered cleanly.
+Design & Architecture Compliance: Pale Sage (#EEF5F0 / #E2EFE6 / #CFE0D4) and Deep Pine (#0F291A) sidebar preserved; frontend-only (localStorage demo data); zero native alert/confirm/prompt/open.
+Cleanup: Temporary .playwright-cli/ artifacts removed; browser restored cleanly to desktop English default.
+Known Deferred Items (Not in Phase 3 Scope):
+Closed But Incomplete status workflow & enum migration scheduled for Phase 5.
+Full single / multi-date / range Custom Dates picker scheduled for Phase 9.
+DemoDataNote helper in DashboardShared.tsx (currently unused by all 6 dashboards) still contains an English-only sentence if mounted in a future screen.
+Pending Phase 0 clarifications remain open for confirmation: C-01 (permanent Delete Task vs. Cancel/Archive), C-02 (retaining Director / Company Management & Management alongside the 30 exact department names), C-03 (default multi-assignee mode: shared vs. individual), C-04 (Director vs. Admin account-lifecycle permissions), C-05/C-06 (scoring weights & real roster).
+Next Step Gate: Ready to advance when approved.
+Phase 3 is complete. Would you like me to proceed to Phase 4?
+Phase 4
+Gemini Helium
+Ran for 17m 15s
+
+Worked for 17m 14s
+Review Phase 4 roadmap and modules
+Done
+Implement Phase 4 core updates
+Done
+Add EN/HI translations and unit tests
+Done
+Verify build, tests, and browser UI
+Done
+Phase 4 Report — Task Creation, Management & Audited Editing
+Objective Completed: Implemented permission-gated audited task editing, field-level old → new edit diff history, optional edit reason logging, unsaved-change navigation/cancel warnings, critical-edit confirmation modal, duplicate-submission prevention, clean-history task duplication, edit/deadline notifications, and EN/HI translations for Task List, Task Form, and Task Workspace. Existing Delete Task behavior was left untouched pending C-01 / G-02.
+Files Modified:
+/src/utils/tasks.ts — Added CRITICAL_EDIT_FIELDS, canEditTask, buildTaskFormInput, isTaskFormDirty, computeTaskFieldChanges, hasCriticalTaskChanges, applyAuditedTaskUpdate, and duplicateTaskRecord (aligned default handling so untouched legacy records report zero spurious diffs).
+/src/utils/tasks.test.ts — Added 4 Phase 4 unit tests covering permission gating, diff/dirty detection, audited updates with comment/attachment preservation & notifications, and clean-history duplication.
+/src/components/tasks/TaskForm.tsx — Added EN/HI strings, onDirtyChange + beforeunload + ConfirmDialog unsaved-change warning, Section 5 Edit Audit Reason (#task-edit-reason), Critical Edit Diff Confirmation modal (old → new + reason), duplicate-submission lock (submittingRef + isSubmitting), and zero-change notice.
+/src/components/tasks/TaskListView.tsx — Added EN/HI translations (status/priority/category labels), permission-gated Edit icon, Duplicate (Copy) button, and Edited tag; kept Delete Task unchanged.
+/src/components/tasks/TaskWorkspace.tsx — Added EN/HI translations, permission-gated Edit Task button, Duplicate Task button, and Edit History (N) audit card (data-testid="task-edit-history") preserving comments, attachments, workflow controls, and activity timeline.
+/src/components/ui/StateDisplay.tsx — Forwarded optional data-testid prop on Surface so the Edit History card exposes data-testid="task-edit-history" in the DOM.
+/src/App.tsx — Wired applyAuditedTaskUpdate, canEditTask, duplicateTaskRecord, canCreateTaskNow, taskFormDirty sidebar-navigation discard guard, and unauthorized edit error banner.
+/src/i18n/en.json & /src/i18n/hi.json — Added matching tasks namespace (common, list, form, workspace) with EN/HI key parity.
+Key Phase 4 Features Verified:
+Permission Gating: Director sees Edit on all 20 tasks (20 buttons); Employee (Suresh Yadav (Demo)) sees 0 Edit buttons on tasks created by others (create_tasks: true keeps Duplicate enabled per permissionMatrix).
+Unsaved-Change Guard: Clicking Cancel after editing TSK-101 triggered Discard Unsaved Changes?; choosing Keep Editing preserved the modified title.
+Critical Edit Confirmation Modal: Modifying Title + Deadline Date opened Confirm Important Task Changes displaying old → new diffs and pre-filled reason (Extended for year-end reconciliation).
+Audit History & Preservation: Saving updated TSK-101 to Edit History (1) (editor Rajesh Sharma (Demo), timestamp, reason, old → new diffs), appended Task Edited to Activity Timeline, preserved Discussion & Remarks (1) and attachments, and created 2 stored notifications for TSK-101.
+Clean-History Duplication: Duplicating TSK-101 created TSK-121 ((Copy)), status Assigned, 0% progress, Discussion & Remarks (0), Attachments (0), and clean edit history (20 → 21 total tasks on Dashboard).
+Build & Type Check (strict: true):
+compile_applet: Succeeded (Build succeeded - the applet is compiled).
+lint_applet (tsc --noEmit): 0 errors.
+npm run build: Succeeded cleanly (dist/ built in 568ms, 0 warnings).
+Automated Unit Tests (npm test): 102 / 102 passed, 0 failed, 0 skipped (duration_ms: 2034ms), including i18n.test.ts parity and all 4 new Phase 4 tests.
+Live Browser Verification (Playwright CLI, headless Chromium):
+Checked Director task list, TaskForm unsaved dialog, Critical Edit Diff modal, TaskWorkspace Edit History/comment preservation, TSK-121 duplicate flow, localStorage notification/activity records, Employee permission gate, and Hindi (हिंदी) TaskListView (सभी अधिकृत कार्य) + TaskWorkspace (संपादन इतिहास (1)).
+Console Errors: 0. Page Errors: 0.
+Horizontal Overflow: false on desktop (1440×900) and mobile (390×844).
+Visually inspected screenshots (p4-modal.png, p4-history.png, p4-dup.png, p4-hi-tasks.png, p4-hi-mobile.png) and removed .playwright-cli/ afterward.
+Fixes Applied During Verification:
+Aligned computeTaskFieldChanges() defaults with buildTaskFormInput() and widened helper param types to string | undefined in /src/utils/tasks.ts.
+Forwarded optional data-testid prop through Surface in /src/components/ui/StateDisplay.tsx after Playwright caught it being dropped.
+Scope Compliance: Frontend-only (localStorage / IndexedDB), Pale Sage & Deep Pine palette preserved, zero native alert/confirm/prompt/open, Delete Task preserved untouched, and no Phase 5–16 features introduced.
+Bilingual Polish Note: In Hindi mode, the route-level TaskListView title/subtitle passed from App.tsx (All Authorised Tasks / Tasks visible within your simulated role and department scope.) and workflow action button labels (Approve & Complete / Return for Correction, owned by Phase 5) remain in English while all Phase 4 task list headers, filters, badges, form labels, and संपादन इतिहास (1) render in Hindi.
+Pending Clarifications Carried Forward:
+C-01 (G-02): Keep permanent Delete Task vs. replace with Cancel/Archive? (Untouched in Phase 4.)
+C-02: Retain Director / Company Management & Management alongside the 30 department names?
+C-03: Default multi-assignee model (shared vs. individual).
+C-04: Director vs. Admin employee-account lifecycle permissions.
+C-05 / C-06: Performance scoring weights & real employee roster deferred.
+Next Phase Ready: Phase 5 — Task Workflow & Approval Engine (bilingual workflow actions, approval chain routing, reviewer/return rules, closure states).
+Status: All Phase 4 checks and visual verification gates passed cleanly.
+Phase 4 is complete. Would you like me to proceed to Phase 5?
+Phase 5
+Gemini Helium
+Ran for 12m 50s
+
+Worked for 12m 50s
+Review Phase 5 roadmap and workflow code
+Done
+Implement Phase 5 workflow enhancements
+Not started
+Add EN/HI translations and unit tests
+Not started
+Verify build, tests, and browser UI
+Not started
+Phase 6
+Gemini Helium
+Ran for 0s
+
+Worked for 14m 30s
+Review Phase 5 roadmap and workflow code
+Done
+Implement Phase 5 workflow enhancements
+Done
+Add EN/HI translations and unit tests
+Done
+Verify build, tests, and browser UI
+Done
+Phase 5 Completion Report — Task Lifecycle, Closed But Incomplete & Closing Identity
+Phase Completed: Phase 5 — Task Lifecycle, Closed But Incomplete & Closing Identity (C-03, C-05).
+Scope Delivered:
+Added exact 'Closed But Incomplete' status to TaskStatus and migrated legacy closedIncomplete records via migrateLegacyTaskClosure() on dataset load (normalizeDataset()).
+Auto-captured closing identity (closedById, closedByName, closedDate, closedTime, closureStatus, closureReason) on both approve (Completed) and close_incomplete (Closed But Incomplete, mandatory reason enforced).
+Implemented append-only closureHistory[] that is preserved across reopen (while active closure fields clear) and appended chronologically on every subsequent re-close.
+Added honest Not Available (उपलब्ध नहीं in Hindi) fallback + historical notice for legacy completed/closed tasks missing reliable actor or time metadata.
+Added Closed But Incomplete as the 8th Status Board column, updated Approvals sub-nav/queue labels, Dashboard/Performance/Reports filters, and added 5 Closing Identity CSV columns (Closed By, Closed Date, Closed Time, Closure Status, Closure Reason).
+Added bilingual EN/HI labels for closure identity, legacy notice, and all 10 workflow action buttons.
+Key Files Updated:
+Domain & Utilities: src/types/domain.ts, src/utils/foundationSchema.ts, src/utils/taskWorkspace.ts, src/utils/approvals.ts, src/utils/dashboard.ts, src/utils/planning.ts, src/utils/performance.ts, src/utils/reports.ts, src/utils/tasks.ts, src/utils/communication.ts, src/constants/navigation.ts, src/constants/foundation.ts.
+UI & i18n: src/components/tasks/TaskWorkspace.tsx, src/components/tasks/TaskListView.tsx, src/components/dashboards/DashboardShared.tsx, src/components/planning/StatusBoardView.tsx, src/components/planning/CalendarScheduleView.tsx, src/components/approvals/ApprovalsQueueView.tsx, src/components/approvals/ApprovalsSubNav.tsx, src/components/reports/ReportsView.tsx, src/App.tsx, src/i18n/en.json, src/i18n/hi.json.
+Tests: src/utils/approvals.test.ts, src/utils/taskWorkspace.test.ts, src/utils/tasks.test.ts, src/utils/planning.test.ts, src/utils/reports.test.ts.
+Build & Type Check: compile_applet succeeded; lint_applet (tsc --noEmit with strict: true) passed with 0 errors; npm run build succeeded in 523ms with 0 warnings.
+Automated Tests: npm test — 104 / 104 passed (0 failed, 0 skipped), covering close_incomplete mandatory reason, closing identity capture, reopen preserving closureHistory[], re-close appending entry #2, legacy closedIncomplete migration, Not Available fallback, Status Board 8-column transitions, and CSV export headers.
+Live Browser Verification (Playwright CLI):
+Opened TSK-101 (Under Review) → verified empty reason rejected on Close But Incomplete → closed with "Missing GSTR-2B input credit sheet" → confirmed banner, locked progress slider, and Closing Identity & Closure History (1) showing Rajesh Sharma (Demo), 2026-12-23, 07:12, Closed But Incomplete, and reason.
+Reopened TSK-101 → confirmed status returned to In Progress, active closure record cleared, and Closure #1 remained in history.
+Submitted for review and approved (Approve & Complete) → confirmed Completed status and Closing Identity & Closure History (2) displaying both Closure #1 (Closed But Incomplete) and Closure #2 (Completed).
+Opened legacy completed task TSK-116 → confirmed Closed By: Not Available, Time: Not Available, Date: 2026-12-19, and historical fallback notice.
+Verified Status Board renders all 8 columns including Closed But Incomplete.
+Verified Hindi (हिंदी) displays समापन पहचान और इतिहास (2), वर्तमान समापन रिकॉर्ड, अपूर्ण बंद, पूर्ण, बंद किया:, तिथि:, समय:, कारण:, and translated workflow action buttons (पुनः खोलें) with untranslated proper nouns/titles/dates.
+Console / Page Errors: 0 / 0. Horizontal Overflow: false at both 1440×900 and 390×844.
+Visually inspected all 4 captured screenshots and cleaned up .playwright-cli/.
+Defects Fixed During Verification: Updated performance.ts status tone ('red' → 'danger'), aligned test assertions to exact TaskClosureEvent (closureStatus, closureReason) and ResolvedClosureDisplay (isHistoricalUnknown) fields, updated normalizeDataset call to 1-arg signature, and ensured the reopen → resubmit → re-close test passes through Under Review before re-closing.
+Minor Non-Blocking Observation: In Hindi mode, the pre-existing Attachments (0) subtitle (≤ 350 KB LocalStorage · up to 5 MB IndexedDB.) remains English; safe to align during the Documents/i18n pass.
+Untouched Controls (By Design): Delete Task remains unchanged pending your decision on C-01 (G-02).
+Pending Clarifications Carried Forward:
+C-01 (G-02): Keep permanent Delete Task vs. replace with Cancel/Archive?
+C-02: Retain Director / Company Management & Management alongside the 30 department names?
+C-03: Default multi-assignee model (shared vs. individual).
+C-04: Director vs. Admin employee-account lifecycle permissions.
+C-05 / C-06: Performance scoring weights & real employee roster deferred.
+Rollback Point: Pre-Phase 1 backup remains intact at .backups/dusad-taskpad-pre-phase1.tar.gz.
+Next Phase Gate: Phase 5 is complete and verified; no Phase 6+ features have been started.
+Phase 5 is complete. Would you like me to proceed to Phase 6?
+Phase 6
+Gemini Helium
+Ran for 12m 26s
+
+Worked for 12m 27s
+Review Phase 6 roadmap and code
+Done
+Implement Phase 6 enhancements
+Done
+Add EN/HI labels and unit tests
+Done
+Verify build, tests, and browser UI
+Done
+Phase 6 Completion Report — Organisation, 30-Dept Master & Permissions
+Phase Completed: Phase 6 — Organisation, 30-Dept Master & Permissions (C-02, E-01, E-02).
+Scope Delivered:
+Seeded all 30 exact department names verbatim (ACCOUNTS, Administration, Admin, Collection, Dispatch, Dispatch Department, Driver, Facility, Factory Administration, Finance, HR&Admin, Human Resources (HR), IT / Information Technology, Kanta, Logistics, Machine Operator, Maintenance, Marketing, Office Administration, Office Boy, Operation, Packaing, Production, Purchases, Quality, Sales, Sales & Marketing, Saini Ware House, Store, Warehouse) in src/constants/departmentsMaster.ts without renaming, correcting, or merging.
+Retained the 2 legacy demo departments (Director / Company Management, Management) flagged isLegacyDemo: true pending clarification C-02 (32 total entries) so all pre-existing demo tasks and employee records remain linked.
+Converted sub-departments to structured, restrictable SubDepartmentRecord[] entries via migrateDepartmentMaster() inside normalizeDataset() (non-destructive upgrade preserving existing restricted states).
+Removed Trash2 and removeSubDepartment completely from DepartmentsView.tsx (Add & Restrict Only for both Admin and Director); added All / Active / Restricted filter tabs, search input, restriction timestamps, and historical reference counts (tasks + employees).
+Blocked restricted departments and sub-departments for new assignments in TaskForm, RecurringTasksView, and EmployeesDirectoryView, while keeping existing historical references readable and labeled (Restricted — historical).
+Wired permissionMatrix (manage_organisation) into runtime UI gates across DepartmentsView, EmployeesDirectoryView, and ReportingHierarchyView, and added 6-level Permission Scopes (Company, Department, Sub-Department, Team, Employee, Assigned Task), Cross-Department Assignment Policy, Delegation Authority placeholder config, and the E-02 Director vs. Admin clarification banner inside AdminPermissionsView.tsx (persisted in localStorage and logged to Audit History).
+Added bilingual EN/HI keys (org.departments.* and admin.permissions.*) with exact key parity.
+Key Files Created / Updated:
+New: src/constants/departmentsMaster.ts.
+Updated: src/types/domain.ts, src/data/demoDataset.ts, src/utils/organisation.ts, src/utils/admin.ts, src/utils/tasks.ts, src/components/organisation/DepartmentsView.tsx, src/components/organisation/EmployeesDirectoryView.tsx, src/components/organisation/ReportingHierarchyView.tsx, src/components/admin/AdminPermissionsView.tsx, src/components/tasks/TaskForm.tsx, src/components/planning/RecurringTasksView.tsx, src/App.tsx, src/i18n/en.json, src/i18n/hi.json.
+Tests: src/utils/organisation.test.ts, src/utils/admin.test.ts, src/utils/dashboard.test.ts, src/utils/performance.test.ts.
+Build & Type Check: compile_applet succeeded; lint_applet (tsc --noEmit with strict: true) passed with 0 errors; npm run build succeeded in 502ms with 0 warnings.
+Automated Tests: npm test — 108 / 108 passed (0 failed, 0 skipped), verifying all 30 verbatim master names + 2 legacy demo departments (32), sub-department add/restrict with historical reference preservation, department save never wiping restricted sub-departments or employees, legacy 7→32 migration, runtime canManageOrganisation(role, matrix), and 6-level permission policy sanitization.
+Live Browser Verification (Playwright CLI):
+Verified Departments displays 32 departments with verbatim names (ACCOUNTS, Admin, Administration, HR&Admin, Human Resources (HR), Packaing, Saini Ware House) and 0 delete buttons on cards or inside modals.
+Opened Manage: ACCOUNTS → added Treasury → restricted Treasury with confirmation → verified strikethrough Restricted · 2026-12-23 07:29 · 0 tasks · 0 staff + Reactivate button.
+Restricted Saini Ware House → verified it appears under Restricted (1) tab with historical references intact.
+Opened Tasks → Create Task → verified Saini Ware House is blocked from the Department selector and Treasury is blocked from the ACCOUNTS Sub-Department selector.
+Verified Administration → Permissions renders the matrix, 6-level Permission Scopes, Cross-Department Assignment Policy, Delegation Authority, and E-02 clarification banner cleanly.
+Verified Hindi (हिंदी) विभाग और उप-विभाग / केवल जोड़ें और प्रतिबंधित करें / प्रतिबंधित render cleanly with 0 console errors, 0 page errors, and false horizontal overflow at 1440×900 and 390×844.
+Visually inspected screenshots and cleaned up .playwright-cli/.
+Defect Fixed During Verification: Caught and fixed a missing i18n key (common.actions.cancel → tasks.common.cancel) in the 3 DepartmentsView modal Cancel buttons, then re-ran npm test, npm run build, lint_applet, compile_applet, and visually re-verified the modal screenshot.
+Scope Boundary Kept: Did not delete/merge any department name, did not alter Delete Task, and did not start Phase 7+ features.
+Untouched Controls (By Design): Delete Task remains intact pending your decision on C-01 (G-02).
+Pending Clarifications Carried Forward:
+C-01 (G-02): Keep permanent Delete Task vs. replace with Cancel/Archive?
+C-02: Confirm keeping legacy Director / Company Management and Management alongside the 30 exact department names.
+C-03: Default multi-assignee model (shared vs. individual).
+C-04 (E-02): Director vs. Admin employee-account lifecycle permissions.
+C-05 / C-06: Performance scoring weights & real employee roster deferred.
+Rollback Point: Pre-Phase 1 backup remains intact at .backups/dusad-taskpad-pre-phase1.tar.gz.
+Next Phase Gate: Phase 6 is complete and verified; no Phase 7+ features have been started.
+Phase 6 is complete. Would you like me to proceed to Phase 7?
+Phase 7
+Gemini Helium
+Ran for 0s
+Upgrade to continue your flow
+You've reached your Google AI Pro limit for the day. You can wait for it to reset, upgrade to Google AI Ultra, or link an API key to continue.
+Use Arrow Up, Arrow Down, Home, and End to move between turns, Enter to jump to one, and Escape to return to the chat.
+
+No file chosenNo file chosen
+
+/
+

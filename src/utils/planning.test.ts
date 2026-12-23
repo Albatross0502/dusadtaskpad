@@ -5,11 +5,18 @@ import { toIsoDate } from './dashboard';
 import {
   advanceOccurrenceDate,
   buildCalendarMonthGrid,
+  buildTaskFormInputFromTemplate,
+  generateNextTaskTemplateId,
+  generateTaskFromReusableTemplate,
   generateTaskFromTemplate,
   getBoardTransitionAction,
+  getGeneratedTasksForTemplate,
   getScheduleForDate,
+  getTaskTemplatesList,
   getValidBoardDestinations,
+  previewNextOccurrences,
   validateRecurringTemplateForm,
+  validateTaskTemplateForm,
 } from './planning';
 
 const REF_DATE = new Date(2026, 11, 21);
@@ -146,4 +153,126 @@ test('recurring validation, occurrence advancement, and generation guard malform
   assert.equal(res.ok, false);
   assert.match(res.error ?? '', /invalid next occurrence date/i);
 });
+
+test('previewNextOccurrences projects clamped dates and flags existing recurring tasks', () => {
+  const ds = createDemoDataset(REF_DATE);
+  const firstDue = ds.tasks.find((t) => t.recurringTemplateId === 'REC-001')!.dueDate;
+  const preview = previewNextOccurrences(firstDue, 'Monthly', 5, ds.tasks, 'REC-001');
+  assert.equal(preview.length, 5);
+  assert.equal(preview[0].alreadyExists, true);
+  assert.equal(preview[0].existingTaskId, 'TSK-101');
+  assert.equal(preview[1].alreadyExists, false);
+
+  const clamped = previewNextOccurrences('2026-01-31', 'Monthly', 3);
+  assert.deepEqual(
+    clamped.map((c) => c.isoDate),
+    ['2026-01-31', '2026-02-28', '2026-03-28']
+  );
+
+  assert.deepEqual(previewNextOccurrences('bad-date', 'Daily', 4), []);
+  const linked = getGeneratedTasksForTemplate(ds.tasks, 'REC-001');
+  assert.ok(linked.some((t) => t.id === 'TSK-101'));
+});
+
+test('reusable Task Template Library validates inputs, generates unique IDs, and prevents duplicates', () => {
+  const ds = createDemoDataset(REF_DATE);
+  const templates = getTaskTemplatesList(ds);
+  assert.equal(templates.length, 4);
+  assert.equal(generateNextTaskTemplateId(templates), 'TPL-005');
+
+  const invalid = validateTaskTemplateForm({
+    title: 'ab',
+    instructions: '   ',
+    departmentId: '',
+    subDepartment: '',
+    category: 'Other',
+    taskType: 'Audit',
+    priority: 'High',
+    defaultAssigneeId: '',
+    defaultReviewerId: '',
+    defaultDueTime: '99:00',
+    defaultOffsetDays: -1,
+    approvalChain: [],
+    requiredEvidence: 'Written Summary',
+    checklistNote: '',
+    active: true,
+  });
+  assert.ok(invalid.title);
+  assert.ok(invalid.instructions);
+  assert.ok(invalid.departmentId);
+  assert.ok(invalid.defaultAssigneeId);
+  assert.ok(invalid.defaultReviewerId);
+  assert.ok(invalid.defaultDueTime);
+  assert.ok(invalid.defaultOffsetDays);
+
+  const target = templates[0];
+  const prefill = buildTaskFormInputFromTemplate(target, { todayIso: TODAY });
+  assert.equal(prefill.recurrenceFrequency, 'None');
+  assert.equal(prefill.title, target.title);
+
+  // First creation succeeds with distinct TSK ID and incremented usageCount
+  const created = generateTaskFromReusableTemplate(ds, {
+    templateId: target.id,
+    actorId: 'emp-001',
+    actorName: 'Rajesh Sharma (Demo)',
+    todayIso: TODAY,
+    timestamp: STAMP,
+    overrideDueDate: TODAY,
+  });
+  assert.equal(created.ok, true);
+  assert.ok(created.createdTaskId);
+  const newTask = created.dataset.tasks.find((t) => t.id === created.createdTaskId)!;
+  assert.equal(newTask.sourceTemplateId, target.id);
+  assert.equal(newTask.recurrenceFrequency, 'None');
+  assert.equal(newTask.recurringTemplateId, undefined);
+  assert.equal(
+    created.dataset.taskTemplates!.find((t) => t.id === target.id)!.usageCount,
+    target.usageCount + 1
+  );
+
+  // Duplicate open task from same template + assignee + dueDate is blocked
+  const dup = generateTaskFromReusableTemplate(created.dataset, {
+    templateId: target.id,
+    actorId: 'emp-001',
+    actorName: 'Rajesh Sharma (Demo)',
+    todayIso: TODAY,
+    timestamp: STAMP,
+    overrideDueDate: TODAY,
+  });
+  assert.equal(dup.ok, false);
+  assert.match(dup.error ?? '', /Duplicate prevented/i);
+
+  // Restricted department blocks direct generation
+  const restrictedDs = {
+    ...ds,
+    departments: ds.departments.map((d) =>
+      d.id === target.departmentId ? { ...d, active: false } : d
+    ),
+  };
+  const blockedDept = generateTaskFromReusableTemplate(restrictedDs, {
+    templateId: target.id,
+    actorId: 'emp-001',
+    actorName: 'Rajesh Sharma (Demo)',
+    todayIso: TODAY,
+    timestamp: STAMP,
+  });
+  assert.equal(blockedDept.ok, false);
+  assert.match(blockedDept.error ?? '', /restricted/i);
+
+  // Paused template blocks direct generation
+  const pausedDs = {
+    ...ds,
+    taskTemplates: templates.map((t) => (t.id === target.id ? { ...t, active: false } : t)),
+  };
+  const blockedPaused = generateTaskFromReusableTemplate(pausedDs, {
+    templateId: target.id,
+    actorId: 'emp-001',
+    actorName: 'Rajesh Sharma (Demo)',
+    todayIso: TODAY,
+    timestamp: STAMP,
+  });
+  assert.equal(blockedPaused.ok, false);
+  assert.match(blockedPaused.error ?? '', /paused/i);
+});
+
 

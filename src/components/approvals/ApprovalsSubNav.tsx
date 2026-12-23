@@ -1,3 +1,4 @@
+import { useLanguage } from '../../contexts/LanguageContext';
 import type { UserRole } from '../../types/domain';
 import type { ApprovalCounts, ApprovalRouteId } from '../../utils/approvals';
 
@@ -14,25 +15,26 @@ export function ApprovalsSubNav({
   currentRole,
   onNavigate,
 }: ApprovalsSubNavProps) {
+  const { t } = useLanguage();
   const canSeePending = currentRole !== 'employee';
 
   const tabs: { id: ApprovalRouteId; label: string; count: number; visible: boolean }[] = [
-    { id: 'approvals-my-reviews', label: 'My Reviews', count: counts.myReviews, visible: true },
-    { id: 'approvals-pending', label: 'Pending Approvals', count: counts.pending, visible: canSeePending },
-    { id: 'approvals-returned', label: 'Returned', count: counts.returned, visible: true },
-    { id: 'approvals-approved', label: 'Approved', count: counts.approved, visible: true },
-    { id: 'approvals-rejected', label: 'Closed But Incomplete', count: counts.rejected, visible: true },
-    { id: 'approvals-history', label: 'Approval History', count: counts.history, visible: true },
+    { id: 'approvals-my-reviews', label: t('approvals.tabs.myReviews'), count: counts.myReviews, visible: true },
+    { id: 'approvals-pending', label: t('approvals.tabs.pending'), count: counts.pending, visible: canSeePending },
+    { id: 'approvals-returned', label: t('approvals.tabs.returned'), count: counts.returned, visible: true },
+    { id: 'approvals-approved', label: t('approvals.tabs.approved'), count: counts.approved, visible: true },
+    { id: 'approvals-rejected', label: t('approvals.tabs.rejected'), count: counts.rejected, visible: true },
+    { id: 'approvals-history', label: t('approvals.tabs.history'), count: counts.history, visible: true },
   ];
 
   return (
     <div
       role="tablist"
-      aria-label="Approval queues"
+      aria-label={t('approvals.tabsAria')}
       className="flex flex-wrap items-center gap-1.5 border-b border-sage-300 pb-3"
     >
       {tabs
-        .filter((t) => t.visible)
+        .filter((tab) => tab.visible)
         .map((tab) => {
           const active = activeRouteId === tab.id;
           return (

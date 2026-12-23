@@ -1,6 +1,13 @@
 import { useMemo, useState } from 'react';
-import { Download, Info, Printer, Search } from 'lucide-react';
-import type { DemoDataset, TaskRecord, UserRole } from '../../types/domain';
+import { BarChart3, CalendarDays, Download, FileSpreadsheet, Info, Printer, Search } from 'lucide-react';
+import { APP_NAME, COMPANY_NAME } from '../../constants/foundation';
+import { useLanguage } from '../../contexts/LanguageContext';
+import type { CustomDateSelection, DemoDataset, TaskRecord, UserRole } from '../../types/domain';
+import {
+  createEmptyCustomDateSelection,
+  formatCustomDateSummary,
+  isCustomDateSelectionActive,
+} from '../../utils/customDates';
 import {
   buildPerformanceCsv,
   computeCompanyPerformanceBreakdown,
@@ -14,8 +21,11 @@ import {
 } from '../../utils/performance';
 import { isTaskOverdue } from '../../utils/dashboard';
 import { downloadUtf8Csv } from '../../utils/reports';
+import { downloadXlsxWorkbook, type XlsxSheetInput } from '../../utils/xlsxExport';
 import { Button } from '../ui/Button';
+import { CustomDateFilter } from '../ui/CustomDateFilter';
 import { EmptyState, Surface } from '../ui/StateDisplay';
+import { DailySummaryPanel } from '../reports/DailySummaryPanel';
 import { HorizontalBarList } from './PerformanceBars';
 import { PerformanceSubNav } from './PerformanceSubNav';
 
@@ -30,31 +40,6 @@ interface PerformanceViewProps {
   onViewTask: (task: TaskRecord) => void;
 }
 
-const ROUTE_TITLES: Record<PerformanceRouteId, { title: string; subtitle: string }> = {
-  'perf-my': {
-    title: 'My Performance',
-    subtitle: 'Personal task completion, timeliness, overdue, and review counts from local demo records.',
-  },
-  'perf-employee': {
-    title: 'Employee Performance',
-    subtitle: 'Provisional employee workload and completion breakdown across filtered demonstration records.',
-  },
-  'perf-department': {
-    title: 'Department Performance',
-    subtitle: 'Department completion rates, overdue load, and review backlogs calculated live.',
-  },
-  'perf-company': {
-    title: 'Company Performance',
-    subtitle: 'Executive provisional overview comparing departments, statuses, priorities, and categories.',
-  },
-};
-
-const WINDOW_LABELS: Record<PerformanceDateWindow, string> = {
-  all: 'All Dates',
-  this_month: 'This Month',
-  last_30_days: 'Last 30 Days',
-};
-
 const triggerCsvDownload = downloadUtf8Csv;
 
 export function PerformanceView({
@@ -67,18 +52,35 @@ export function PerformanceView({
   onNavigate,
   onViewTask,
 }: PerformanceViewProps) {
+  const { language, t } = useLanguage();
   const [dateWindow, setDateWindow] = useState<PerformanceDateWindow>('all');
+  const [customDates, setCustomDates] = useState<CustomDateSelection>(() =>
+    createEmptyCustomDateSelection()
+  );
   const [departmentId, setDepartmentId] = useState('all');
   const [query, setQuery] = useState('');
-  const [empSort, setEmpSort] = useState<'completion_desc' | 'overdue_desc' | 'on_time_desc' | 'assigned_desc'>('completion_desc');
-  const [deptSort, setDeptSort] = useState<'completion_desc' | 'overdue_desc' | 'open_desc'>('completion_desc');
+  const [empSort, setEmpSort] = useState<
+    'completion_desc' | 'overdue_desc' | 'on_time_desc' | 'assigned_desc'
+  >('completion_desc');
+  const [deptSort, setDeptSort] = useState<'completion_desc' | 'overdue_desc' | 'open_desc'>(
+    'completion_desc'
+  );
+  const [viewMode, setViewMode] = useState<'metrics' | 'daily'>('metrics');
 
-  const meta = ROUTE_TITLES[routeId];
+  const activePeriodLabel =
+    dateWindow === 'custom'
+      ? formatCustomDateSummary(customDates, language, 2) || t('perf.windows.custom')
+      : t(`perf.windows.${dateWindow}`);
 
   const myTasks = useMemo(() => {
-    const windowed = filterTasksByPerformanceWindow(dataset.tasks, dateWindow, todayIso);
+    const windowed = filterTasksByPerformanceWindow(
+      dataset.tasks,
+      dateWindow,
+      todayIso,
+      customDates
+    );
     return getTasksAssignedToEmployee(windowed, actorId);
-  }, [dataset.tasks, dateWindow, todayIso, actorId]);
+  }, [dataset.tasks, dateWindow, todayIso, customDates, actorId]);
 
   const myMetrics = useMemo(
     () => computeEntityPerformance(myTasks, todayIso),
@@ -96,25 +98,27 @@ export function PerformanceView({
     () =>
       computeEmployeePerformanceRows(dataset, todayIso, {
         dateWindow,
+        customDates,
         departmentId: effectiveDepartmentId,
         query,
         sortBy: empSort,
       }),
-    [dataset, todayIso, dateWindow, effectiveDepartmentId, query, empSort]
+    [dataset, todayIso, dateWindow, customDates, effectiveDepartmentId, query, empSort]
   );
 
   const departmentRows = useMemo(
     () =>
       computeDepartmentPerformanceRows(dataset, todayIso, {
         dateWindow,
+        customDates,
         sortBy: deptSort,
       }),
-    [dataset, todayIso, dateWindow, deptSort]
+    [dataset, todayIso, dateWindow, customDates, deptSort]
   );
 
   const company = useMemo(
-    () => computeCompanyPerformanceBreakdown(dataset, todayIso, dateWindow),
-    [dataset, todayIso, dateWindow]
+    () => computeCompanyPerformanceBreakdown(dataset, todayIso, dateWindow, customDates),
+    [dataset, todayIso, dateWindow, customDates]
   );
 
   const myCategoryBars = useMemo(() => {
@@ -125,42 +129,94 @@ export function PerformanceView({
       const pct = subset.length > 0 ? Math.round((done / subset.length) * 100) : 0;
       return {
         id: cat,
-        label: cat,
-        sublabel: `${done} completed of ${subset.length} ${subset.length === 1 ? 'task' : 'tasks'}`,
+        label: t(`taskMeta.category.${cat}`),
+        sublabel: `${done} / ${subset.length}`,
         valueText: `${pct}%`,
         percent: pct,
-        tone: (cat === 'Daily' ? 'green' : cat === 'Weekly' ? 'info' : cat === 'Monthly' ? 'gold' : 'slate') as 'green' | 'info' | 'gold' | 'slate',
+        tone: (cat === 'Daily'
+          ? 'green'
+          : cat === 'Weekly'
+            ? 'info'
+            : cat === 'Monthly'
+              ? 'gold'
+              : 'slate') as 'green' | 'info' | 'gold' | 'slate',
       };
     });
-  }, [myTasks]);
+  }, [myTasks, t]);
 
-  function handleExportCsv() {
+  function buildExportSheet(): XlsxSheetInput {
+    const metadataLines = [
+      `${COMPANY_NAME} — ${APP_NAME} · ${t(`perf.titles.${routeId}`)}`,
+      t('perf.printMeta', { date: todayIso, period: activePeriodLabel }),
+    ];
+
     if (routeId === 'perf-my') {
-      const csv = buildPerformanceCsv(
-        ['Employee', 'Period', 'Total', 'Open', 'Completed', 'Verified', 'Overdue', 'Returned', 'Completion %', 'On-Time %'],
-        [
+      return {
+        name: 'My Performance',
+        metadataLines,
+        headers: [
+          'Employee',
+          'Period',
+          'Total',
+          'Open',
+          'Completed',
+          'Verified',
+          'Not Checked',
+          'Early',
+          'On-Time',
+          'Late',
+          'Overdue',
+          'Returned',
+          'Closed But Incomplete',
+          'Completion %',
+          'Early %',
+          'On-Time %',
+        ],
+        rows: [
           [
             actorName,
-            WINDOW_LABELS[dateWindow],
+            activePeriodLabel,
             myMetrics.total,
             myMetrics.open,
             myMetrics.completed,
             myMetrics.verifiedApproved,
+            myMetrics.notChecked,
+            myMetrics.earlyCompleted,
+            myMetrics.onTimeCompleted,
+            myMetrics.lateCompleted,
             myMetrics.overdue,
             myMetrics.returned,
+            myMetrics.rejectedIncomplete,
             myMetrics.completionRate,
+            myMetrics.earlyRate,
             myMetrics.onTimeRate,
           ],
-        ]
-      );
-      triggerCsvDownload(`dusad-my-performance-${todayIso}.csv`, csv);
-      return;
+        ],
+      };
     }
 
     if (routeId === 'perf-employee') {
-      const csv = buildPerformanceCsv(
-        ['Code', 'Employee', 'Department', 'Sub-Department', 'Total', 'Open', 'Overdue', 'Returned', 'Completed', 'Verified', 'Completion %', 'On-Time %'],
-        employeeRows.map((r) => [
+      return {
+        name: 'Employee Performance',
+        metadataLines,
+        headers: [
+          'Code',
+          'Employee',
+          'Department',
+          'Sub-Department',
+          'Total',
+          'Open',
+          'Overdue',
+          'Returned',
+          'Early',
+          'Not Checked',
+          'Closed But Incomplete',
+          'Completed',
+          'Verified',
+          'Completion %',
+          'On-Time %',
+        ],
+        rows: employeeRows.map((r) => [
           r.employeeCode,
           r.name,
           r.departmentName,
@@ -169,20 +225,38 @@ export function PerformanceView({
           r.metrics.open,
           r.metrics.overdue,
           r.metrics.returned,
+          r.metrics.earlyCompleted,
+          r.metrics.notChecked,
+          r.metrics.rejectedIncomplete,
           r.metrics.completed,
           r.metrics.verifiedApproved,
           r.metrics.completionRate,
           r.metrics.onTimeRate,
-        ])
-      );
-      triggerCsvDownload(`dusad-employee-performance-${todayIso}.csv`, csv);
-      return;
+        ]),
+      };
     }
 
     const rows = routeId === 'perf-department' ? departmentRows : company.departments;
-    const csv = buildPerformanceCsv(
-      ['Department', 'Head', 'Active Staff', 'Total Tasks', 'Open', 'Under Review', 'Overdue', 'Completed', 'Verified', 'Completion %', 'On-Time %'],
-      rows.map((r) => [
+    return {
+      name: routeId === 'perf-department' ? 'Department Performance' : 'Company Performance',
+      metadataLines,
+      headers: [
+        'Department',
+        'Head',
+        'Active Staff',
+        'Total Tasks',
+        'Open',
+        'Under Review',
+        'Overdue',
+        'Early',
+        'Not Checked',
+        'Closed But Incomplete',
+        'Completed',
+        'Verified',
+        'Completion %',
+        'On-Time %',
+      ],
+      rows: rows.map((r) => [
         r.departmentName,
         r.headName,
         r.activeStaff,
@@ -190,60 +264,122 @@ export function PerformanceView({
         r.metrics.open,
         r.metrics.underReview,
         r.metrics.overdue,
+        r.metrics.earlyCompleted,
+        r.metrics.notChecked,
+        r.metrics.rejectedIncomplete,
         r.metrics.completed,
         r.metrics.verifiedApproved,
         r.metrics.completionRate,
         r.metrics.onTimeRate,
-      ])
+      ]),
+    };
+  }
+
+  function handleExportCsv() {
+    const sheet = buildExportSheet();
+    const csv = buildPerformanceCsv(
+      sheet.headers,
+      sheet.rows.map((row) => row.map((v) => (v === null || v === undefined ? '' : String(v))))
     );
-    triggerCsvDownload(`dusad-${routeId === 'perf-department' ? 'department' : 'company'}-performance-${todayIso}.csv`, csv);
+    const suffix = routeId.replace('perf-', '');
+    triggerCsvDownload(`dusad-${suffix}-performance-${todayIso}.csv`, csv);
+  }
+
+  function handleExportExcel() {
+    const sheet = buildExportSheet();
+    const sheets: XlsxSheetInput[] = [sheet];
+    if (routeId === 'perf-company') {
+      sheets.push({
+        name: 'Workflow Status',
+        metadataLines: sheet.metadataLines,
+        headers: ['Status', 'Count', 'Share %'],
+        rows: company.statusDistribution.map((s) => [s.label, s.count, s.sharePercent]),
+      });
+    }
+    const suffix = routeId.replace('perf-', '');
+    downloadXlsxWorkbook(`dusad-${suffix}-performance-${todayIso}.xlsx`, sheets);
   }
 
   return (
     <div className="flex flex-col gap-5">
+      {/* Print-only executive header */}
+      <div className="hidden border-b border-sage-500 pb-3 print:block">
+        <p className="font-display text-lg font-bold text-sage-900">
+          {COMPANY_NAME} — {APP_NAME}
+        </p>
+        <p className="text-sm font-semibold text-sage-800">{t(`perf.titles.${routeId}`)}</p>
+        <p className="mt-0.5 text-xs text-sage-700">
+          {t('perf.printMeta', { date: todayIso, period: activePeriodLabel })}
+        </p>
+      </div>
+
       {/* Header Toolbar */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
+      <div className="flex flex-col gap-3 xl:flex-row xl:items-end xl:justify-between">
+        <div className="min-w-0">
           <p className="text-xs font-semibold uppercase tracking-wide text-dusad-green-700">
-            Provisional metrics · {WINDOW_LABELS[dateWindow]}
+            {t('perf.eyebrow', { period: activePeriodLabel })}
           </p>
           <h2 className="mt-0.5 font-display text-xl font-semibold text-sage-900">
-            {meta.title}
+            {t(`perf.titles.${routeId}`)}
           </h2>
-          <p className="mt-1 text-sm text-sage-700">{meta.subtitle}</p>
+          <p className="mt-1 text-sm text-sage-700">{t(`perf.subtitles.${routeId}`)}</p>
         </div>
 
-        <div className="no-print flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
+        <div className="no-print flex w-full shrink-0 flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
           <select
-            aria-label="Select performance date window"
+            aria-label={t('perf.windowAria')}
             value={dateWindow}
             onChange={(e) => setDateWindow(e.target.value as PerformanceDateWindow)}
             className="min-h-10 w-full rounded-lg border border-sage-500 bg-white px-3 text-sm text-sage-900 transition-colors focus:border-brand-green focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none sm:w-auto"
           >
-            <option value="all">All Dates</option>
-            <option value="this_month">This Month</option>
-            <option value="last_30_days">Last 30 Days</option>
+            <option value="all">{t('perf.windows.all')}</option>
+            <option value="this_month">{t('perf.windows.this_month')}</option>
+            <option value="last_30_days">{t('perf.windows.last_30_days')}</option>
+            <option value="custom">{t('perf.windows.custom')}</option>
           </select>
-          <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
-            <Button
-              variant="secondary"
-              size="md"
-              icon={<Download className="h-4 w-4" aria-hidden="true" />}
-              onClick={handleExportCsv}
-              className="w-full sm:w-auto"
-            >
-              Export CSV
-            </Button>
-            <Button
-              variant="secondary"
-              size="md"
-              icon={<Printer className="h-4 w-4" aria-hidden="true" />}
-              onClick={() => window.print()}
-              className="w-full sm:w-auto"
-            >
-              Print
-            </Button>
-          </div>
+          <CustomDateFilter
+            idPrefix="perf-custom-dates"
+            value={customDates}
+            onApply={(next) => {
+              setCustomDates(next);
+              setDateWindow(isCustomDateSelectionActive(next) ? 'custom' : 'all');
+            }}
+            onReset={() => {
+              setCustomDates(createEmptyCustomDateSelection());
+              if (dateWindow === 'custom') {
+                setDateWindow('all');
+              }
+            }}
+            className="min-h-10"
+          />
+          {viewMode === 'metrics' && (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={<Download className="h-3.5 w-3.5" aria-hidden="true" />}
+                onClick={handleExportCsv}
+              >
+                {t('perf.exportCsv')}
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                icon={<FileSpreadsheet className="h-3.5 w-3.5" aria-hidden="true" />}
+                onClick={handleExportExcel}
+              >
+                {t('perf.exportExcel')}
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={<Printer className="h-3.5 w-3.5" aria-hidden="true" />}
+                onClick={() => window.print()}
+              >
+                {t('perf.print')}
+              </Button>
+            </div>
+          )}
         </div>
       </div>
 
@@ -254,563 +390,764 @@ export function PerformanceView({
       >
         <Info className="mt-0.5 h-4 w-4 shrink-0 text-dusad-warm-700" aria-hidden="true" />
         <span>
-          <strong className="font-semibold text-[#7A3B08]">Provisional counts only:</strong> All
-          percentages are calculated directly from fictional browser-side task records (Completion % =
-          Completed ÷ Total; On-Time % = Completed on/before due date ÷ Completed with completion date).
-          Final company appraisal weights and scoring rules are pending management confirmation.
+          <strong className="font-semibold text-[#7A3B08]">{t('perf.noticeStrong')}</strong>{' '}
+          {t('perf.noticeBody')}
         </span>
       </div>
 
-      {/* Role-aware sub-navigation */}
-      <PerformanceSubNav
-        activeRouteId={routeId}
-        currentRole={currentRole}
-        onNavigate={onNavigate}
-      />
+      {/* Role-aware sub-navigation + Mode toggle */}
+      <div className="no-print flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <PerformanceSubNav
+          activeRouteId={routeId}
+          currentRole={currentRole}
+          onNavigate={(next) => {
+            setViewMode('metrics');
+            onNavigate(next);
+          }}
+        />
+        <div
+          role="group"
+          aria-label={t('perf.modeAria')}
+          className="inline-flex shrink-0 overflow-hidden rounded-lg border border-sage-500/80 bg-sage-300/70 p-0.5"
+        >
+          <button
+            type="button"
+            onClick={() => setViewMode('metrics')}
+            className={`inline-flex min-h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors ${
+              viewMode === 'metrics'
+                ? 'bg-white text-dusad-green-700 shadow-xs'
+                : 'text-sage-800 hover:text-sage-900'
+            }`}
+          >
+            <BarChart3 className="h-3.5 w-3.5" aria-hidden="true" />
+            {t('perf.modeMetrics')}
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode('daily')}
+            className={`inline-flex min-h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors ${
+              viewMode === 'daily'
+                ? 'bg-white text-dusad-green-700 shadow-xs'
+                : 'text-sage-800 hover:text-sage-900'
+            }`}
+          >
+            <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
+            {t('perf.modeDaily')}
+          </button>
+        </div>
+      </div>
 
-      {/* MY PERFORMANCE */}
-      {routeId === 'perf-my' && (
+      {viewMode === 'daily' ? (
+        <DailySummaryPanel
+          dataset={dataset}
+          tasksScope={
+            routeId === 'perf-my'
+              ? getTasksAssignedToEmployee(dataset.tasks, actorId)
+              : dataset.tasks
+          }
+          todayIso={todayIso}
+          customDates={dateWindow === 'custom' ? customDates : undefined}
+          departmentId={effectiveDepartmentId === 'all' ? 'All' : effectiveDepartmentId}
+          onOpenTask={onViewTask}
+        />
+      ) : (
         <>
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Surface className="overflow-hidden">
-              <div className="h-[3px] w-full bg-brand-green" aria-hidden="true" />
-              <div className="p-4">
-                <p className="text-xs font-medium text-sage-700">Completion Rate</p>
-                <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-dusad-green-700">
-                  {myMetrics.completionRate}%
-                </p>
-                <p className="mt-0.5 text-[11px] tabular-nums text-sage-700">
-                  {myMetrics.completed} of {myMetrics.total} {myMetrics.total === 1 ? 'task' : 'tasks'}
-                </p>
+          {/* MY PERFORMANCE */}
+          {routeId === 'perf-my' && (
+            <>
+              <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
+                <Surface className="overflow-hidden">
+                  <div className="h-[3px] w-full bg-brand-green" aria-hidden="true" />
+                  <div className="p-4">
+                    <p className="text-xs font-medium text-sage-700">{t('perf.kpi.completionRate')}</p>
+                    <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-dusad-green-700">
+                      {myMetrics.completionRate}%
+                    </p>
+                    <p className="mt-0.5 text-[11px] tabular-nums text-sage-700">
+                      {t('perf.kpi.ofTasks', { done: myMetrics.completed, total: myMetrics.total })}
+                    </p>
+                  </div>
+                </Surface>
+                <Surface className="overflow-hidden">
+                  <div className="h-[3px] w-full bg-brand-lime" aria-hidden="true" />
+                  <div className="p-4">
+                    <p className="text-xs font-medium text-sage-700">{t('perf.kpi.earlyRate')}</p>
+                    <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-dusad-green-700">
+                      {myMetrics.earlyCompleted}
+                    </p>
+                    <p className="mt-0.5 text-[11px] tabular-nums text-sage-700">
+                      {t('perf.kpi.earlySub', {
+                        count: myMetrics.earlyCompleted,
+                        rate: myMetrics.earlyRate,
+                      })}
+                    </p>
+                  </div>
+                </Surface>
+                <Surface className="overflow-hidden">
+                  <div className="h-[3px] w-full bg-brand-lime" aria-hidden="true" />
+                  <div className="p-4">
+                    <p className="text-xs font-medium text-sage-700">{t('perf.kpi.onTimeRate')}</p>
+                    <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-sage-900">
+                      {myMetrics.completed > 0 ? `${myMetrics.onTimeRate}%` : '—'}
+                    </p>
+                    <p className="mt-0.5 text-[11px] tabular-nums text-sage-700">
+                      {t('perf.kpi.onTimeSub', {
+                        onTime: myMetrics.onTimeCompleted,
+                        late: myMetrics.lateCompleted,
+                      })}
+                    </p>
+                  </div>
+                </Surface>
+                <Surface className="overflow-hidden">
+                  <div className="h-[3px] w-full bg-dusad-warm-500" aria-hidden="true" />
+                  <div className="p-4">
+                    <p className="text-xs font-medium text-sage-700">
+                      {t('perf.kpi.verifiedApproved')}
+                    </p>
+                    <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-dusad-warm-700">
+                      {myMetrics.verifiedApproved}
+                    </p>
+                    <p className="mt-0.5 text-[11px] tabular-nums text-sage-700">
+                      {t('perf.kpi.notCheckedSub', { count: myMetrics.notChecked })}
+                    </p>
+                  </div>
+                </Surface>
+                <Surface className="overflow-hidden">
+                  <div className="h-[3px] w-full bg-status-danger" aria-hidden="true" />
+                  <div className="p-4">
+                    <p className="text-xs font-medium text-sage-700">
+                      {t('perf.kpi.overdueReturned')}
+                    </p>
+                    <p
+                      className={`mt-1 font-display text-2xl font-semibold tabular-nums ${
+                        myMetrics.overdue > 0 || myMetrics.returned > 0
+                          ? 'text-status-danger'
+                          : 'text-sage-900'
+                      }`}
+                    >
+                      {myMetrics.overdue} / {myMetrics.returned}
+                    </p>
+                    <p className="mt-0.5 text-[11px] tabular-nums text-sage-700">
+                      {t('perf.kpi.openSub', { count: myMetrics.open })}
+                    </p>
+                  </div>
+                </Surface>
+                <Surface className="overflow-hidden">
+                  <div className="h-[3px] w-full bg-status-danger" aria-hidden="true" />
+                  <div className="p-4">
+                    <p className="text-xs font-medium text-sage-700">
+                      {t('perf.kpi.closedIncompleteLabel')}
+                    </p>
+                    <p
+                      className={`mt-1 font-display text-2xl font-semibold tabular-nums ${
+                        myMetrics.rejectedIncomplete > 0 ? 'text-status-danger' : 'text-sage-900'
+                      }`}
+                    >
+                      {myMetrics.rejectedIncomplete}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-sage-700">
+                      {t('perf.kpi.closedIncompleteSub')}
+                    </p>
+                  </div>
+                </Surface>
               </div>
-            </Surface>
-            <Surface className="overflow-hidden">
-              <div className="h-[3px] w-full bg-brand-lime" aria-hidden="true" />
-              <div className="p-4">
-                <p className="text-xs font-medium text-sage-700">On-Time Rate</p>
-                <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-sage-900">
-                  {myMetrics.completed > 0 ? `${myMetrics.onTimeRate}%` : '—'}
-                </p>
-                <p className="mt-0.5 text-[11px] tabular-nums text-sage-700">
-                  {myMetrics.onTimeCompleted} on time · {myMetrics.lateCompleted} late
-                </p>
-              </div>
-            </Surface>
-            <Surface className="overflow-hidden">
-              <div className="h-[3px] w-full bg-dusad-warm-500" aria-hidden="true" />
-              <div className="p-4">
-                <p className="text-xs font-medium text-sage-700">Verified Approved</p>
-                <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-dusad-warm-700">
-                  {myMetrics.verifiedApproved}
-                </p>
-                <p className="mt-0.5 text-[11px] tabular-nums text-sage-700">
-                  {myMetrics.unverifiedCompleted} unverified
-                </p>
-              </div>
-            </Surface>
-            <Surface className="overflow-hidden">
-              <div className="h-[3px] w-full bg-status-danger" aria-hidden="true" />
-              <div className="p-4">
-                <p className="text-xs font-medium text-sage-700">Overdue / Returned</p>
-                <p
-                  className={`mt-1 font-display text-2xl font-semibold tabular-nums ${
-                    myMetrics.overdue > 0 || myMetrics.returned > 0
-                      ? 'text-status-danger'
-                      : 'text-sage-900'
-                  }`}
-                >
-                  {myMetrics.overdue} / {myMetrics.returned}
-                </p>
-                <p className="mt-0.5 text-[11px] tabular-nums text-sage-700">
-                  {myMetrics.open} open {myMetrics.open === 1 ? 'task' : 'tasks'}
-                </p>
-              </div>
-            </Surface>
-          </div>
 
-          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-            <Surface className="p-5">
-              <h3 className="font-display text-base font-semibold text-sage-900">
-                Completion by Task Category
-              </h3>
-              <p className="mt-0.5 text-xs text-sage-700">
-                Task categories remain independent from recurrence frequency.
-              </p>
-              <div className="mt-4">
-                <HorizontalBarList items={myCategoryBars} />
-              </div>
-            </Surface>
+              <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+                <Surface className="p-5">
+                  <h3 className="font-display text-base font-semibold text-sage-900">
+                    {t('perf.my.categoryTitle')}
+                  </h3>
+                  <p className="mt-0.5 text-xs text-sage-700">{t('perf.my.categorySub')}</p>
+                  <div className="mt-4">
+                    <HorizontalBarList items={myCategoryBars} />
+                  </div>
+                </Surface>
 
-            <Surface className="p-5">
-              <h3 className="font-display text-base font-semibold text-sage-900">
-                My Open &amp; Recent Tasks
-              </h3>
-              <p className="mt-0.5 text-xs text-sage-700">
-                Select any task to inspect or update progress in Task Details.
-              </p>
-              {myTasks.length === 0 ? (
-                <div className="mt-3">
+                <Surface className="p-5">
+                  <h3 className="font-display text-base font-semibold text-sage-900">
+                    {t('perf.my.recentTitle')}
+                  </h3>
+                  <p className="mt-0.5 text-xs text-sage-700">{t('perf.my.recentSub')}</p>
+                  {myTasks.length === 0 ? (
+                    <div className="mt-3">
+                      <EmptyState
+                        title={t('perf.my.emptyTitle')}
+                        description={t('perf.my.emptyDesc')}
+                      />
+                    </div>
+                  ) : (
+                    <ul className="mt-4 divide-y divide-sage-500/45">
+                      {myTasks.slice(0, 6).map((task) => {
+                        const isOverdue = isTaskOverdue(task, todayIso);
+                        return (
+                          <li key={task.id} className="flex items-start justify-between gap-3 py-2.5">
+                            <div className="min-w-0">
+                              <button
+                                type="button"
+                                onClick={() => onViewTask(task)}
+                                className="block max-w-full truncate text-left text-sm font-medium text-sage-900 hover:text-brand-green hover:underline"
+                              >
+                                {task.title}
+                              </button>
+                              <p className="mt-0.5 text-[11px] text-sage-700">
+                                <span className="font-mono">{task.id}</span> · {task.category} ·{' '}
+                                {task.status}
+                              </p>
+                            </div>
+                            <span
+                              className={`shrink-0 font-mono text-xs tabular-nums ${
+                                isOverdue ? 'font-medium text-status-danger' : 'text-sage-700'
+                              }`}
+                            >
+                              {task.dueDate}
+                            </span>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </Surface>
+              </div>
+            </>
+          )}
+
+          {/* EMPLOYEE PERFORMANCE */}
+          {routeId === 'perf-employee' && (
+            <>
+              <Surface className="no-print p-4">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div className="relative">
+                    <label htmlFor="perf-emp-search" className="sr-only">
+                      {t('perf.emp.searchLabel')}
+                    </label>
+                    <Search
+                      className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-sage-700"
+                      aria-hidden="true"
+                    />
+                    <input
+                      id="perf-emp-search"
+                      type="search"
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                      placeholder={t('perf.emp.searchPlaceholder')}
+                      className="min-h-10 w-full rounded-lg border border-sage-500 bg-sage-100 pl-9 pr-3 text-sm text-sage-900 placeholder:text-sage-700/80 transition-colors focus:border-brand-green focus:bg-white focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none"
+                    />
+                  </div>
+
+                  <select
+                    aria-label={t('perf.emp.deptFilterAria')}
+                    value={effectiveDepartmentId}
+                    onChange={(e) => setDepartmentId(e.target.value)}
+                    className="min-h-10 rounded-lg border border-sage-500 bg-white px-3 text-sm text-sage-900 transition-colors focus:border-brand-green focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none"
+                  >
+                    <option value="all">{t('perf.emp.allDepts')}</option>
+                    {dataset.departments.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.name}
+                      </option>
+                    ))}
+                  </select>
+
+                  <select
+                    aria-label={t('perf.emp.sortAria')}
+                    value={empSort}
+                    onChange={(e) =>
+                      setEmpSort(
+                        e.target.value as
+                          | 'completion_desc'
+                          | 'overdue_desc'
+                          | 'on_time_desc'
+                          | 'assigned_desc'
+                      )
+                    }
+                    className="min-h-10 rounded-lg border border-sage-500 bg-white px-3 text-sm text-sage-900 transition-colors focus:border-brand-green focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none"
+                  >
+                    <option value="completion_desc">{t('perf.emp.sortCompletion')}</option>
+                    <option value="overdue_desc">{t('perf.emp.sortOverdue')}</option>
+                    <option value="on_time_desc">{t('perf.emp.sortOnTime')}</option>
+                    <option value="assigned_desc">{t('perf.emp.sortAssigned')}</option>
+                  </select>
+                </div>
+              </Surface>
+
+              <Surface className="overflow-hidden">
+                {employeeRows.length === 0 ? (
                   <EmptyState
-                    title="No tasks in this date window"
-                    description="Switch to All Dates to inspect every task assigned to your demo user."
+                    title={t('perf.emp.emptyTitle')}
+                    description={t('perf.emp.emptyDesc')}
+                    actionLabel={
+                      query.trim() || effectiveDepartmentId !== 'all'
+                        ? t('perf.emp.resetFilters')
+                        : undefined
+                    }
+                    onAction={
+                      query.trim() || effectiveDepartmentId !== 'all'
+                        ? () => {
+                            setQuery('');
+                            setDepartmentId('all');
+                          }
+                        : undefined
+                    }
+                  />
+                ) : (
+                  <>
+                    <div className="hidden overflow-x-auto md:block">
+                      <table className="w-full border-collapse text-left text-sm">
+                        <thead>
+                          <tr className="border-b border-sage-300 bg-sage-100/80 text-xs font-semibold text-sage-800">
+                            <th className="py-3 pl-4 pr-3">{t('perf.emp.colEmployee')}</th>
+                            <th className="px-3 py-3">{t('perf.emp.colDepartment')}</th>
+                            <th className="whitespace-nowrap px-2.5 py-3 text-right">
+                              {t('perf.emp.colAssigned')}
+                            </th>
+                            <th className="whitespace-nowrap px-2.5 py-3 text-right">
+                              {t('perf.emp.colOpenRev')}
+                            </th>
+                            <th className="whitespace-nowrap px-2.5 py-3 text-right">
+                              {t('perf.emp.colOverdue')}
+                            </th>
+                            <th className="whitespace-nowrap px-2.5 py-3 text-right">
+                              {t('perf.emp.colEarly')}
+                            </th>
+                            <th className="whitespace-nowrap px-2.5 py-3 text-right">
+                              {t('perf.emp.colNotChecked')}
+                            </th>
+                            <th className="whitespace-nowrap px-2.5 py-3 text-right">
+                              {t('perf.emp.colClosedInc')}
+                            </th>
+                            <th className="whitespace-nowrap px-2.5 py-3 text-right">
+                              {t('perf.emp.colDoneVer')}
+                            </th>
+                            <th className="whitespace-nowrap py-3 pl-2.5 pr-4 text-right">
+                              {t('perf.emp.colCompletion')}
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-sage-300/70">
+                          {employeeRows.map((row) => (
+                            <tr key={row.employeeId} className="transition-colors hover:bg-sage-100/60">
+                              <td className="py-3 pl-4 pr-3">
+                                <p className="font-medium text-sage-900">{row.name}</p>
+                                <p className="text-[11px] text-sage-700">
+                                  <span className="font-mono">{row.employeeCode}</span> ·{' '}
+                                  {row.designation}
+                                </p>
+                              </td>
+                              <td className="px-3 py-3 text-xs text-sage-800">
+                                {row.departmentName}
+                                {row.subDepartment ? ` / ${row.subDepartment}` : ''}
+                              </td>
+                              <td className="px-2.5 py-3 text-right font-mono text-xs tabular-nums text-sage-900">
+                                {row.metrics.total}
+                              </td>
+                              <td className="px-2.5 py-3 text-right font-mono text-xs tabular-nums text-sage-800">
+                                {row.metrics.open} / {row.metrics.underReview}
+                              </td>
+                              <td
+                                className={`px-2.5 py-3 text-right font-mono text-xs tabular-nums ${
+                                  row.metrics.overdue > 0
+                                    ? 'font-semibold text-status-danger'
+                                    : 'text-sage-700'
+                                }`}
+                              >
+                                {row.metrics.overdue}
+                              </td>
+                              <td className="px-2.5 py-3 text-right font-mono text-xs tabular-nums text-dusad-green-700">
+                                {row.metrics.earlyCompleted}
+                              </td>
+                              <td
+                                className={`px-2.5 py-3 text-right font-mono text-xs tabular-nums ${
+                                  row.metrics.notChecked > 0
+                                    ? 'font-semibold text-dusad-warm-700'
+                                    : 'text-sage-700'
+                                }`}
+                              >
+                                {row.metrics.notChecked}
+                              </td>
+                              <td
+                                className={`px-2.5 py-3 text-right font-mono text-xs tabular-nums ${
+                                  row.metrics.rejectedIncomplete > 0
+                                    ? 'font-semibold text-status-danger'
+                                    : 'text-sage-700'
+                                }`}
+                              >
+                                {row.metrics.rejectedIncomplete}
+                              </td>
+                              <td className="px-2.5 py-3 text-right font-mono text-xs tabular-nums text-sage-900">
+                                {row.metrics.completed} / {row.metrics.verifiedApproved}
+                              </td>
+                              <td className="py-3 pl-2.5 pr-4 text-right font-mono text-xs font-semibold tabular-nums text-dusad-green-700">
+                                {row.metrics.completionRate}%
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    <ul className="divide-y divide-sage-300/70 md:hidden">
+                      {employeeRows.map((row) => (
+                        <li key={row.employeeId} className="p-4">
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <p className="text-sm font-semibold text-sage-900">{row.name}</p>
+                              <p className="text-xs text-sage-700">
+                                {row.departmentName}
+                                {row.subDepartment ? ` / ${row.subDepartment}` : ''}
+                              </p>
+                            </div>
+                            <span className="font-mono text-sm font-semibold tabular-nums text-brand-green">
+                              {row.metrics.completionRate}%
+                            </span>
+                          </div>
+                          <p className="mt-2 font-mono text-xs tabular-nums text-sage-700">
+                            {t('perf.emp.colAssigned')} {row.metrics.total} ·{' '}
+                            {t('perf.emp.colOverdue')}{' '}
+                            <span
+                              className={
+                                row.metrics.overdue > 0 ? 'font-semibold text-status-danger' : ''
+                              }
+                            >
+                              {row.metrics.overdue}
+                            </span>{' '}
+                            · {t('perf.emp.colEarly')} {row.metrics.earlyCompleted} ·{' '}
+                            {t('perf.emp.colNotChecked')} {row.metrics.notChecked} ·{' '}
+                            {t('perf.emp.colClosedInc')} {row.metrics.rejectedIncomplete}
+                          </p>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+              </Surface>
+            </>
+          )}
+
+          {/* DEPARTMENT PERFORMANCE */}
+          {routeId === 'perf-department' && (
+            <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
+              <Surface className="p-5 xl:col-span-5">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0">
+                    <h3 className="font-display text-base font-semibold text-sage-900">
+                      {t('perf.dept.chartTitle')}
+                    </h3>
+                    <p className="mt-0.5 text-xs text-sage-700">{t('perf.dept.chartSub')}</p>
+                  </div>
+                  <select
+                    aria-label={t('perf.dept.sortAria')}
+                    value={deptSort}
+                    onChange={(e) =>
+                      setDeptSort(
+                        e.target.value as 'completion_desc' | 'overdue_desc' | 'open_desc'
+                      )
+                    }
+                    className="no-print min-h-9 w-full rounded-lg border border-sage-500 bg-white px-2.5 text-xs text-sage-900 transition-colors focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20 sm:w-auto sm:shrink-0"
+                  >
+                    <option value="completion_desc">{t('perf.dept.sortCompletion')}</option>
+                    <option value="overdue_desc">{t('perf.dept.sortOverdue')}</option>
+                    <option value="open_desc">{t('perf.dept.sortOpen')}</option>
+                  </select>
+                </div>
+                <div className="mt-4">
+                  <HorizontalBarList
+                    items={departmentRows.map((d) => ({
+                      id: d.departmentId,
+                      label: d.departmentName,
+                      sublabel: `${d.metrics.completed}/${d.metrics.total} · ${d.metrics.earlyCompleted} early · ${d.metrics.notChecked} not checked · ${d.metrics.rejectedIncomplete} inc.`,
+                      valueText: `${d.metrics.completionRate}%`,
+                      percent: d.metrics.completionRate,
+                      tone:
+                        d.metrics.overdue > 0
+                          ? 'gold'
+                          : d.metrics.completionRate >= 50
+                            ? 'green'
+                            : 'info',
+                    }))}
                   />
                 </div>
-              ) : (
-                <ul className="mt-4 divide-y divide-sage-500/45">
-                  {myTasks.slice(0, 6).map((task) => {
-                    const isOverdue = isTaskOverdue(task, todayIso);
-                    return (
-                      <li key={task.id} className="flex items-start justify-between gap-3 py-2.5">
-                        <div className="min-w-0">
-                          <button
-                            type="button"
-                            onClick={() => onViewTask(task)}
-                            className="block max-w-full truncate text-left text-sm font-medium text-sage-900 hover:text-brand-green hover:underline"
-                          >
-                            {task.title}
-                          </button>
-                          <p className="mt-0.5 text-[11px] text-sage-700">
-                            <span className="font-mono">{task.id}</span> · {task.category} · {task.status}
-                          </p>
-                        </div>
-                        <span
-                          className={`shrink-0 font-mono text-xs tabular-nums ${
-                            isOverdue ? 'font-medium text-status-danger' : 'text-sage-700'
-                          }`}
-                        >
-                          {task.dueDate}
-                        </span>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </Surface>
-          </div>
-        </>
-      )}
+              </Surface>
 
-      {/* EMPLOYEE PERFORMANCE */}
-      {routeId === 'perf-employee' && (
-        <>
-          <Surface className="no-print p-4">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div className="relative">
-                <label htmlFor="perf-emp-search" className="sr-only">
-                  Search employees
-                </label>
-                <Search
-                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-sage-700"
-                  aria-hidden="true"
-                />
-                <input
-                  id="perf-emp-search"
-                  type="search"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Search employee, code, role…"
-                  className="min-h-10 w-full rounded-lg border border-sage-500 bg-sage-100 pl-9 pr-3 text-sm text-sage-900 placeholder:text-sage-700/80 transition-colors focus:border-brand-green focus:bg-white focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none"
-                />
-              </div>
-
-              <select
-                aria-label="Filter employees by department"
-                value={effectiveDepartmentId}
-                onChange={(e) => setDepartmentId(e.target.value)}
-                className="min-h-10 rounded-lg border border-sage-500 bg-white px-3 text-sm text-sage-900 transition-colors focus:border-brand-green focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none"
-              >
-                <option value="all">All Departments</option>
-                {dataset.departments.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.name}
-                  </option>
-                ))}
-              </select>
-
-              <select
-                aria-label="Sort employee performance"
-                value={empSort}
-                onChange={(e) =>
-                  setEmpSort(
-                    e.target.value as 'completion_desc' | 'overdue_desc' | 'on_time_desc' | 'assigned_desc'
-                  )
-                }
-                className="min-h-10 rounded-lg border border-sage-500 bg-white px-3 text-sm text-sage-900 transition-colors focus:border-brand-green focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none"
-              >
-                <option value="completion_desc">Sort: Completion Rate</option>
-                <option value="overdue_desc">Sort: Highest Overdue</option>
-                <option value="on_time_desc">Sort: On-Time Rate</option>
-                <option value="assigned_desc">Sort: Most Assigned</option>
-              </select>
-            </div>
-          </Surface>
-
-          <Surface className="overflow-hidden">
-            {employeeRows.length === 0 ? (
-              <EmptyState
-                title="No employees match these filters"
-                description="Try clearing the search query or selecting All Departments."
-                actionLabel={
-                  query.trim() || effectiveDepartmentId !== 'all' ? 'Reset filters' : undefined
-                }
-                onAction={
-                  query.trim() || effectiveDepartmentId !== 'all'
-                    ? () => {
-                        setQuery('');
-                        setDepartmentId('all');
-                      }
-                    : undefined
-                }
-              />
-            ) : (
-              <>
-                <div className="hidden overflow-x-auto md:block">
+              <Surface className="overflow-hidden xl:col-span-7">
+                <div className="border-b border-sage-500/60 px-5 py-4">
+                  <h3 className="font-display text-base font-semibold text-sage-900">
+                    {t('perf.dept.tableTitle')}
+                  </h3>
+                  <p className="mt-0.5 text-xs text-sage-700">{t('perf.dept.tableSub')}</p>
+                </div>
+                <div className="overflow-x-auto">
                   <table className="w-full border-collapse text-left text-sm">
                     <thead>
-                      <tr className="border-b border-sage-300 bg-sage-100/80 text-xs font-semibold text-sage-800">
-                        <th className="pl-4 pr-3 py-3">Employee</th>
-                        <th className="px-3 py-3">Department</th>
-                        <th className="whitespace-nowrap px-3 py-3 text-right">Assigned</th>
-                        <th className="whitespace-nowrap px-3 py-3 text-right">Open / Rev.</th>
-                        <th className="whitespace-nowrap px-3 py-3 text-right">Overdue</th>
-                        <th className="whitespace-nowrap px-3 py-3 text-right">Done / Ver.</th>
-                        <th className="whitespace-nowrap pl-3 pr-4 py-3 text-right">Completion</th>
+                      <tr className="border-b border-sage-500/70 bg-sage-100/90 text-xs font-semibold text-sage-800">
+                        <th className="py-2.5 pl-5 pr-2">{t('perf.dept.colDepartment')}</th>
+                        <th className="px-2 py-2.5 text-right">{t('perf.dept.colStaff')}</th>
+                        <th className="px-2 py-2.5 text-right">{t('perf.dept.colOpen')}</th>
+                        <th className="px-2 py-2.5 text-right">{t('perf.dept.colEarly')}</th>
+                        <th className="px-2 py-2.5 text-right">{t('perf.dept.colNotChecked')}</th>
+                        <th className="px-2 py-2.5 text-right">{t('perf.dept.colClosedInc')}</th>
+                        <th className="px-2 py-2.5 text-right">{t('perf.dept.colOverdue')}</th>
+                        <th className="py-2.5 pl-2 pr-5 text-right">{t('perf.dept.colDoneVer')}</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-sage-300/70">
-                      {employeeRows.map((row) => (
-                        <tr key={row.employeeId} className="transition-colors hover:bg-sage-100/60">
-                          <td className="pl-4 pr-3 py-3">
-                            <p className="font-medium text-sage-900">{row.name}</p>
-                            <p className="text-[11px] text-sage-700">
-                              <span className="font-mono">{row.employeeCode}</span> · {row.designation}
-                            </p>
+                    <tbody className="divide-y divide-sage-500/50">
+                      {departmentRows.map((row) => (
+                        <tr key={row.departmentId} className="transition-colors hover:bg-sage-100/70">
+                          <td className="py-2.5 pl-5 pr-2">
+                            <p className="text-xs font-medium text-sage-900">{row.departmentName}</p>
+                            <p className="text-[11px] text-sage-700">{row.headName}</p>
                           </td>
-                          <td className="px-3 py-3 text-xs text-sage-800">
-                            {row.departmentName}
-                            {row.subDepartment ? ` / ${row.subDepartment}` : ''}
+                          <td className="px-2 py-2.5 text-right font-mono text-xs tabular-nums text-sage-800">
+                            {row.activeStaff}
                           </td>
-                          <td className="px-3 py-3 text-right font-mono text-xs tabular-nums text-sage-900">
-                            {row.metrics.total}
+                          <td className="px-2 py-2.5 text-right font-mono text-xs tabular-nums text-sage-800">
+                            {row.metrics.open}
                           </td>
-                          <td className="px-3 py-3 text-right font-mono text-xs tabular-nums text-sage-800">
-                            {row.metrics.open} / {row.metrics.underReview}
+                          <td className="px-2 py-2.5 text-right font-mono text-xs tabular-nums text-dusad-green-700">
+                            {row.metrics.earlyCompleted}
                           </td>
                           <td
-                            className={`px-3 py-3 text-right font-mono text-xs tabular-nums ${
-                              row.metrics.overdue > 0 ? 'font-semibold text-status-danger' : 'text-sage-700'
+                            className={`px-2 py-2.5 text-right font-mono text-xs tabular-nums ${
+                              row.metrics.notChecked > 0
+                                ? 'font-semibold text-dusad-warm-700'
+                                : 'text-sage-700'
+                            }`}
+                          >
+                            {row.metrics.notChecked}
+                          </td>
+                          <td
+                            className={`px-2 py-2.5 text-right font-mono text-xs tabular-nums ${
+                              row.metrics.rejectedIncomplete > 0
+                                ? 'font-semibold text-status-danger'
+                                : 'text-sage-700'
+                            }`}
+                          >
+                            {row.metrics.rejectedIncomplete}
+                          </td>
+                          <td
+                            className={`px-2 py-2.5 text-right font-mono text-xs tabular-nums ${
+                              row.metrics.overdue > 0
+                                ? 'font-semibold text-status-danger'
+                                : 'text-sage-700'
                             }`}
                           >
                             {row.metrics.overdue}
                           </td>
-                          <td className="px-3 py-3 text-right font-mono text-xs tabular-nums text-sage-900">
+                          <td className="py-2.5 pl-2 pr-5 text-right font-mono text-xs tabular-nums text-dusad-green-700">
                             {row.metrics.completed} / {row.metrics.verifiedApproved}
-                          </td>
-                          <td className="pl-3 pr-4 py-3 text-right font-mono text-xs font-semibold tabular-nums text-dusad-green-700">
-                            {row.metrics.completionRate}%
                           </td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
                 </div>
+              </Surface>
+            </div>
+          )}
 
-                <ul className="divide-y divide-sage-300/70 md:hidden">
-                  {employeeRows.map((row) => (
-                    <li key={row.employeeId} className="p-4">
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <p className="text-sm font-semibold text-sage-900">{row.name}</p>
-                          <p className="text-xs text-sage-700">
-                            {row.departmentName}
-                            {row.subDepartment ? ` / ${row.subDepartment}` : ''}
-                          </p>
-                        </div>
-                        <span className="font-mono text-sm font-semibold tabular-nums text-brand-green">
-                          {row.metrics.completionRate}%
-                        </span>
-                      </div>
-                      <p className="mt-2 font-mono text-xs tabular-nums text-sage-700">
-                        Total {row.metrics.total} · Open {row.metrics.open} · Overdue{' '}
-                        <span className={row.metrics.overdue > 0 ? 'font-semibold text-status-danger' : ''}>
-                          {row.metrics.overdue}
-                        </span>{' '}
-                        · Done {row.metrics.completed} ({row.metrics.verifiedApproved} verified)
-                      </p>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-          </Surface>
-        </>
-      )}
-
-      {/* DEPARTMENT PERFORMANCE */}
-      {routeId === 'perf-department' && (
-        <>
-          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-            <Surface className="p-5">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="min-w-0">
-                  <h3 className="font-display text-base font-semibold text-sage-900">
-                    Completion Rate by Department
-                  </h3>
-                  <p className="mt-0.5 text-xs text-sage-700">
-                    Calculated from tasks assigned to each department.
-                  </p>
-                </div>
-                <select
-                  aria-label="Sort departments"
-                  value={deptSort}
-                  onChange={(e) =>
-                    setDeptSort(e.target.value as 'completion_desc' | 'overdue_desc' | 'open_desc')
-                  }
-                  className="no-print min-h-9 w-full rounded-lg border border-sage-500 bg-white px-2.5 text-xs text-sage-900 transition-colors focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20 sm:w-auto sm:shrink-0"
-                >
-                  <option value="completion_desc">Completion %</option>
-                  <option value="overdue_desc">Overdue Count</option>
-                  <option value="open_desc">Open Workload</option>
-                </select>
-              </div>
-              <div className="mt-4">
-                <HorizontalBarList
-                  items={departmentRows.map((d) => ({
-                    id: d.departmentId,
-                    label: d.departmentName,
-                    sublabel: `${d.metrics.completed}/${d.metrics.total} completed · ${d.metrics.overdue} overdue`,
-                    valueText: `${d.metrics.completionRate}%`,
-                    percent: d.metrics.completionRate,
-                    tone:
-                      d.metrics.overdue > 0
-                        ? 'gold'
-                        : d.metrics.completionRate >= 50
-                        ? 'green'
-                        : 'info',
-                  }))}
-                />
-              </div>
-            </Surface>
-
-            <Surface className="overflow-hidden">
-              <div className="border-b border-sage-500/60 px-5 py-4">
-                <h3 className="font-display text-base font-semibold text-sage-900">
-                  Department Summary Table
-                </h3>
-                <p className="mt-0.5 text-xs text-sage-700">
-                  Includes active headcount and verified vs. submitted completions.
-                </p>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full border-collapse text-left text-sm">
-                  <thead>
-                    <tr className="border-b border-sage-500/70 bg-sage-100/90 text-xs font-semibold text-sage-800">
-                      <th className="pl-5 pr-2 py-2.5">Department</th>
-                      <th className="px-2 py-2.5 text-right">Staff</th>
-                      <th className="px-2 py-2.5 text-right">Open</th>
-                      <th className="px-2 py-2.5 text-right">Overdue</th>
-                      <th className="pl-2 pr-5 py-2.5 text-right">Done / Ver.</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-sage-500/50">
-                    {departmentRows.map((row) => (
-                      <tr key={row.departmentId} className="transition-colors hover:bg-sage-100/70">
-                        <td className="pl-5 pr-2 py-2.5">
-                          <p className="text-xs font-medium text-sage-900">{row.departmentName}</p>
-                          <p className="text-[11px] text-sage-700">{row.headName}</p>
-                        </td>
-                        <td className="px-2 py-2.5 text-right font-mono text-xs tabular-nums text-sage-800">
-                          {row.activeStaff}
-                        </td>
-                        <td className="px-2 py-2.5 text-right font-mono text-xs tabular-nums text-sage-800">
-                          {row.metrics.open}
-                        </td>
-                        <td
-                          className={`px-2 py-2.5 text-right font-mono text-xs tabular-nums ${
-                            row.metrics.overdue > 0 ? 'font-semibold text-status-danger' : 'text-sage-700'
-                          }`}
-                        >
-                          {row.metrics.overdue}
-                        </td>
-                        <td className="pl-2 pr-5 py-2.5 text-right font-mono text-xs tabular-nums text-dusad-green-700">
-                          {row.metrics.completed} / {row.metrics.verifiedApproved}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </Surface>
-          </div>
-        </>
-      )}
-
-      {/* COMPANY PERFORMANCE */}
-      {routeId === 'perf-company' && (
-        <>
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Surface className="overflow-hidden">
-              <div className="h-[3px] w-full bg-brand-green" aria-hidden="true" />
-              <div className="p-4">
-                <p className="text-xs font-medium text-sage-700">Company Completion</p>
-                <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-dusad-green-700">
-                  {company.totals.completionRate}%
-                </p>
-                <p className="mt-0.5 text-[11px] tabular-nums text-sage-700">
-                  {company.totals.completed} of {company.totals.total}{' '}
-                  {company.totals.total === 1 ? 'task' : 'tasks'}
-                </p>
-              </div>
-            </Surface>
-            <Surface className="overflow-hidden">
-              <div className="h-[3px] w-full bg-brand-lime" aria-hidden="true" />
-              <div className="p-4">
-                <p className="text-xs font-medium text-sage-700">Verification Rate</p>
-                <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-sage-900">
-                  {company.totals.verificationRate}%
-                </p>
-                <p className="mt-0.5 text-[11px] tabular-nums text-sage-700">
-                  {company.totals.verifiedApproved} verified · {company.totals.unverifiedCompleted} pending
-                </p>
-              </div>
-            </Surface>
-            <Surface className="overflow-hidden">
-              <div className="h-[3px] w-full bg-dusad-warm-500" aria-hidden="true" />
-              <div className="p-4">
-                <p className="text-xs font-medium text-sage-700">Under Review</p>
-                <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-dusad-warm-700">
-                  {company.totals.underReview}
-                </p>
-                <p className="mt-0.5 text-[11px] tabular-nums text-sage-700">
-                  {company.totals.returned} returned
-                </p>
-              </div>
-            </Surface>
-            <Surface className="overflow-hidden">
-              <div className="h-[3px] w-full bg-status-danger" aria-hidden="true" />
-              <div className="p-4">
-                <p className="text-xs font-medium text-sage-700">Overdue Tasks</p>
-                <p
-                  className={`mt-1 font-display text-2xl font-semibold tabular-nums ${
-                    company.totals.overdue > 0 ? 'text-status-danger' : 'text-sage-900'
-                  }`}
-                >
-                  {company.totals.overdue}
-                </p>
-                <p className="mt-0.5 text-[11px] tabular-nums text-sage-700">
-                  {company.totals.open} total open
-                </p>
-              </div>
-            </Surface>
-          </div>
-
-          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-            <Surface className="p-5">
-              <h3 className="font-display text-base font-semibold text-sage-900">
-                Workflow Status Distribution
-              </h3>
-              <p className="mt-0.5 text-xs text-sage-700">
-                Live breakdown across all 7 workflow states.
-              </p>
-              <div className="mt-4">
-                <HorizontalBarList
-                  items={company.statusDistribution.map((s) => ({
-                    id: s.label,
-                    label: s.label,
-                    valueText: `${s.count} (${s.sharePercent}%)`,
-                    percent: s.sharePercent,
-                    tone: s.tone,
-                  }))}
-                />
-              </div>
-            </Surface>
-
-            <Surface className="p-5">
-              <h3 className="font-display text-base font-semibold text-sage-900">
-                Department Completion Comparison
-              </h3>
-              <p className="mt-0.5 text-xs text-sage-700">
-                Share of completed tasks within each department.
-              </p>
-              <div className="mt-4">
-                <HorizontalBarList
-                  items={company.departments.map((d) => ({
-                    id: d.departmentId,
-                    label: d.departmentName,
-                    sublabel: `${d.metrics.total} ${d.metrics.total === 1 ? 'task' : 'tasks'} · ${d.metrics.overdue} overdue`,
-                    valueText: `${d.metrics.completionRate}%`,
-                    percent: d.metrics.completionRate,
-                    tone: d.metrics.overdue > 0 ? 'gold' : 'green',
-                  }))}
-                />
-              </div>
-            </Surface>
-
-            <Surface className="p-5">
-              <h3 className="font-display text-base font-semibold text-sage-900">
-                Priority &amp; Category Mix
-              </h3>
-              <p className="mt-0.5 text-xs text-sage-700">
-                Approved priority levels (High, Medium, Low) and task categories.
-              </p>
-              <div className="mt-4 grid grid-cols-1 gap-6 sm:grid-cols-2">
-                <HorizontalBarList
-                  items={company.priorityDistribution.map((p) => ({
-                    id: p.label,
-                    label: p.label.replace(' Priority', ''),
-                    valueText: `${p.count}`,
-                    percent: p.sharePercent,
-                    tone: p.tone,
-                  }))}
-                />
-                <HorizontalBarList
-                  items={company.categoryDistribution.map((c) => ({
-                    id: c.label,
-                    label: c.label,
-                    valueText: `${c.count}`,
-                    percent: c.sharePercent,
-                    tone: c.tone,
-                  }))}
-                />
-              </div>
-            </Surface>
-
-            <Surface className="p-5">
-              <h3 className="font-display text-base font-semibold text-sage-900">
-                Follow-Up Attention List
-              </h3>
-              <p className="mt-0.5 text-xs text-sage-700">
-                Employees with overdue or returned tasks requiring coordination.
-              </p>
-              {company.attentionEmployees.length === 0 ? (
-                <p className="mt-4 text-sm text-sage-700">
-                  No employees currently have overdue or returned items.
-                </p>
-              ) : (
-                <ul className="mt-4 divide-y divide-sage-500/45">
-                  {company.attentionEmployees.slice(0, 6).map((row) => (
-                    <li
-                      key={row.employeeId}
-                      className="flex items-center justify-between gap-3 py-2.5 text-xs"
+          {/* COMPANY PERFORMANCE */}
+          {routeId === 'perf-company' && (
+            <>
+              <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
+                <Surface className="overflow-hidden">
+                  <div className="h-[3px] w-full bg-brand-green" aria-hidden="true" />
+                  <div className="p-4">
+                    <p className="text-xs font-medium text-sage-700">
+                      {t('perf.kpi.companyCompletion')}
+                    </p>
+                    <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-dusad-green-700">
+                      {company.totals.completionRate}%
+                    </p>
+                    <p className="mt-0.5 text-[11px] tabular-nums text-sage-700">
+                      {t('perf.kpi.ofTasks', {
+                        done: company.totals.completed,
+                        total: company.totals.total,
+                      })}
+                    </p>
+                  </div>
+                </Surface>
+                <Surface className="overflow-hidden">
+                  <div className="h-[3px] w-full bg-brand-lime" aria-hidden="true" />
+                  <div className="p-4">
+                    <p className="text-xs font-medium text-sage-700">{t('perf.kpi.earlyRate')}</p>
+                    <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-dusad-green-700">
+                      {company.totals.earlyCompleted}
+                    </p>
+                    <p className="mt-0.5 text-[11px] tabular-nums text-sage-700">
+                      {t('perf.kpi.earlySub', {
+                        count: company.totals.earlyCompleted,
+                        rate: company.totals.earlyRate,
+                      })}
+                    </p>
+                  </div>
+                </Surface>
+                <Surface className="overflow-hidden">
+                  <div className="h-[3px] w-full bg-brand-lime" aria-hidden="true" />
+                  <div className="p-4">
+                    <p className="text-xs font-medium text-sage-700">
+                      {t('perf.kpi.verificationRate')}
+                    </p>
+                    <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-sage-900">
+                      {company.totals.verificationRate}%
+                    </p>
+                    <p className="mt-0.5 text-[11px] tabular-nums text-sage-700">
+                      {t('perf.kpi.verifiedPendingSub', {
+                        verified: company.totals.verifiedApproved,
+                        pending: company.totals.notChecked,
+                      })}
+                    </p>
+                  </div>
+                </Surface>
+                <Surface className="overflow-hidden">
+                  <div className="h-[3px] w-full bg-dusad-warm-500" aria-hidden="true" />
+                  <div className="p-4">
+                    <p className="text-xs font-medium text-sage-700">{t('perf.kpi.underReview')}</p>
+                    <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-dusad-warm-700">
+                      {company.totals.underReview}
+                    </p>
+                    <p className="mt-0.5 text-[11px] tabular-nums text-sage-700">
+                      {t('perf.kpi.returnedSub', { count: company.totals.returned })}
+                    </p>
+                  </div>
+                </Surface>
+                <Surface className="overflow-hidden">
+                  <div className="h-[3px] w-full bg-status-danger" aria-hidden="true" />
+                  <div className="p-4">
+                    <p className="text-xs font-medium text-sage-700">{t('perf.kpi.overdueTasks')}</p>
+                    <p
+                      className={`mt-1 font-display text-2xl font-semibold tabular-nums ${
+                        company.totals.overdue > 0 ? 'text-status-danger' : 'text-sage-900'
+                      }`}
                     >
-                      <div className="min-w-0">
-                        <p className="truncate font-medium text-sage-900">{row.name}</p>
-                        <p className="truncate text-[11px] text-sage-700">
-                          {row.departmentName}
-                        </p>
-                      </div>
-                      <div className="shrink-0 font-mono tabular-nums text-sage-800">
-                        <span className="font-semibold text-status-danger">
-                          {row.metrics.overdue} overdue
-                        </span>{' '}
-                        · {row.metrics.returned} returned
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Surface>
-          </div>
+                      {company.totals.overdue}
+                    </p>
+                    <p className="mt-0.5 text-[11px] tabular-nums text-sage-700">
+                      {t('perf.kpi.totalOpenSub', { count: company.totals.open })}
+                    </p>
+                  </div>
+                </Surface>
+                <Surface className="overflow-hidden">
+                  <div className="h-[3px] w-full bg-status-danger" aria-hidden="true" />
+                  <div className="p-4">
+                    <p className="text-xs font-medium text-sage-700">
+                      {t('perf.kpi.closedIncompleteLabel')}
+                    </p>
+                    <p
+                      className={`mt-1 font-display text-2xl font-semibold tabular-nums ${
+                        company.totals.rejectedIncomplete > 0
+                          ? 'text-status-danger'
+                          : 'text-sage-900'
+                      }`}
+                    >
+                      {company.totals.rejectedIncomplete}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-sage-700">
+                      {t('perf.kpi.closedIncompleteSub')}
+                    </p>
+                  </div>
+                </Surface>
+              </div>
+
+              <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+                <Surface className="p-5">
+                  <h3 className="font-display text-base font-semibold text-sage-900">
+                    {t('perf.company.statusTitle')}
+                  </h3>
+                  <p className="mt-0.5 text-xs text-sage-700">{t('perf.company.statusSub')}</p>
+                  <div className="mt-4">
+                    <HorizontalBarList
+                      items={company.statusDistribution.map((s) => ({
+                        id: s.label,
+                        label: s.label,
+                        valueText: `${s.count} (${s.sharePercent}%)`,
+                        percent: s.sharePercent,
+                        tone: s.tone,
+                      }))}
+                    />
+                  </div>
+                </Surface>
+
+                <Surface className="p-5">
+                  <h3 className="font-display text-base font-semibold text-sage-900">
+                    {t('perf.company.deptTitle')}
+                  </h3>
+                  <p className="mt-0.5 text-xs text-sage-700">{t('perf.company.deptSub')}</p>
+                  <div className="mt-4">
+                    <HorizontalBarList
+                      items={company.departments.map((d) => ({
+                        id: d.departmentId,
+                        label: d.departmentName,
+                        sublabel: `${d.metrics.total} tasks · ${d.metrics.overdue} overdue · ${d.metrics.notChecked} not checked`,
+                        valueText: `${d.metrics.completionRate}%`,
+                        percent: d.metrics.completionRate,
+                        tone: d.metrics.overdue > 0 ? 'gold' : 'green',
+                      }))}
+                    />
+                  </div>
+                </Surface>
+
+                <Surface className="p-5">
+                  <h3 className="font-display text-base font-semibold text-sage-900">
+                    {t('perf.company.mixTitle')}
+                  </h3>
+                  <p className="mt-0.5 text-xs text-sage-700">{t('perf.company.mixSub')}</p>
+                  <div className="mt-4 grid grid-cols-1 gap-6 sm:grid-cols-2">
+                    <HorizontalBarList
+                      items={company.priorityDistribution.map((p) => ({
+                        id: p.label,
+                        label: p.label.replace(' Priority', ''),
+                        valueText: `${p.count}`,
+                        percent: p.sharePercent,
+                        tone: p.tone,
+                      }))}
+                    />
+                    <HorizontalBarList
+                      items={company.categoryDistribution.map((c) => ({
+                        id: c.label,
+                        label: t(`taskMeta.category.${c.label}`),
+                        valueText: `${c.count}`,
+                        percent: c.sharePercent,
+                        tone: c.tone,
+                      }))}
+                    />
+                  </div>
+                </Surface>
+
+                <Surface className="p-5">
+                  <h3 className="font-display text-base font-semibold text-sage-900">
+                    {t('perf.company.attentionTitle')}
+                  </h3>
+                  <p className="mt-0.5 text-xs text-sage-700">{t('perf.company.attentionSub')}</p>
+                  {company.attentionEmployees.length === 0 ? (
+                    <p className="mt-4 text-sm text-sage-700">
+                      {t('perf.company.attentionEmpty')}
+                    </p>
+                  ) : (
+                    <ul className="mt-4 divide-y divide-sage-500/45">
+                      {company.attentionEmployees.slice(0, 6).map((row) => (
+                        <li
+                          key={row.employeeId}
+                          className="flex items-center justify-between gap-3 py-2.5 text-xs"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate font-medium text-sage-900">{row.name}</p>
+                            <p className="truncate text-[11px] text-sage-700">
+                              {row.departmentName}
+                            </p>
+                          </div>
+                          <div className="shrink-0 font-mono tabular-nums text-sage-800">
+                            <span className="font-semibold text-status-danger">
+                              {row.metrics.overdue} overdue
+                            </span>{' '}
+                            · {row.metrics.returned} returned
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </Surface>
+              </div>
+            </>
+          )}
         </>
       )}
     </div>

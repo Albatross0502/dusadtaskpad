@@ -102,3 +102,61 @@ test('daysBetweenIso handles malformed dates and submitted preset excludes close
   assert.equal(submitted.some((t) => t.id === 'TSK-101'), false);
 });
 
+test('supports not_checked, closed_incomplete, early_completed presets, Timeliness column, and customDates', () => {
+  const dataset = createDemoDataset(FIXED_TODAY);
+  const augmented = dataset.tasks.map((t, idx) => {
+    if (idx === 0) {
+      return {
+        ...t,
+        status: 'Completed' as const,
+        dueDate: '2026-12-26',
+        completedAt: '2026-12-20',
+        verifiedApproved: false,
+        closedIncomplete: false,
+      };
+    }
+    if (idx === 1) {
+      return {
+        ...t,
+        status: 'On Hold' as const,
+        dueDate: '2026-12-22',
+        closedIncomplete: true,
+        closedReason: 'Vendor postponed shipment',
+      };
+    }
+    return t;
+  });
+
+  const base = getDefaultReportFilters();
+  const notChecked = filterTasksForReport(augmented, dataset, { ...base, preset: 'not_checked' });
+  assert.ok(notChecked.some((t) => t.id === augmented[0].id));
+  assert.ok(notChecked.every((t) => t.status === 'Completed' && !t.verifiedApproved));
+
+  const early = filterTasksForReport(augmented, dataset, { ...base, preset: 'early_completed' });
+  assert.ok(early.some((t) => t.id === augmented[0].id));
+
+  const closedInc = filterTasksForReport(augmented, dataset, { ...base, preset: 'closed_incomplete' });
+  assert.equal(closedInc.length, 1);
+  assert.equal(closedInc[0].id, augmented[1].id);
+
+  const csv = buildTasksCsv(dataset, [augmented[0], augmented[1]]);
+  assert.ok(csv.includes('Timeliness'));
+  assert.ok(csv.includes('Not Checked'));
+  assert.ok(csv.includes('Early'));
+  assert.ok(csv.includes('Closed But Incomplete'));
+
+  const customFiltered = filterTasksForReport(augmented, dataset, {
+    ...base,
+    customDates: {
+      ranges: [],
+      dates: ['2026-12-22', '2026-12-26'],
+    },
+  });
+  assert.ok(customFiltered.every((t) => t.dueDate === '2026-12-22' || t.dueDate === '2026-12-26'));
+  assert.ok(customFiltered.some((t) => t.id === augmented[0].id));
+  assert.ok(customFiltered.some((t) => t.id === augmented[1].id));
+
+  const queueRows = getApprovalQueueReportRows(dataset, augmented, base);
+  assert.ok(queueRows.some((r) => r.queueState === 'Closed But Incomplete'));
+});
+

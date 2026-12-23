@@ -20,6 +20,7 @@ import {
   type NotificationPrefs,
 } from './communication';
 import { getLinkedDocumentsList, resolveAttachmentStorageKind } from './documents';
+import { getTaskTemplatesList } from './planning';
 import { getTaskAttachments } from './taskWorkspace';
 import { DATASET_STORAGE_KEY, normalizeDataset } from './tasks';
 
@@ -57,6 +58,7 @@ export interface DatasetRecordSummary {
   employees: number;
   departments: number;
   recurringTemplates: number;
+  taskTemplates: number;
   comments: number;
   attachmentsTotal: number;
   attachmentsLocal: number;
@@ -229,6 +231,7 @@ export function summarizeDatasetCounts(dataset: DemoDataset): DatasetRecordSumma
     employees: dataset.employees.length,
     departments: dataset.departments.length,
     recurringTemplates: dataset.recurringTemplates.length,
+    taskTemplates: getTaskTemplatesList(dataset).length,
     comments: dataset.comments.length,
     attachmentsTotal,
     attachmentsLocal,
@@ -375,6 +378,7 @@ export function parseAndValidateBackupJson(
           : 'Unknown user',
       dataset: {
         ...normalisedDataset,
+        taskTemplates: getTaskTemplatesList(normalisedDataset),
         linkedDocuments: normalisedDataset.linkedDocuments ?? [],
       },
       permissionMatrix: sanitizePermissionMatrix(candidate.permissionMatrix),

@@ -21,10 +21,12 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Paperclip,
+  Plus,
   Search,
   Settings,
   ShieldCheck,
   UserCheck,
+  WifiOff,
   X,
 } from 'lucide-react';
 import { APP_NAME, COMPANY_NAME } from '../../constants/foundation';
@@ -32,12 +34,16 @@ import { DEMO_USERS } from '../../constants/demoUsers';
 import { useLanguage } from '../../contexts/LanguageContext';
 import type {
   DemoUser,
+  DepartmentRecord,
+  EmployeeRecord,
   NavGroupConfig,
   NavSubItemConfig,
   NotificationRecord,
+  TaskRecord,
 } from '../../types/domain';
 import { getNavGroupLabel, getNavItemLabel, getRoleLabel } from '../../utils/i18n';
-import { formatHeaderDate, searchNavigation } from '../../utils/navigation';
+import { formatHeaderDate } from '../../utils/navigation';
+import { searchGlobalEntities } from '../../utils/productivity';
 import { CompanyLogo } from '../ui/CompanyLogo';
 import { LanguageSwitcher } from '../ui/LanguageSwitcher';
 import { Tooltip } from '../ui/Tooltip';
@@ -65,6 +71,17 @@ interface AppShellProps {
   activeItem: NavSubItemConfig;
   notifications: NotificationRecord[];
   unreadNotificationCount: number;
+  pendingApprovalCount?: number;
+  myReviewCount?: number;
+  searchableTasks?: TaskRecord[];
+  searchableEmployees?: EmployeeRecord[];
+  searchableDepartments?: DepartmentRecord[];
+  canQuickCreate?: boolean;
+  savedDraftCount?: number;
+  onQuickCreate?: () => void;
+  onOpenSearchTask?: (task: TaskRecord) => void;
+  onOpenSearchEmployee?: (employee: EmployeeRecord) => void;
+  onOpenSearchDepartment?: (department: DepartmentRecord) => void;
   onNavigate: (routeId: string) => void;
   onOpenNotificationTask: (notification: NotificationRecord) => void;
   onMarkNotificationRead: (notificationId: string, read: boolean) => void;
@@ -83,6 +100,17 @@ export function AppShell({
   activeItem,
   notifications,
   unreadNotificationCount,
+  pendingApprovalCount = 0,
+  myReviewCount = 0,
+  searchableTasks = [],
+  searchableEmployees = [],
+  searchableDepartments = [],
+  canQuickCreate = false,
+  savedDraftCount = 0,
+  onQuickCreate,
+  onOpenSearchTask,
+  onOpenSearchEmployee,
+  onOpenSearchDepartment,
   onNavigate,
   onOpenNotificationTask,
   onMarkNotificationRead,
@@ -101,10 +129,35 @@ export function AppShell({
   const [searchFocused, setSearchFocused] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
-
-  const searchResults = searchNavigation(visibleGroups, searchQuery, (group, item) =>
-    `${getNavGroupLabel('hi', group)} ${getNavItemLabel('hi', item)}`
+  const [isOnline, setIsOnline] = useState(
+    typeof navigator === 'undefined' ? true : navigator.onLine
   );
+
+  useEffect(() => {
+    const handleOnline = () => setIsOnline(true);
+    const handleOffline = () => setIsOnline(false);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
+
+  const globalResults = searchGlobalEntities(searchQuery, {
+    navGroups: visibleGroups,
+    tasks: searchableTasks,
+    employees: searchableEmployees,
+    departments: searchableDepartments,
+    getNavExtraText: (group, item) =>
+      `${getNavGroupLabel('hi', group)} ${getNavItemLabel('hi', item)}`,
+  });
+  const searchResults = globalResults.screens;
+  const totalSearchHits =
+    globalResults.screens.length +
+    globalResults.tasks.length +
+    globalResults.employees.length +
+    globalResults.departments.length;
   const formattedDate = formatHeaderDate(new Date(), language === 'hi' ? 'hi-IN' : 'en-IN');
   const activeGroupLabel = getNavGroupLabel(language, activeGroup);
   const activeItemLabel = getNavItemLabel(language, activeItem);
@@ -265,6 +318,20 @@ export function AppShell({
               const isGroupActive = group.id === activeGroup.id;
               const submenuId = `nav-group-${group.id}`;
               const groupLabel = getNavGroupLabel(language, group);
+              const approvalGroupBadge =
+                group.id === 'approvals'
+                  ? pendingApprovalCount > 0
+                    ? pendingApprovalCount
+                    : myReviewCount
+                  : 0;
+              const approvalGroupAria =
+                group.id === 'approvals'
+                  ? pendingApprovalCount > 0
+                    ? t('approvals.sidebarPendingAria', { count: pendingApprovalCount })
+                    : myReviewCount > 0
+                      ? t('approvals.sidebarMyReviewsAria', { count: myReviewCount })
+                      : undefined
+                  : undefined;
 
               return (
                 <div key={group.id} className="flex flex-col">
@@ -282,12 +349,14 @@ export function AppShell({
                     }}
                     title={
                       sidebarCollapsed
-                        ? groupLabel
+                        ? approvalGroupAria
+                          ? `${groupLabel} — ${approvalGroupAria}`
+                          : groupLabel
                         : isGroupActive && !isExpanded
                           ? `${groupLabel} — ${activeItemLabel}`
                           : undefined
                     }
-                    className={`flex min-h-9 items-center rounded-lg px-2.5 py-1.5 text-left text-[13px] font-medium transition-colors ${
+                    className={`relative flex min-h-9 items-center rounded-lg px-2.5 py-1.5 text-left text-[13px] font-medium transition-colors ${
                       sidebarCollapsed ? 'justify-between lg:justify-center' : 'justify-between gap-2'
                     } ${
                       isGroupActive && !isExpanded
@@ -297,18 +366,33 @@ export function AppShell({
                           : 'text-[#DCECE1]/90 hover:bg-white/7 hover:text-white'
                     }`}
                   >
-                    <span className={`flex min-w-0 items-center ${sidebarCollapsed ? 'gap-2.5 lg:gap-0' : 'gap-2.5'}`}>
+                    <span className={`relative flex min-w-0 items-center ${sidebarCollapsed ? 'gap-2.5 lg:gap-0' : 'gap-2.5'}`}>
                       <Icon
                         className={`h-4 w-4 shrink-0 ${
                           isGroupActive ? 'text-brand-lime' : 'text-[#9FC0AA]'
                         }`}
                         aria-hidden="true"
                       />
+                      {sidebarCollapsed && approvalGroupBadge > 0 && (
+                        <span
+                          aria-label={approvalGroupAria}
+                          className="absolute -right-1.5 -top-1 hidden h-2 w-2 rounded-full bg-dusad-warm-500 ring-2 ring-dusad-green-900 lg:inline-block"
+                        />
+                      )}
                       <span className={`truncate ${sidebarCollapsed ? 'lg:hidden' : ''}`}>
                         {groupLabel}
                       </span>
                     </span>
                     <span className={`flex items-center gap-1.5 ${sidebarCollapsed ? 'lg:hidden' : ''}`}>
+                      {approvalGroupBadge > 0 && (
+                        <span
+                          aria-label={approvalGroupAria}
+                          data-testid="sidebar-approvals-badge"
+                          className="inline-flex min-w-[20px] items-center justify-center rounded-md bg-dusad-warm-500 px-1.5 font-mono text-[10px] font-semibold leading-4 tabular-nums text-white"
+                        >
+                          {approvalGroupBadge > 99 ? '99+' : approvalGroupBadge}
+                        </span>
+                      )}
                       {isGroupActive && !isExpanded && (
                         <span
                           className="h-1.5 w-1.5 shrink-0 rounded-full bg-brand-lime"
@@ -334,6 +418,18 @@ export function AppShell({
                       {group.items.map((item) => {
                         const isActive = item.id === activeItem.id;
                         const itemLabel = getNavItemLabel(language, item);
+                        const itemBadgeCount =
+                          item.id === 'approvals-pending'
+                            ? pendingApprovalCount
+                            : item.id === 'approvals-my-reviews'
+                              ? myReviewCount
+                              : 0;
+                        const itemBadgeAria =
+                          item.id === 'approvals-pending'
+                            ? t('approvals.sidebarPendingAria', { count: pendingApprovalCount })
+                            : item.id === 'approvals-my-reviews'
+                              ? t('approvals.sidebarMyReviewsAria', { count: myReviewCount })
+                              : undefined;
                         return (
                           <button
                             key={item.id}
@@ -347,6 +443,18 @@ export function AppShell({
                             }`}
                           >
                             <span className="truncate">{itemLabel}</span>
+                            {itemBadgeCount > 0 && (
+                              <span
+                                aria-label={itemBadgeAria}
+                                className={`inline-flex min-w-[18px] shrink-0 items-center justify-center rounded px-1 font-mono text-[10px] font-semibold leading-4 tabular-nums ${
+                                  isActive
+                                    ? 'bg-brand-lime/25 text-white'
+                                    : 'bg-white/12 text-[#DCECE1]'
+                                }`}
+                              >
+                                {itemBadgeCount > 99 ? '99+' : itemBadgeCount}
+                              </span>
+                            )}
                           </button>
                         );
                       })}
@@ -453,35 +561,170 @@ export function AppShell({
                 <div
                   role="listbox"
                   aria-label={t('shell.searchResultsAria')}
-                  className="anim-dropdown-enter absolute right-0 top-11 z-30 w-80 overflow-hidden rounded-xl border border-sage-500 bg-white shadow-[var(--shadow-popover)]"
+                  className="anim-dropdown-enter absolute right-0 top-11 z-30 w-96 overflow-hidden rounded-xl border border-sage-500 bg-white shadow-[var(--shadow-popover)]"
                 >
-                  {searchResults.length === 0 ? (
+                  {totalSearchHits === 0 ? (
                     <p className="px-4 py-3 text-xs text-sage-700">
                       {t('shell.searchEmpty', { query: searchQuery.trim() })}
                     </p>
                   ) : (
-                    <ul className="max-h-72 divide-y divide-sage-300 overflow-y-auto">
-                      {searchResults.map(({ group, item }) => (
-                        <li key={item.id}>
-                          <button
-                            type="button"
-                            onClick={() => handleSelectRoute(item.id, group.id)}
-                            className="flex w-full flex-col items-start px-4 py-2.5 text-left transition-colors hover:bg-sage-100"
-                          >
-                            <span className="text-xs font-semibold text-sage-900">
-                              {getNavItemLabel(language, item)}
-                            </span>
-                            <span className="mt-0.5 text-[11px] text-sage-700">
-                              {getNavGroupLabel(language, group)} · {item.phase}
-                            </span>
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
+                    <div className="max-h-96 divide-y divide-sage-300 overflow-y-auto">
+                      {globalResults.tasks.length > 0 && (
+                        <div>
+                          <p className="bg-sage-100/80 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-sage-700">
+                            {t('p13.search.tasks')}
+                          </p>
+                          <ul className="divide-y divide-sage-200">
+                            {globalResults.tasks.map((tk) => (
+                              <li key={tk.id}>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    onOpenSearchTask?.(tk);
+                                    setSearchQuery('');
+                                    setSearchFocused(false);
+                                  }}
+                                  className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left transition-colors hover:bg-sage-100"
+                                >
+                                  <span className="min-w-0 truncate text-xs font-medium text-sage-900">
+                                    <span className="mr-1.5 font-mono font-semibold text-dusad-green-700">
+                                      {tk.id}
+                                    </span>
+                                    {tk.title}
+                                  </span>
+                                  <span className="shrink-0 text-[10px] text-sage-600">
+                                    {tk.status}
+                                  </span>
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                      {globalResults.employees.length > 0 && (
+                        <div>
+                          <p className="bg-sage-100/80 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-sage-700">
+                            {t('p13.search.employees')}
+                          </p>
+                          <ul className="divide-y divide-sage-200">
+                            {globalResults.employees.map((emp) => (
+                              <li key={emp.id}>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (onOpenSearchEmployee) onOpenSearchEmployee(emp);
+                                    else handleSelectRoute('org-employees', 'organisation');
+                                    setSearchQuery('');
+                                    setSearchFocused(false);
+                                  }}
+                                  className="flex w-full flex-col items-start px-3 py-2 text-left transition-colors hover:bg-sage-100"
+                                >
+                                  <span className="text-xs font-medium text-sage-900">
+                                    {emp.name}{' '}
+                                    <span className="font-mono text-[10px] text-sage-600">
+                                      ({emp.employeeCode})
+                                    </span>
+                                  </span>
+                                  <span className="text-[10px] text-sage-600">
+                                    {emp.designation}
+                                  </span>
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                      {globalResults.departments.length > 0 && (
+                        <div>
+                          <p className="bg-sage-100/80 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-sage-700">
+                            {t('p13.search.departments')}
+                          </p>
+                          <ul className="divide-y divide-sage-200">
+                            {globalResults.departments.map((dept) => (
+                              <li key={dept.id}>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (onOpenSearchDepartment) onOpenSearchDepartment(dept);
+                                    else handleSelectRoute('org-departments', 'organisation');
+                                    setSearchQuery('');
+                                    setSearchFocused(false);
+                                  }}
+                                  className="flex w-full items-center justify-between px-3 py-2 text-left text-xs font-medium text-sage-900 transition-colors hover:bg-sage-100"
+                                >
+                                  <span>{dept.name}</span>
+                                  <span className="text-[10px] text-sage-600">
+                                    {dept.active ? 'Active' : 'Restricted'}
+                                  </span>
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                      {searchResults.length > 0 && (
+                        <div>
+                          <p className="bg-sage-100/80 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-sage-700">
+                            {t('p13.search.screens')}
+                          </p>
+                          <ul className="divide-y divide-sage-200">
+                            {searchResults.map(({ group, item }) => (
+                              <li key={item.id}>
+                                <button
+                                  type="button"
+                                  onClick={() => handleSelectRoute(item.id, group.id)}
+                                  className="flex w-full flex-col items-start px-3 py-2 text-left transition-colors hover:bg-sage-100"
+                                >
+                                  <span className="text-xs font-semibold text-sage-900">
+                                    {getNavItemLabel(language, item)}
+                                  </span>
+                                  <span className="mt-0.5 text-[10px] text-sage-700">
+                                    {getNavGroupLabel(language, group)} · {item.phase}
+                                  </span>
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                    </div>
                   )}
                 </div>
               )}
             </div>
+
+            {/* Subtle Offline / Draft Indicator (B-17) */}
+            {!isOnline && (
+              <span
+                role="status"
+                className="hidden items-center gap-1 rounded-lg border border-dusad-warm-500/40 bg-brand-orange-soft px-2 py-1 text-[11px] font-semibold text-brand-orange-text sm:inline-flex"
+              >
+                <WifiOff className="h-3 w-3" aria-hidden="true" />
+                {t('p13.offline.badge')}
+              </span>
+            )}
+            {isOnline && savedDraftCount > 0 && (
+              <span className="hidden items-center rounded-lg border border-sage-400 bg-sage-100 px-2 py-1 text-[11px] font-medium text-sage-800 xl:inline-flex">
+                {t('p13.draft.headerCount', { count: savedDraftCount })}
+              </span>
+            )}
+
+            {/* Quick Task Create Button (B-01) */}
+            {canQuickCreate && onQuickCreate && (
+              <button
+                type="button"
+                aria-label={t('p13.quickCreate.title')}
+                title={t('p13.quickCreate.title')}
+                onClick={() => {
+                  closePopovers();
+                  onQuickCreate();
+                }}
+                className="inline-flex h-10 items-center gap-1 rounded-lg bg-brand-green px-2.5 text-xs font-semibold text-white transition-colors hover:bg-dusad-green-700"
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                <span className="hidden xl:inline">{t('p13.quickCreate.shortBtn')}</span>
+              </button>
+            )}
 
             {/* Always-Visible EN | हिंदी Switcher */}
             <LanguageSwitcher variant="light" size="sm" showIcon={false} />
@@ -759,29 +1002,91 @@ export function AppShell({
             />
             {searchFocused && searchQuery.trim().length > 0 && (
               <div className="anim-dropdown-enter absolute left-0 right-0 top-10 z-30 overflow-hidden rounded-xl border border-sage-500 bg-white shadow-[var(--shadow-popover)]">
-                {searchResults.length === 0 ? (
+                {totalSearchHits === 0 ? (
                   <p className="px-4 py-3 text-xs text-sage-700">
                     {t('shell.searchEmptyMobile', { query: searchQuery.trim() })}
                   </p>
                 ) : (
-                  <ul className="max-h-60 divide-y divide-sage-300 overflow-y-auto">
-                    {searchResults.map(({ group, item }) => (
-                      <li key={item.id}>
-                        <button
-                          type="button"
-                          onClick={() => handleSelectRoute(item.id, group.id)}
-                          className="flex w-full flex-col items-start px-4 py-2.5 text-left transition-colors hover:bg-sage-100"
-                        >
-                          <span className="text-xs font-semibold text-sage-900">
-                            {getNavItemLabel(language, item)}
-                          </span>
-                          <span className="text-[11px] text-sage-700">
-                            {getNavGroupLabel(language, group)} · {item.phase}
-                          </span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
+                  <div className="max-h-72 divide-y divide-sage-300 overflow-y-auto">
+                    {globalResults.tasks.length > 0 && (
+                      <div>
+                        <p className="bg-sage-100/80 px-3 py-1 text-[10px] font-semibold uppercase tracking-wide text-sage-700">
+                          {t('p13.search.tasks')}
+                        </p>
+                        <ul className="divide-y divide-sage-200">
+                          {globalResults.tasks.map((tk) => (
+                            <li key={tk.id}>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onOpenSearchTask?.(tk);
+                                  setSearchQuery('');
+                                  setSearchFocused(false);
+                                }}
+                                className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs text-sage-900 hover:bg-sage-100"
+                              >
+                                <span className="truncate font-medium">
+                                  <span className="mr-1 font-mono font-semibold text-dusad-green-700">
+                                    {tk.id}
+                                  </span>
+                                  {tk.title}
+                                </span>
+                                <span className="shrink-0 text-[10px] text-sage-600">
+                                  {tk.status}
+                                </span>
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                    {globalResults.employees.length > 0 && (
+                      <div>
+                        <p className="bg-sage-100/80 px-3 py-1 text-[10px] font-semibold uppercase tracking-wide text-sage-700">
+                          {t('p13.search.employees')}
+                        </p>
+                        <ul className="divide-y divide-sage-200">
+                          {globalResults.employees.map((emp) => (
+                            <li key={emp.id}>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (onOpenSearchEmployee) onOpenSearchEmployee(emp);
+                                  else handleSelectRoute('org-employees', 'organisation');
+                                  setSearchQuery('');
+                                  setSearchFocused(false);
+                                }}
+                                className="flex w-full flex-col items-start px-3 py-2 text-left text-xs text-sage-900 hover:bg-sage-100"
+                              >
+                                <span className="font-medium">{emp.name}</span>
+                                <span className="text-[10px] text-sage-600">{emp.designation}</span>
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                    {searchResults.length > 0 && (
+                      <ul className="divide-y divide-sage-200">
+                        {searchResults.map(({ group, item }) => (
+                          <li key={item.id}>
+                            <button
+                              type="button"
+                              onClick={() => handleSelectRoute(item.id, group.id)}
+                              className="flex w-full flex-col items-start px-3 py-2 text-left transition-colors hover:bg-sage-100"
+                            >
+                              <span className="text-xs font-semibold text-sage-900">
+                                {getNavItemLabel(language, item)}
+                              </span>
+                              <span className="text-[10px] text-sage-700">
+                                {getNavGroupLabel(language, group)} · {item.phase}
+                              </span>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
                 )}
               </div>
             )}

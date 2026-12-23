@@ -6,6 +6,7 @@ import type {
   EmployeeRecord,
   RecurrenceFrequency,
   TaskCategory,
+  TaskDraftRecord,
   TaskFieldChange,
   TaskPriority,
   TaskRecord,
@@ -29,6 +30,14 @@ import {
   type TaskFormInput,
 } from '../../utils/tasks';
 import { getSubDepartmentRecords } from '../../utils/organisation';
+import {
+  deleteTaskDraft,
+  getLatestDraftForUser,
+  hasEditConflict,
+  loadTaskDrafts,
+  saveTaskDraft,
+  wouldCreateDependencyCycle,
+} from '../../utils/productivity';
 import { Button } from '../ui/Button';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { SelectInput, TextArea, TextInput } from '../ui/FormField';
@@ -40,19 +49,31 @@ interface TaskFormProps {
   activeEmployee?: EmployeeRecord;
   todayIso: string;
   editingTask?: TaskRecord | null;
+  initialTemplateInput?: TaskFormInput | null;
+  sourceTemplateId?: string | null;
+  currentUserId?: string;
   onSave: (input: TaskFormInput, editingTask?: TaskRecord | null, editReason?: string) => void;
   onCancel: () => void;
   onDirtyChange?: (dirty: boolean) => void;
+  onDraftsChange?: () => void;
 }
 
 function buildInitialInput(
   dataset: DemoDataset,
   todayIso: string,
   activeEmployee?: EmployeeRecord,
-  editingTask?: TaskRecord | null
+  editingTask?: TaskRecord | null,
+  initialTemplateInput?: TaskFormInput | null
 ): TaskFormInput {
   if (editingTask) {
     return buildTaskFormInput(editingTask);
+  }
+  if (initialTemplateInput) {
+    return {
+      ...initialTemplateInput,
+      additionalAssigneeIds: [...initialTemplateInput.additionalAssigneeIds],
+      approvalChain: [...initialTemplateInput.approvalChain],
+    };
   }
 
   return {
@@ -79,6 +100,7 @@ function buildInitialInput(
     requiredEvidence: 'Written Summary',
     attachmentMeta: null,
     notes: '',
+    dependsOnTaskIds: [],
   };
 }
 
@@ -87,14 +109,19 @@ export function TaskForm({
   activeEmployee,
   todayIso,
   editingTask,
+  initialTemplateInput,
+  sourceTemplateId,
+  currentUserId = 'demo-user',
   onSave,
   onCancel,
   onDirtyChange,
+  onDraftsChange,
 }: TaskFormProps) {
   const { language, t } = useLanguage();
   const initialRef = useRef<TaskFormInput>(
-    buildInitialInput(dataset, todayIso, activeEmployee, editingTask)
+    buildInitialInput(dataset, todayIso, activeEmployee, editingTask, initialTemplateInput)
   );
+  const baseUpdatedAtRef = useRef<string | undefined>(editingTask?.updatedAt);
   const [form, setForm] = useState<TaskFormInput>(initialRef.current);
   const [editReason, setEditReason] = useState('');
   const [errors, setErrors] = useState<TaskFormErrors>({});
@@ -103,8 +130,133 @@ export function TaskForm({
   const [criticalChanges, setCriticalChanges] = useState<TaskFieldChange[] | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const submittingRef = useRef(false);
+  const [isOffline, setIsOffline] = useState(
+    () => typeof navigator !== 'undefined' && navigator.onLine === false
+  );
+  const [draftSavedAt, setDraftSavedAt] = useState<string | null>(null);
+  const [availableDraft, setAvailableDraft] = useState<TaskDraftRecord | null>(() => {
+    const mode = editingTask ? 'edit' : 'create';
+    return getLatestDraftForUser(loadTaskDrafts(), currentUserId, mode, editingTask?.id);
+  });
+  const [depError, setDepError] = useState('');
 
   const isDirty = useMemo(() => isTaskFormDirty(initialRef.current, form), [form]);
+  const draftStorageId = editingTask
+    ? `draft-${currentUserId}-edit-${editingTask.id}`
+    : `draft-${currentUserId}-create`;
+
+  const hasConflict = useMemo(() => {
+    if (!editingTask) return false;
+    const latest = dataset.tasks.find((item) => item.id === editingTask.id);
+    return hasEditConflict(baseUpdatedAtRef.current, latest?.updatedAt);
+  }, [dataset.tasks, editingTask]);
+
+  useEffect(() => {
+    const onOnline = () => setIsOffline(false);
+    const onOffline = () => setIsOffline(true);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
+
+  // Debounced Draft Autosave (B-02)
+  useEffect(() => {
+    if (!isDirty || isSubmitting) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      const now = new Date().toISOString();
+      const draft: TaskDraftRecord = {
+        id: draftStorageId,
+        mode: editingTask ? 'edit' : 'create',
+        editingTaskId: editingTask?.id,
+        ownerUserId: currentUserId,
+        title: form.title,
+        instructions: form.instructions,
+        departmentId: form.departmentId,
+        subDepartment: form.subDepartment,
+        category: form.category,
+        taskType: form.taskType,
+        priority: form.priority,
+        startDate: form.startDate,
+        dueDate: form.dueDate,
+        dueTime: form.dueTime,
+        assignmentModel: form.assignmentModel,
+        assigneeId: form.assigneeId,
+        additionalAssigneeIds: form.additionalAssigneeIds,
+        reviewerId: form.reviewerId,
+        approvalChain: form.approvalChain,
+        recurrenceFrequency: form.recurrenceFrequency,
+        requiredEvidence: form.requiredEvidence,
+        notes: form.notes,
+        dependsOnTaskIds: form.dependsOnTaskIds ?? [],
+        updatedAt: now,
+      };
+      saveTaskDraft(draft);
+      setDraftSavedAt(now.slice(11, 16));
+      onDraftsChange?.();
+    }, 600);
+    return () => window.clearTimeout(timer);
+  }, [form, isDirty, isSubmitting, draftStorageId, editingTask, currentUserId, onDraftsChange]);
+
+  function resumeDraft() {
+    if (!availableDraft) return;
+    setForm((prev) => ({
+      ...prev,
+      title: availableDraft.title,
+      instructions: availableDraft.instructions,
+      departmentId: availableDraft.departmentId || prev.departmentId,
+      subDepartment: availableDraft.subDepartment ?? '',
+      category: availableDraft.category,
+      taskType: availableDraft.taskType ?? prev.taskType,
+      priority: availableDraft.priority,
+      startDate: availableDraft.startDate || prev.startDate,
+      dueDate: availableDraft.dueDate || prev.dueDate,
+      dueTime: availableDraft.dueTime || prev.dueTime,
+      assignmentModel: availableDraft.assignmentModel ?? prev.assignmentModel,
+      assigneeId: availableDraft.assigneeId || prev.assigneeId,
+      additionalAssigneeIds: availableDraft.additionalAssigneeIds ?? [],
+      reviewerId: availableDraft.reviewerId || prev.reviewerId,
+      approvalChain: availableDraft.approvalChain ?? prev.approvalChain,
+      recurrenceFrequency: availableDraft.recurrenceFrequency ?? prev.recurrenceFrequency,
+      requiredEvidence: availableDraft.requiredEvidence ?? prev.requiredEvidence,
+      notes: availableDraft.notes ?? '',
+      dependsOnTaskIds: availableDraft.dependsOnTaskIds ?? [],
+    }));
+    setAvailableDraft(null);
+  }
+
+  function discardDraft() {
+    if (availableDraft) {
+      deleteTaskDraft(availableDraft.id);
+      setAvailableDraft(null);
+      onDraftsChange?.();
+    }
+    deleteTaskDraft(draftStorageId);
+    setDraftSavedAt(null);
+    onDraftsChange?.();
+  }
+
+  function toggleDependency(candidateId: string) {
+    setDepError('');
+    setNoChangesNotice(false);
+    const current = form.dependsOnTaskIds ?? [];
+    if (current.includes(candidateId)) {
+      updateField(
+        'dependsOnTaskIds',
+        current.filter((id) => id !== candidateId)
+      );
+      return;
+    }
+    if (editingTask && wouldCreateDependencyCycle(editingTask.id, candidateId, dataset.tasks)) {
+      setDepError(t('p13.deps.cycleError'));
+      return;
+    }
+    updateField('dependsOnTaskIds', [...current, candidateId]);
+  }
 
   useEffect(() => {
     onDirtyChange?.(isDirty);
@@ -220,6 +372,9 @@ export function TaskForm({
     submittingRef.current = true;
     setIsSubmitting(true);
     setCriticalChanges(null);
+    deleteTaskDraft(draftStorageId);
+    setDraftSavedAt(null);
+    onDraftsChange?.();
     onDirtyChange?.(false);
     try {
       onSave(form, editingTask, reasonText);
@@ -288,6 +443,68 @@ export function TaskForm({
           {t('tasks.common.backToTasks')}
         </Button>
       </div>
+
+      {!editingTask && sourceTemplateId && (
+        <div
+          role="status"
+          className="rounded-lg border border-brand-green/35 bg-dusad-green-100/55 px-4 py-3 text-xs text-sage-900"
+        >
+          <p className="font-semibold text-dusad-green-700">
+            {t('planning.templates.formBannerTitle', { id: sourceTemplateId })}
+          </p>
+          <p className="mt-0.5 text-sage-800">{t('planning.templates.formBannerBody')}</p>
+        </div>
+      )}
+
+      {/* B-02: Resume / Discard Draft Banner */}
+      {availableDraft && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-brand-green/40 bg-dusad-green-100/50 px-4 py-3 text-xs text-sage-900"
+        >
+          <div className="min-w-0">
+            <p className="font-semibold text-dusad-green-700">{t('p13.draft.foundTitle')}</p>
+            <p className="mt-0.5 text-sage-700">
+              {t('p13.draft.foundDesc', {
+                title: availableDraft.title || t('p13.draft.untitled'),
+              })}
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button variant="secondary" size="sm" onClick={discardDraft}>
+              {t('p13.draft.discardBtn')}
+            </Button>
+            <Button variant="primary" size="sm" onClick={resumeDraft}>
+              {t('p13.draft.resumeBtn')}
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {/* B-17: Offline Draft Protection & Conflict Indicators */}
+      {isOffline && (
+        <div
+          role="alert"
+          className="flex items-center gap-2 rounded-lg border border-dusad-warm-300 bg-brand-orange-soft px-4 py-2.5 text-xs font-medium text-[#7A3B08]"
+        >
+          <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{t('p13.offline.formNotice')}</span>
+        </div>
+      )}
+      {hasConflict && (
+        <div
+          role="alert"
+          className="flex items-center gap-2 rounded-lg border border-status-danger/35 bg-status-danger/10 px-4 py-2.5 text-xs font-medium text-status-danger"
+        >
+          <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{t('p13.offline.conflictNotice')}</span>
+        </div>
+      )}
+      {draftSavedAt && !availableDraft && (
+        <p className="text-right font-mono text-[11px] text-dusad-green-700">
+          {t('p13.draft.autosavedAt', { time: draftSavedAt })}
+        </p>
+      )}
 
       <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-6">
         {/* Section 1: Core Task Info */}
@@ -682,6 +899,40 @@ export function TaskForm({
                 onChange={(e) => updateField('notes', e.target.value)}
                 placeholder={t('tasks.form.notesPlaceholder')}
               />
+            </div>
+
+            {/* B-06: Task Dependencies Picker */}
+            <div className="md:col-span-2 border-t border-sage-400/60 pt-4">
+              <p className="text-sm font-medium text-sage-900">{t('p13.deps.title')}</p>
+              <p className="mt-0.5 text-xs text-sage-700">{t('p13.deps.formHelper')}</p>
+              <div className="mt-2.5 flex max-h-40 flex-wrap gap-2 overflow-y-auto rounded-lg border border-sage-400/70 bg-sage-100/45 p-2.5">
+                {dataset.tasks
+                  .filter((other) => other.id !== editingTask?.id)
+                  .slice(0, 24)
+                  .map((other) => {
+                    const selected = (form.dependsOnTaskIds ?? []).includes(other.id);
+                    return (
+                      <button
+                        key={other.id}
+                        type="button"
+                        onClick={() => toggleDependency(other.id)}
+                        className={`rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                          selected
+                            ? 'border-brand-green bg-dusad-green-100 text-dusad-green-700'
+                            : 'border-sage-400 bg-white text-sage-800 hover:bg-sage-100'
+                        }`}
+                      >
+                        <span className="font-mono font-semibold">{other.id}</span> ·{' '}
+                        {other.title.length > 26 ? `${other.title.slice(0, 26)}…` : other.title}
+                      </button>
+                    );
+                  })}
+              </div>
+              {depError && (
+                <p role="alert" className="mt-1.5 text-xs font-medium text-status-danger">
+                  {depError}
+                </p>
+              )}
             </div>
           </div>
         </Surface>

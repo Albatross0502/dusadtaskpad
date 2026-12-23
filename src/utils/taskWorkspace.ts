@@ -1,12 +1,15 @@
 import type {
   ActivityLogRecord,
+  ApprovalStageHistoryEntry,
   DemoDataset,
   NotificationRecord,
   TaskAttachmentRecord,
+  TaskCommentAttachmentRef,
   TaskCommentRecord,
   TaskRecord,
   UserRole,
 } from '../types/domain';
+import type { PermissionMatrix } from './admin';
 
 import {
   createClosureEvent,
@@ -19,6 +22,7 @@ export type TaskWorkflowAction =
   | 'resume'
   | 'hold'
   | 'submit'
+  | 'advance_stage'
   | 'approve'
   | 'return'
   | 'close_incomplete'
@@ -53,11 +57,41 @@ export function formatFileSize(bytes: number): string {
   return `${(kb / 1024).toFixed(2)} MB`;
 }
 
+export function getTaskApprovalChain(task: TaskRecord): string[] {
+  return task.approvalChain && task.approvalChain.length > 0
+    ? task.approvalChain
+    : ['Department Manager'];
+}
+
+export function getNormalizedApprovalStageIndex(task: TaskRecord): number {
+  const chain = getTaskApprovalChain(task);
+  const raw = task.currentApprovalStage ?? 0;
+  if (!Number.isFinite(raw) || raw < 0) {
+    return 0;
+  }
+  return Math.min(Math.floor(raw), chain.length - 1);
+}
+
+export function hasNextApprovalStage(task: TaskRecord): boolean {
+  const chain = getTaskApprovalChain(task);
+  if (chain.length <= 1) {
+    return false;
+  }
+  return getNormalizedApprovalStageIndex(task) < chain.length - 1;
+}
+
 export function isReviewerForTask(
   task: TaskRecord,
   role: UserRole,
-  employeeId?: string
+  employeeId?: string,
+  permissionMatrix?: PermissionMatrix
 ): boolean {
+  if (permissionMatrix) {
+    if (permissionMatrix[role]?.approve_tasks) {
+      return true;
+    }
+    return Boolean(employeeId && task.reviewerId === employeeId && role !== 'employee');
+  }
   if (REVIEWER_ROLES.has(role)) {
     return true;
   }
@@ -83,14 +117,24 @@ export function isExecutorForTask(
   );
 }
 
+export interface WorkflowPermissionOptions {
+  permissionMatrix?: PermissionMatrix;
+  allowMultiLevelApproval?: boolean;
+}
+
 export function canPerformWorkflowAction(
   task: TaskRecord,
   action: TaskWorkflowAction,
   role: UserRole,
-  employeeId?: string
+  employeeId?: string,
+  options?: WorkflowPermissionOptions
 ): boolean {
   const canExecute = isExecutorForTask(task, role, employeeId);
-  const canReview = isReviewerForTask(task, role, employeeId);
+  const canReview = isReviewerForTask(task, role, employeeId, options?.permissionMatrix);
+  const canCloseIncomplete = options?.permissionMatrix
+    ? Boolean(options.permissionMatrix[role]?.reject_incomplete)
+    : canReview;
+  const allowMultiLevel = options?.allowMultiLevelApproval ?? true;
 
   switch (action) {
     case 'start':
@@ -113,27 +157,40 @@ export function canPerformWorkflowAction(
           task.status === 'In Progress' ||
           task.status === 'Changes Requested')
       );
+    case 'advance_stage':
+      return (
+        allowMultiLevel &&
+        canReview &&
+        task.status === 'Under Review' &&
+        !isClosedIncompleteTask(task) &&
+        hasNextApprovalStage(task)
+      );
     case 'approve':
       return (
         canReview &&
+        !isClosedIncompleteTask(task) &&
         (task.status === 'Under Review' ||
           (task.status === 'Completed' && !task.verifiedApproved))
       );
     case 'return':
       return (
         canReview &&
+        !isClosedIncompleteTask(task) &&
         (task.status === 'Under Review' || task.status === 'Completed')
       );
     case 'close_incomplete':
       return (
-        canReview &&
+        canCloseIncomplete &&
         !isClosedIncompleteTask(task) &&
         (task.status === 'Under Review' ||
           task.status === 'Changes Requested' ||
           (task.status === 'Completed' && !task.verifiedApproved))
       );
     case 'reopen':
-      return canReview && (task.status === 'Completed' || isClosedIncompleteTask(task));
+      return (
+        (canReview || (isClosedIncompleteTask(task) && canCloseIncomplete)) &&
+        (task.status === 'Completed' || isClosedIncompleteTask(task))
+      );
     default:
       return false;
   }
@@ -142,8 +199,13 @@ export function canPerformWorkflowAction(
 export function getAvailableWorkflowActions(
   task: TaskRecord,
   role: UserRole,
-  employeeId?: string
+  employeeId?: string,
+  options?: WorkflowPermissionOptions
 ): WorkflowActionMeta[] {
+  const chain = getTaskApprovalChain(task);
+  const stageIdx = getNormalizedApprovalStageIndex(task);
+  const nextStageLabel = chain[stageIdx + 1] ?? '';
+
   const all: WorkflowActionMeta[] = [
     {
       action: 'start',
@@ -174,8 +236,20 @@ export function getAvailableWorkflowActions(
       tone: 'secondary',
     },
     {
+      action: 'advance_stage',
+      label: nextStageLabel ? `Approve Stage → ${nextStageLabel}` : 'Approve Stage',
+      requiresReason: false,
+      notePlaceholder: 'Optional stage review remarks...',
+      tone: 'approve',
+    },
+    {
       action: 'approve',
-      label: task.status === 'Completed' && !task.verifiedApproved ? 'Verify & Approve' : 'Approve & Complete',
+      label:
+        task.status === 'Completed' && !task.verifiedApproved
+          ? 'Verify & Approve'
+          : hasNextApprovalStage(task) && (options?.allowMultiLevelApproval ?? true)
+            ? 'Final Approve & Complete'
+            : 'Approve & Complete',
       requiresReason: false,
       notePlaceholder: 'Optional approval remarks...',
       tone: 'approve',
@@ -205,7 +279,7 @@ export function getAvailableWorkflowActions(
     },
   ];
 
-  return all.filter((item) => canPerformWorkflowAction(task, item.action, role, employeeId));
+  return all.filter((item) => canPerformWorkflowAction(task, item.action, role, employeeId, options));
 }
 
 export interface WorkflowTransitionResult {
@@ -226,6 +300,9 @@ export function applyTaskWorkflowTransition(
     note?: string;
     todayIso: string;
     timestamp: string;
+    permissionMatrix?: PermissionMatrix;
+    allowMultiLevelApproval?: boolean;
+    requireReturnReason?: boolean;
   }
 ): WorkflowTransitionResult {
   const existing = dataset.tasks.find((t) => t.id === params.taskId);
@@ -233,7 +310,12 @@ export function applyTaskWorkflowTransition(
     return { ok: false, error: 'Task record not found.', dataset };
   }
 
-  if (!canPerformWorkflowAction(existing, params.action, params.actorRole, params.actorId)) {
+  if (
+    !canPerformWorkflowAction(existing, params.action, params.actorRole, params.actorId, {
+      permissionMatrix: params.permissionMatrix,
+      allowMultiLevelApproval: params.allowMultiLevelApproval,
+    })
+  ) {
     return {
       ok: false,
       error: 'Your simulated role cannot perform this workflow action right now.',
@@ -242,7 +324,8 @@ export function applyTaskWorkflowTransition(
   }
 
   const cleanNote = (params.note ?? '').trim();
-  if (params.action === 'return' && !cleanNote) {
+  const requireReturn = params.requireReturnReason ?? true;
+  if (params.action === 'return' && requireReturn && !cleanNote) {
     return {
       ok: false,
       error: 'A clear return reason is required when returning a task for correction.',
@@ -325,8 +408,44 @@ export function applyTaskWorkflowTransition(
       notifyMessage = `${existing.id} (${existing.title}) was submitted by ${params.actorName} for review.`;
       break;
 
+    case 'advance_stage': {
+      const chain = getTaskApprovalChain(existing);
+      const currentIdx = getNormalizedApprovalStageIndex(existing);
+      const nextIdx = Math.min(currentIdx + 1, chain.length - 1);
+      const currentStageLabel = chain[currentIdx] ?? 'Reviewer';
+      const nextStageLabel = chain[nextIdx] ?? 'Final Reviewer';
+      const priorStageHistory = existing.approvalStageHistory ?? [];
+      const stageEntry: ApprovalStageHistoryEntry = {
+        id: `STG-${stampId}-${priorStageHistory.length + 1}`,
+        stageIndex: currentIdx,
+        stageLabel: currentStageLabel,
+        decision: 'approved',
+        actorId: params.actorId,
+        actorName: params.actorName,
+        decidedAt: params.timestamp,
+        note: cleanNote || undefined,
+      };
+      updated = {
+        ...existing,
+        status: 'Under Review',
+        verifiedApproved: false,
+        currentApprovalStage: nextIdx,
+        approvalStageHistory: [...priorStageHistory, stageEntry],
+      };
+      actionLabel = 'Approval Stage Advanced';
+      detail = `${existing.id} approved stage "${currentStageLabel}" (${currentIdx + 1}/${chain.length}) and moved to "${nextStageLabel}"${cleanNote ? ` — ${cleanNote}` : '.'}`;
+      message = `${existing.id} moved to stage ${nextIdx + 1}/${chain.length} (${nextStageLabel}).`;
+      notifyUserId = existing.assigneeId;
+      notifyCategory = 'Approval stage advanced';
+      notifyMessage = `${existing.id} passed "${currentStageLabel}" review and is now awaiting "${nextStageLabel}".`;
+      break;
+    }
+
     case 'approve': {
+      const chain = getTaskApprovalChain(existing);
+      const currentIdx = getNormalizedApprovalStageIndex(existing);
       const priorHistory = existing.closureHistory ?? [];
+      const priorStageHistory = existing.approvalStageHistory ?? [];
       const closureEvent = createClosureEvent({
         id: `CLS-${stampId}-${priorHistory.length + 1}`,
         closedById: params.actorId,
@@ -336,6 +455,16 @@ export function applyTaskWorkflowTransition(
         closureStatus: 'Completed',
         closureReason: cleanNote || undefined,
       });
+      const stageEntry: ApprovalStageHistoryEntry = {
+        id: `STG-${stampId}-${priorStageHistory.length + 1}`,
+        stageIndex: chain.length - 1,
+        stageLabel: chain[chain.length - 1] ?? chain[currentIdx] ?? 'Final Reviewer',
+        decision: 'approved',
+        actorId: params.actorId,
+        actorName: params.actorName,
+        decidedAt: params.timestamp,
+        note: cleanNote || undefined,
+      };
       updated = {
         ...existing,
         status: 'Completed',
@@ -354,6 +483,8 @@ export function applyTaskWorkflowTransition(
         closureStatus: 'Completed',
         closureReason: closureEvent.closureReason,
         closureHistory: [...priorHistory, closureEvent],
+        currentApprovalStage: chain.length - 1,
+        approvalStageHistory: [...priorStageHistory, stageEntry],
       };
       actionLabel = 'Approved & Verified';
       detail = `${existing.id} approved and marked verified by ${params.actorName}${cleanNote ? ` — ${cleanNote}` : '.'}`;
@@ -364,27 +495,46 @@ export function applyTaskWorkflowTransition(
       break;
     }
 
-    case 'return':
+    case 'return': {
+      const chain = getTaskApprovalChain(existing);
+      const currentIdx = getNormalizedApprovalStageIndex(existing);
+      const priorStageHistory = existing.approvalStageHistory ?? [];
+      const stageEntry: ApprovalStageHistoryEntry = {
+        id: `STG-${stampId}-${priorStageHistory.length + 1}`,
+        stageIndex: currentIdx,
+        stageLabel: chain[currentIdx] ?? 'Reviewer',
+        decision: 'returned',
+        actorId: params.actorId,
+        actorName: params.actorName,
+        decidedAt: params.timestamp,
+        note: cleanNote || undefined,
+      };
       updated = {
         ...existing,
         status: 'Changes Requested',
         verifiedApproved: false,
-        returnReason: cleanNote,
+        returnReason: cleanNote || undefined,
         closedIncomplete: false,
         rejectedReason: undefined,
         rejectedAt: undefined,
         rejectedById: undefined,
+        currentApprovalStage: currentIdx,
+        approvalStageHistory: [...priorStageHistory, stageEntry],
       };
       actionLabel = 'Returned for Correction';
-      detail = `${existing.id} returned for correction — ${cleanNote}`;
+      detail = `${existing.id} returned for correction at "${stageEntry.stageLabel}"${cleanNote ? ` — ${cleanNote}` : '.'}`;
       message = `${existing.id} returned for correction with feedback.`;
       notifyUserId = existing.assigneeId;
       notifyCategory = 'Task returned';
-      notifyMessage = `${existing.id} was returned by ${params.actorName}: ${cleanNote}`;
+      notifyMessage = `${existing.id} was returned by ${params.actorName}${cleanNote ? `: ${cleanNote}` : '.'}`;
       break;
+    }
 
     case 'close_incomplete': {
+      const chain = getTaskApprovalChain(existing);
+      const currentIdx = getNormalizedApprovalStageIndex(existing);
       const priorHistory = existing.closureHistory ?? [];
+      const priorStageHistory = existing.approvalStageHistory ?? [];
       const closureEvent = createClosureEvent({
         id: `CLS-${stampId}-${priorHistory.length + 1}`,
         closedById: params.actorId,
@@ -394,6 +544,16 @@ export function applyTaskWorkflowTransition(
         closureStatus: 'Closed But Incomplete',
         closureReason: cleanNote,
       });
+      const stageEntry: ApprovalStageHistoryEntry = {
+        id: `STG-${stampId}-${priorStageHistory.length + 1}`,
+        stageIndex: currentIdx,
+        stageLabel: chain[currentIdx] ?? 'Reviewer',
+        decision: 'closed_incomplete',
+        actorId: params.actorId,
+        actorName: params.actorName,
+        decidedAt: params.timestamp,
+        note: cleanNote,
+      };
       updated = {
         ...existing,
         status: 'Closed But Incomplete',
@@ -409,6 +569,8 @@ export function applyTaskWorkflowTransition(
         closureStatus: 'Closed But Incomplete',
         closureReason: cleanNote,
         closureHistory: [...priorHistory, closureEvent],
+        currentApprovalStage: currentIdx,
+        approvalStageHistory: [...priorStageHistory, stageEntry],
       };
       actionLabel = 'Closed But Incomplete';
       detail = `${existing.id} closed as Closed But Incomplete by ${params.actorName} — ${cleanNote}`;
@@ -419,7 +581,20 @@ export function applyTaskWorkflowTransition(
       break;
     }
 
-    case 'reopen':
+    case 'reopen': {
+      const chain = getTaskApprovalChain(existing);
+      const currentIdx = getNormalizedApprovalStageIndex(existing);
+      const priorStageHistory = existing.approvalStageHistory ?? [];
+      const stageEntry: ApprovalStageHistoryEntry = {
+        id: `STG-${stampId}-${priorStageHistory.length + 1}`,
+        stageIndex: currentIdx,
+        stageLabel: chain[currentIdx] ?? 'Reviewer',
+        decision: 'reopened',
+        actorId: params.actorId,
+        actorName: params.actorName,
+        decidedAt: params.timestamp,
+        note: cleanNote || undefined,
+      };
       updated = {
         ...existing,
         status: 'In Progress',
@@ -436,6 +611,8 @@ export function applyTaskWorkflowTransition(
         closureStatus: undefined,
         closureReason: undefined,
         closureHistory: existing.closureHistory ?? [],
+        currentApprovalStage: 0,
+        approvalStageHistory: [...priorStageHistory, stageEntry],
       };
       actionLabel = 'Task Reopened';
       detail = `${existing.id} reopened to In Progress${cleanNote ? ` — ${cleanNote}` : '.'}`;
@@ -444,6 +621,7 @@ export function applyTaskWorkflowTransition(
       notifyCategory = 'Task reopened';
       notifyMessage = `${existing.id} (${existing.title}) was reopened by ${params.actorName}.`;
       break;
+    }
   }
   const nextActivities: ActivityLogRecord[] = [
     {
@@ -545,6 +723,12 @@ export function applyTaskProgressUpdate(
   };
 }
 
+export interface AddTaskCommentOptions {
+  parentCommentId?: string | null;
+  mentionedEmployeeIds?: string[];
+  attachmentRefs?: TaskCommentAttachmentRef[];
+}
+
 export function addTaskComment(
   dataset: DemoDataset,
   params: {
@@ -553,10 +737,11 @@ export function addTaskComment(
     authorName: string;
     body: string;
     timestamp: string;
-  }
-): { ok: boolean; error?: string; dataset: DemoDataset } {
+  } & AddTaskCommentOptions
+): { ok: boolean; error?: string; dataset: DemoDataset; commentId?: string } {
   const cleanBody = params.body.trim();
-  if (!cleanBody) {
+  const hasAttachments = Boolean(params.attachmentRefs && params.attachmentRefs.length > 0);
+  if (!cleanBody && !hasAttachments) {
     return {
       ok: false,
       error: 'Please enter a comment before posting.',
@@ -569,17 +754,54 @@ export function addTaskComment(
   }
 
   const stamp = Date.now();
+  const commentId = `CMT-${stamp}`;
+  const validParent =
+    params.parentCommentId &&
+    dataset.comments.some(
+      (c) => c.id === params.parentCommentId && c.taskId === task.id
+    )
+      ? params.parentCommentId
+      : null;
+
+  const validMentions = Array.from(
+    new Set(
+      (params.mentionedEmployeeIds ?? []).filter(
+        (id) => id !== params.authorId && dataset.employees.some((e) => e.id === id)
+      )
+    )
+  );
+
+  const validRefs = (params.attachmentRefs ?? []).filter(
+    (ref) => ref.attachmentId && ref.name
+  );
+
   const recipientId =
     params.authorId === task.assigneeId ? task.reviewerId : task.assigneeId;
 
   const newComment: TaskCommentRecord = {
-    id: `CMT-${stamp}`,
+    id: commentId,
     taskId: task.id,
     authorId: params.authorId,
     authorName: params.authorName,
-    body: cleanBody,
+    body: cleanBody || '(Shared attachment)',
     createdAt: params.timestamp,
+    ...(validParent ? { parentCommentId: validParent } : {}),
+    ...(validMentions.length > 0 ? { mentionedEmployeeIds: validMentions } : {}),
+    ...(validRefs.length > 0 ? { attachmentRefs: validRefs } : {}),
   };
+
+  const snippetSource = cleanBody || validRefs.map((r) => r.name).join(', ');
+  const summaryParts: string[] = [];
+  if (validParent) {
+    summaryParts.push('Reply');
+  }
+  if (validMentions.length > 0) {
+    summaryParts.push(`${validMentions.length} @mention${validMentions.length === 1 ? '' : 's'}`);
+  }
+  if (validRefs.length > 0) {
+    summaryParts.push(`${validRefs.length} file link${validRefs.length === 1 ? '' : 's'}`);
+  }
+  const suffix = summaryParts.length > 0 ? ` [${summaryParts.join(', ')}]` : '';
 
   const newActivity: ActivityLogRecord = {
     id: `ACT-${stamp}`,
@@ -587,34 +809,62 @@ export function addTaskComment(
     actorId: params.authorId,
     actorName: params.authorName,
     departmentId: task.departmentId,
-    action: 'Comment Added',
-    detail: cleanBody.length > 90 ? `${cleanBody.slice(0, 90)}…` : cleanBody,
+    action: validParent ? 'Comment Reply Added' : 'Comment Added',
+    detail:
+      (snippetSource.length > 90
+        ? `${snippetSource.slice(0, 90)}…`
+        : snippetSource) + suffix,
     timestamp: params.timestamp,
   };
 
-  const nextNotifications: NotificationRecord[] =
-    recipientId && recipientId !== params.authorId
-      ? [
-          {
-            id: `NTF-${stamp}`,
-            userId: recipientId,
-            category: 'New comment',
-            message: `${params.authorName} commented on ${task.id}.`,
-            taskId: task.id,
-            read: false,
-            createdAt: params.timestamp,
-          },
-          ...dataset.notifications,
-        ]
-      : dataset.notifications;
+  const notifiedUsers = new Set<string>();
+  const createdNotifications: NotificationRecord[] = [];
+  let ntfSeq = 0;
+
+  for (const mentionedId of validMentions) {
+    if (mentionedId !== params.authorId && !notifiedUsers.has(mentionedId)) {
+      notifiedUsers.add(mentionedId);
+      ntfSeq += 1;
+      createdNotifications.push({
+        id: `NTF-${stamp}-M${ntfSeq}`,
+        userId: mentionedId,
+        category: 'New comment',
+        message: `${params.authorName} mentioned you in ${task.id}.`,
+        taskId: task.id,
+        read: false,
+        createdAt: params.timestamp,
+      });
+    }
+  }
+
+  if (
+    recipientId &&
+    recipientId !== params.authorId &&
+    !notifiedUsers.has(recipientId)
+  ) {
+    notifiedUsers.add(recipientId);
+    createdNotifications.push({
+      id: `NTF-${stamp}`,
+      userId: recipientId,
+      category: 'New comment',
+      message: `${params.authorName} ${validParent ? 'replied on' : 'commented on'} ${task.id}.`,
+      taskId: task.id,
+      read: false,
+      createdAt: params.timestamp,
+    });
+  }
 
   return {
     ok: true,
+    commentId,
     dataset: {
       ...dataset,
       comments: [...dataset.comments, newComment],
       activities: [newActivity, ...dataset.activities],
-      notifications: nextNotifications,
+      notifications:
+        createdNotifications.length > 0
+          ? [...createdNotifications, ...dataset.notifications]
+          : dataset.notifications,
     },
   };
 }
@@ -749,16 +999,23 @@ export function getTaskActivities(dataset: DemoDataset, taskId: string): Activit
 
 export interface ApprovalStageItem {
   label: string;
-  state: 'done' | 'active' | 'returned' | 'upcoming';
+  state: 'done' | 'active' | 'returned' | 'closed_incomplete' | 'upcoming';
 }
 
 export function getApprovalStages(task: TaskRecord): ApprovalStageItem[] {
-  const chain =
-    task.approvalChain && task.approvalChain.length > 0
-      ? task.approvalChain
-      : ['Department Manager'];
+  const chain = getTaskApprovalChain(task);
+  const currentIdx = getNormalizedApprovalStageIndex(task);
 
   return chain.map((label, index) => {
+    if (isClosedIncompleteTask(task)) {
+      if (index < currentIdx) {
+        return { label, state: 'done' };
+      }
+      if (index === currentIdx) {
+        return { label, state: 'closed_incomplete' };
+      }
+      return { label, state: 'upcoming' };
+    }
     if (task.verifiedApproved) {
       return { label, state: 'done' };
     }
@@ -771,13 +1028,23 @@ export function getApprovalStages(task: TaskRecord): ApprovalStageItem[] {
     if (task.status === 'Under Review') {
       return {
         label,
-        state: index === 0 ? 'active' : 'upcoming',
+        state:
+          index < currentIdx
+            ? 'done'
+            : index === currentIdx
+              ? 'active'
+              : 'upcoming',
       };
     }
     if (task.status === 'Changes Requested') {
       return {
         label,
-        state: index === 0 ? 'returned' : 'upcoming',
+        state:
+          index < currentIdx
+            ? 'done'
+            : index === currentIdx
+              ? 'returned'
+              : 'upcoming',
       };
     }
     return { label, state: 'upcoming' };

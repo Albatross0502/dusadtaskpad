@@ -25,8 +25,13 @@ import {
   type ActivityRouteId,
   type AuditSeverity,
 } from '../../utils/activity';
+import {
+  createEmptyCustomDateSelection,
+  isCustomDateSelectionActive,
+} from '../../utils/customDates';
 import { downloadUtf8Csv } from '../../utils/reports';
 import { Button } from '../ui/Button';
+import { CustomDateFilter } from '../ui/CustomDateFilter';
 import { EmptyState, Surface } from '../ui/StateDisplay';
 import { ActivitySubNav } from './ActivitySubNav';
 
@@ -92,7 +97,8 @@ export function AuditHistoryView({
     filters.severity !== 'All' ||
     filters.action !== 'All' ||
     filters.dateFrom !== '' ||
-    filters.dateTo !== '';
+    filters.dateTo !== '' ||
+    isCustomDateSelectionActive(filters.customDates);
 
   function handleReset() {
     setFilters(getDefaultActivityFilters());
@@ -340,6 +346,19 @@ export function AuditHistoryView({
               value={filters.dateTo}
               onChange={(e) => setFilters((p) => ({ ...p, dateTo: e.target.value }))}
               className="h-9 rounded-lg border border-sage-500 bg-white px-2.5 text-xs text-sage-900 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
+            />
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-sage-300/80 pt-3">
+            <CustomDateFilter
+              idPrefix="audit-history-custom-dates"
+              value={filters.customDates ?? createEmptyCustomDateSelection()}
+              onApply={(next) => setFilters((p) => ({ ...p, customDates: next }))}
+              onReset={() =>
+                setFilters((p) => ({
+                  ...p,
+                  customDates: createEmptyCustomDateSelection(),
+                }))
+              }
             />
           </div>
         </div>

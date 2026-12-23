@@ -78,6 +78,7 @@ export function SystemDataStatusView({
     { label: 'Employees', value: counts.employees },
     { label: 'Departments', value: counts.departments },
     { label: 'Recurring Templates', value: counts.recurringTemplates },
+    { label: 'Task Templates', value: counts.taskTemplates },
     { label: 'Task Comments', value: counts.comments },
     { label: 'Linked Documents', value: counts.linkedDocuments },
     { label: 'Activity / Audit Events', value: counts.activities },

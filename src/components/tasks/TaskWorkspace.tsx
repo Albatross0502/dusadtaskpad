@@ -2,12 +2,15 @@ import { useEffect, useState, type FormEvent } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
+  ArrowRight,
   Check,
   CheckCircle2,
   Clock,
   Copy,
+  CornerDownRight,
   FileDiff,
   MessageSquare,
+  Paperclip,
   PauseCircle,
   Pencil,
   Play,
@@ -16,15 +19,19 @@ import {
   ShieldCheck,
   Trash2,
   UserCheck,
+  X,
   XCircle,
 } from 'lucide-react';
 import type {
+  ApprovalStageHistoryEntry,
   DemoDataset,
   DemoUser,
   TaskAttachmentRecord,
+  TaskCommentRecord,
   TaskRecord,
 } from '../../types/domain';
 import { useLanguage } from '../../contexts/LanguageContext';
+import type { PermissionMatrix } from '../../utils/admin';
 import { isTaskOverdue } from '../../utils/dashboard';
 import {
   NOT_AVAILABLE_LABEL,
@@ -38,10 +45,21 @@ import {
   getTaskStatusLabel,
 } from '../../utils/i18n';
 import {
+  buildCommentAttachmentRefs,
+  extractMentionedEmployeeIds,
+  groupCommentsIntoThreads,
+} from '../../utils/communication';
+import {
+  formatFileSize,
   getApprovalStages,
   getAvailableWorkflowActions,
+  getNormalizedApprovalStageIndex,
   getTaskActivities,
+  getTaskApprovalChain,
+  getTaskAttachments,
   getTaskComments,
+  hasNextApprovalStage,
+  type AddTaskCommentOptions,
   type TaskWorkflowAction,
   type WorkflowActionMeta,
 } from '../../utils/taskWorkspace';
@@ -49,7 +67,15 @@ import { Button } from '../ui/Button';
 import { Modal } from '../ui/Modal';
 import { EmptyState, Surface } from '../ui/StateDisplay';
 import { PriorityText, StatusText } from '../dashboards/DashboardShared';
+import { AttachmentPreviewModal } from '../communication/AttachmentPreviewModal';
+import { CommentBody } from '../communication/CommentBody';
+import { MentionTextarea } from '../communication/MentionTextarea';
+import {
+  canCompleteTaskWithSubtasks,
+  getDependencyState,
+} from '../../utils/productivity';
 import { TaskAttachmentsPanel } from './TaskAttachmentsPanel';
+import { TaskProductivityPanels } from './TaskProductivityPanels';
 
 interface TaskWorkspaceProps {
   task: TaskRecord | null;
@@ -62,6 +88,9 @@ interface TaskWorkspaceProps {
   timestamp: string;
   canEdit?: boolean;
   canCreate?: boolean;
+  permissionMatrix?: PermissionMatrix;
+  allowMultiLevelApproval?: boolean;
+  requireReturnReason?: boolean;
   onSelectTask: (task: TaskRecord) => void;
   onBack: () => void;
   onEdit: (task: TaskRecord) => void;
@@ -69,9 +98,25 @@ interface TaskWorkspaceProps {
   onDelete: (task: TaskRecord) => void;
   onWorkflowAction: (taskId: string, action: TaskWorkflowAction, note: string) => void;
   onUpdateProgress: (taskId: string, progressPercent: number) => void;
-  onAddComment: (taskId: string, body: string) => { ok: boolean; error?: string };
+  onAddComment: (
+    taskId: string,
+    body: string,
+    options?: AddTaskCommentOptions
+  ) => { ok: boolean; error?: string };
   onAddAttachment: (taskId: string, attachment: TaskAttachmentRecord) => void;
   onRemoveAttachment: (taskId: string, attachmentId: string) => void;
+  onAddSubtask?: (taskId: string, title: string) => void;
+  onToggleSubtask?: (taskId: string, subtaskId: string) => void;
+  onRemoveSubtask?: (taskId: string, subtaskId: string) => void;
+  onAddDependency?: (taskId: string, dependencyTaskId: string) => void;
+  onRemoveDependency?: (taskId: string, dependencyTaskId: string) => void;
+  onRequestExtension?: (taskId: string, newDueDate: string, reason: string) => void;
+  onDecideExtension?: (
+    taskId: string,
+    requestId: string,
+    decision: 'approved' | 'rejected',
+    note: string
+  ) => void;
 }
 
 const BILINGUAL_QUICK_REPLIES = [
@@ -89,6 +134,8 @@ function ActionIcon({ action }: { action: TaskWorkflowAction }) {
       return <PauseCircle className="h-3.5 w-3.5" aria-hidden="true" />;
     case 'submit':
       return <Send className="h-3.5 w-3.5" aria-hidden="true" />;
+    case 'advance_stage':
+      return <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />;
     case 'approve':
       return <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />;
     case 'return':
@@ -110,6 +157,9 @@ export function TaskWorkspace({
   timestamp,
   canEdit = true,
   canCreate = true,
+  permissionMatrix,
+  allowMultiLevelApproval = true,
+  requireReturnReason = true,
   onSelectTask,
   onBack,
   onEdit,
@@ -120,11 +170,22 @@ export function TaskWorkspace({
   onAddComment,
   onAddAttachment,
   onRemoveAttachment,
+  onAddSubtask,
+  onToggleSubtask,
+  onRemoveSubtask,
+  onAddDependency,
+  onRemoveDependency,
+  onRequestExtension,
+  onDecideExtension,
 }: TaskWorkspaceProps) {
   const { language, t } = useLanguage();
   const [progressDraft, setProgressDraft] = useState<number>(task?.progressPercent ?? 0);
   const [commentText, setCommentText] = useState('');
   const [commentError, setCommentError] = useState<string | null>(null);
+  const [replyTo, setReplyTo] = useState<TaskCommentRecord | null>(null);
+  const [linkedAttachmentIds, setLinkedAttachmentIds] = useState<string[]>([]);
+  const [attachPickerOpen, setAttachPickerOpen] = useState(false);
+  const [previewAttachment, setPreviewAttachment] = useState<TaskAttachmentRecord | null>(null);
   const [pendingAction, setPendingAction] = useState<WorkflowActionMeta | null>(null);
   const [actionNote, setActionNote] = useState('');
   const [actionError, setActionError] = useState<string | null>(null);
@@ -137,6 +198,10 @@ export function TaskWorkspace({
   useEffect(() => {
     setCommentText('');
     setCommentError(null);
+    setReplyTo(null);
+    setLinkedAttachmentIds([]);
+    setAttachPickerOpen(false);
+    setPreviewAttachment(null);
     setPendingAction(null);
     setActionNote('');
     setActionError(null);
@@ -196,26 +261,68 @@ export function TaskWorkspace({
   const empName = (id: string) =>
     dataset.employees.find((e) => e.id === id)?.name ?? t('tasks.common.unassigned');
   const overdue = isTaskOverdue(task, todayIso);
-  const actions = getAvailableWorkflowActions(task, currentUser.role, actorId);
+  const actions = getAvailableWorkflowActions(task, currentUser.role, actorId, {
+    permissionMatrix,
+    allowMultiLevelApproval,
+  });
   const stages = getApprovalStages(task);
+  const approvalChain = getTaskApprovalChain(task);
+  const activeStageIndex = getNormalizedApprovalStageIndex(task);
+  const nextStageLabel = approvalChain[activeStageIndex + 1] ?? '';
+  const stageHistory = task.approvalStageHistory ?? [];
   const comments = getTaskComments(dataset, task.id);
+  const commentThreads = groupCommentsIntoThreads(comments);
+  const taskAttachments = getTaskAttachments(task);
   const activities = getTaskActivities(dataset, task.id);
   const editHistory = task.editHistory ?? [];
   const closureHistory = task.closureHistory ?? [];
   const closureSummary = resolveClosureDisplay(task);
   const isClosedIncomplete = isClosedIncompleteTask(task);
   const progressLocked = (task.status === 'Completed' && task.verifiedApproved) || isClosedIncomplete;
+  const depState = getDependencyState(task, dataset.tasks);
+  const subtaskCheck = canCompleteTaskWithSubtasks(task);
+  const canDecideExtension =
+    currentUser.role === 'director' ||
+    currentUser.role === 'super_admin' ||
+    currentUser.role === 'department_manager' ||
+    currentUser.role === 'reviewer';
 
   function formatClosureValue(val: string): string {
     return val === NOT_AVAILABLE_LABEL ? t('tasks.workspace.notAvailable') : val;
+  }
+
+  function formatStageDecisionLabel(decision: ApprovalStageHistoryEntry['decision']): string {
+    switch (decision) {
+      case 'approved':
+        return t('tasks.workspace.stageDecisionApproved');
+      case 'returned':
+        return t('tasks.workspace.stageDecisionReturned');
+      case 'closed_incomplete':
+        return t('tasks.workspace.stageDecisionClosedIncomplete');
+      case 'reopened':
+        return t('tasks.workspace.stageDecisionReopened');
+    }
   }
 
   function getLocalizedActionLabel(meta: WorkflowActionMeta): string {
     if (meta.action === 'submit' && task?.status === 'Changes Requested') {
       return t('tasks.workspace.actions.resubmit');
     }
+    if (meta.action === 'advance_stage') {
+      return nextStageLabel
+        ? t('tasks.workspace.actions.advance_stage', { next: nextStageLabel })
+        : t('tasks.workspace.actions.advance_stage_plain');
+    }
     if (meta.action === 'approve' && task?.status === 'Completed' && !task?.verifiedApproved) {
       return t('tasks.workspace.actions.verify');
+    }
+    if (
+      meta.action === 'approve' &&
+      task &&
+      allowMultiLevelApproval &&
+      hasNextApprovalStage(task)
+    ) {
+      return t('tasks.workspace.actions.final_approve');
     }
     return t(`tasks.workspace.actions.${meta.action}`);
   }
@@ -231,13 +338,30 @@ export function TaskWorkspace({
     if (!pendingAction || !task) {
       return;
     }
-    if (pendingAction.requiresReason && !actionNote.trim()) {
+    const mustProvideReason =
+      pendingAction.action === 'close_incomplete' ||
+      (pendingAction.action === 'return' && requireReturnReason);
+    if (mustProvideReason && !actionNote.trim()) {
       setActionError(
         pendingAction.action === 'close_incomplete'
           ? 'Please enter a clear reason before closing this task as Closed But Incomplete.'
           : 'Please enter a clear reason before returning this task for correction.'
       );
       return;
+    }
+    if (pendingAction.action === 'approve') {
+      if (!subtaskCheck.allowed) {
+        setActionError(t('p13.subtasks.guardNote', { count: subtaskCheck.remaining }));
+        return;
+      }
+      if (depState.isBlocked) {
+        setActionError(
+          t('p13.deps.blockedActionError', {
+            ids: depState.blockingTasks.map((b) => b.id).join(', '),
+          })
+        );
+        return;
+      }
     }
     onWorkflowAction(task.id, pendingAction.action, actionNote);
     setPendingAction(null);
@@ -250,13 +374,31 @@ export function TaskWorkspace({
     if (!task) {
       return;
     }
-    const res = onAddComment(task.id, commentText);
+    const mentionedEmployeeIds = extractMentionedEmployeeIds(commentText, dataset.employees);
+    const attachmentRefs = buildCommentAttachmentRefs(task, linkedAttachmentIds);
+    const res = onAddComment(task.id, commentText, {
+      parentCommentId: replyTo?.id ?? null,
+      mentionedEmployeeIds,
+      attachmentRefs,
+    });
     if (!res.ok) {
       setCommentError(res.error ?? 'Unable to post comment.');
       return;
     }
     setCommentText('');
+    setReplyTo(null);
+    setLinkedAttachmentIds([]);
+    setAttachPickerOpen(false);
     setCommentError(null);
+  }
+
+  function toggleLinkedAttachment(attId: string) {
+    setLinkedAttachmentIds((prev) =>
+      prev.includes(attId) ? prev.filter((id) => id !== attId) : [...prev, attId]
+    );
+    if (commentError) {
+      setCommentError(null);
+    }
   }
 
   return (
@@ -349,6 +491,23 @@ export function TaskWorkspace({
 
               <p className="mt-4 text-sm leading-relaxed text-sage-800">{task.instructions}</p>
 
+              {depState.isBlocked && (
+                <div
+                  role="alert"
+                  className="mt-4 flex items-start gap-2.5 rounded-lg border border-status-danger/35 bg-status-danger/8 px-4 py-3 text-xs text-status-danger"
+                >
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                  <div>
+                    <p className="font-semibold">{t('p13.deps.blockedBadge')}</p>
+                    <p className="mt-0.5 leading-relaxed">
+                      {t('p13.deps.blockedActionError', {
+                        ids: depState.blockingTasks.map((b) => b.id).join(', '),
+                      })}
+                    </p>
+                  </div>
+                </div>
+              )}
+
               {task.returnReason && (
                 <div
                   role="alert"
@@ -388,9 +547,17 @@ export function TaskWorkspace({
 
               {/* Approval Chain Stepper */}
               <div className="mt-5 border-t border-sage-500/60 pt-5">
-                <p className="text-xs font-semibold text-sage-800">
-                  {t('tasks.workspace.approvalSequence')}
-                </p>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs font-semibold text-sage-800">
+                    {t('tasks.workspace.approvalSequence')}
+                  </p>
+                  <span className="rounded border border-sage-400/80 bg-sage-100 px-2 py-0.5 font-mono text-[11px] font-medium tabular-nums text-sage-800">
+                    {t('tasks.workspace.stageProgressLabel', {
+                      current: task.verifiedApproved ? approvalChain.length : activeStageIndex + 1,
+                      total: approvalChain.length,
+                    })}
+                  </span>
+                </div>
                 <ol className="mt-3 flex flex-wrap items-center gap-2">
                   {stages.map((stage, idx) => (
                     <li key={`${stage.label}-${idx}`} className="flex items-center gap-2">
@@ -400,8 +567,8 @@ export function TaskWorkspace({
                             ? 'border-brand-green/30 bg-dusad-green-100 text-dusad-green-700'
                             : stage.state === 'active'
                               ? 'border-dusad-warm-500 bg-brand-orange-soft text-[#7A3B08]'
-                              : stage.state === 'returned'
-                                ? 'border-status-danger/30 bg-status-danger/8 text-status-danger'
+                              : stage.state === 'returned' || stage.state === 'closed_incomplete'
+                                ? 'border-status-danger/35 bg-status-danger/8 text-status-danger'
                                 : 'border-sage-500 bg-sage-100 text-sage-700'
                         }`}
                       >
@@ -411,6 +578,9 @@ export function TaskWorkspace({
                         {stage.state === 'returned' && (
                           <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                         )}
+                        {stage.state === 'closed_incomplete' && (
+                          <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                        )}
                         <span>{stage.label}</span>
                       </div>
                       {idx < stages.length - 1 && (
@@ -419,6 +589,48 @@ export function TaskWorkspace({
                     </li>
                   ))}
                 </ol>
+
+                {/* Approval Stage Decision History */}
+                <div className="mt-4 border-t border-sage-400/50 pt-3.5" data-testid="stage-decision-history">
+                  <p className="text-[11px] font-semibold text-sage-800">
+                    {t('tasks.workspace.stageHistoryTitle', { count: stageHistory.length })}
+                  </p>
+                  {stageHistory.length === 0 ? (
+                    <p className="mt-1.5 text-[11px] text-sage-700">
+                      {t('tasks.workspace.stageHistoryEmpty')}
+                    </p>
+                  ) : (
+                    <ol className="mt-2 space-y-1.5">
+                      {stageHistory.map((ev) => (
+                        <li
+                          key={ev.id}
+                          className="rounded-lg border border-sage-400/70 bg-sage-100/55 px-3 py-2 text-[11px]"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span
+                              className={`font-semibold ${
+                                ev.decision === 'approved'
+                                  ? 'text-dusad-green-700'
+                                  : ev.decision === 'reopened'
+                                    ? 'text-dusad-warm-700'
+                                    : 'text-status-danger'
+                              }`}
+                            >
+                              {formatStageDecisionLabel(ev.decision)} · {ev.stageLabel}
+                            </span>
+                            <span className="font-mono text-[10px] tabular-nums text-sage-700">
+                              {ev.decidedAt}
+                            </span>
+                          </div>
+                          <p className="mt-0.5 text-sage-800">
+                            {ev.actorName}
+                            {ev.note ? ` — ${ev.note}` : ''}
+                          </p>
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                </div>
               </div>
             </div>
           </Surface>
@@ -530,71 +742,221 @@ export function TaskWorkspace({
               </span>
             </div>
 
-            {comments.length === 0 ? (
-              <p className="mt-4 rounded-lg border border-dashed border-sage-500 bg-sage-100/60 px-4 py-4 text-xs text-sage-700">
+            {commentThreads.length === 0 ? (
+              <p className="mt-4 rounded-lg border border-dashed border-sage-400 bg-sage-100/60 px-4 py-4 text-xs text-sage-700">
                 {t('tasks.workspace.discussionEmpty')}
               </p>
             ) : (
-              <ul className="mt-4 space-y-3">
-                {comments.map((comment) => (
-                  <li
-                    key={comment.id}
-                    className="rounded-lg border border-sage-500/70 bg-sage-100/70 px-4 py-3"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-sage-900">
-                        {comment.authorName}
-                      </span>
-                      <span className="font-mono text-[11px] tabular-nums text-sage-700">
-                        {comment.createdAt}
-                      </span>
-                    </div>
-                    <p className="mt-1.5 whitespace-pre-wrap text-sm leading-relaxed text-sage-800">
-                      {comment.body}
-                    </p>
-                  </li>
+              <div className="mt-4 space-y-3">
+                {commentThreads.map(({ comment, replies }) => (
+                  <div key={comment.id} className="flex flex-col gap-2">
+                    <article className="rounded-lg border border-sage-400 bg-sage-100/70 px-4 py-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-sage-900">
+                          {comment.authorName}
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-[11px] tabular-nums text-sage-700">
+                            {comment.createdAt}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setReplyTo(comment)}
+                            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-dusad-green-700 transition-colors hover:bg-dusad-green-100"
+                          >
+                            <CornerDownRight className="h-3 w-3" aria-hidden="true" />
+                            <span>{t('comm.discussion.replyBtn')}</span>
+                          </button>
+                        </div>
+                      </div>
+                      <div className="mt-1.5">
+                        <CommentBody
+                          body={comment.body}
+                          employees={dataset.employees}
+                          attachmentRefs={comment.attachmentRefs}
+                          taskAttachments={taskAttachments}
+                          onPreviewAttachment={setPreviewAttachment}
+                        />
+                      </div>
+                    </article>
+
+                    {replies.length > 0 && (
+                      <div className="ml-4 flex flex-col gap-2 border-l-2 border-sage-400 pl-3 sm:ml-7">
+                        {replies.map((reply) => (
+                          <article
+                            key={reply.id}
+                            className="rounded-lg border border-sage-400 bg-white px-3.5 py-2.5"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="inline-flex items-center gap-1 text-xs font-semibold text-sage-900">
+                                <CornerDownRight
+                                  className="h-3 w-3 text-sage-600"
+                                  aria-hidden="true"
+                                />
+                                <span>{reply.authorName}</span>
+                              </span>
+                              <span className="font-mono text-[11px] tabular-nums text-sage-700">
+                                {reply.createdAt}
+                              </span>
+                            </div>
+                            <div className="mt-1">
+                              <CommentBody
+                                body={reply.body}
+                                employees={dataset.employees}
+                                attachmentRefs={reply.attachmentRefs}
+                                taskAttachments={taskAttachments}
+                                onPreviewAttachment={setPreviewAttachment}
+                              />
+                            </div>
+                          </article>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 ))}
-              </ul>
+              </div>
             )}
 
             <form
               onSubmit={handleCommentSubmit}
               noValidate
-              className="mt-4 border-t border-sage-500/60 pt-4"
+              className="mt-4 border-t border-sage-400/70 pt-4"
             >
+              {replyTo && (
+                <div className="mb-2 flex items-center justify-between gap-2 rounded-lg border border-brand-green/30 bg-dusad-green-100/60 px-3 py-1.5 text-xs text-dusad-green-700">
+                  <span className="inline-flex min-w-0 items-center gap-1.5">
+                    <CornerDownRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span className="truncate font-medium">
+                      {t('comm.discussion.replyingTo', {
+                        name: replyTo.authorName.replace(' (Demo)', ''),
+                      })}
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={t('comm.discussion.cancelReply')}
+                    onClick={() => setReplyTo(null)}
+                    className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded hover:bg-brand-green/15"
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              )}
+
               <label htmlFor="ws-comment-input" className="sr-only">
                 {t('tasks.workspace.commentPlaceholder')}
               </label>
-              <textarea
+              <MentionTextarea
                 id="ws-comment-input"
                 rows={3}
                 value={commentText}
-                onChange={(e) => {
-                  setCommentText(e.target.value);
+                employees={dataset.employees}
+                departments={dataset.departments}
+                excludeEmployeeId={actorId}
+                onChange={(nextVal) => {
+                  setCommentText(nextVal);
                   if (commentError) {
                     setCommentError(null);
                   }
                 }}
-                placeholder={t('tasks.workspace.commentPlaceholder')}
+                placeholder={t('comm.discussion.composerPlaceholder')}
                 className="w-full rounded-lg border border-sage-500 bg-white px-3 py-2.5 text-sm text-sage-900 placeholder:text-sage-700/75 transition-colors focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
               />
+
+              {linkedAttachmentIds.length > 0 && (
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {taskAttachments
+                    .filter((att) => linkedAttachmentIds.includes(att.id))
+                    .map((att) => (
+                      <span
+                        key={att.id}
+                        className="inline-flex items-center gap-1 rounded-md border border-brand-green/30 bg-dusad-green-100/60 px-2 py-0.5 text-[11px] font-medium text-dusad-green-700"
+                      >
+                        <Paperclip className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        <span className="max-w-[160px] truncate">{att.name}</span>
+                        <button
+                          type="button"
+                          aria-label={t('comm.discussion.removeLinkAria', { name: att.name })}
+                          onClick={() => toggleLinkedAttachment(att.id)}
+                          className="ml-0.5 rounded p-0.5 hover:bg-brand-green/15"
+                        >
+                          <X className="h-3 w-3" aria-hidden="true" />
+                        </button>
+                      </span>
+                    ))}
+                </div>
+              )}
+
+              {attachPickerOpen && (
+                <div className="mt-2 rounded-lg border border-sage-400 bg-sage-100/80 p-3">
+                  <div className="mb-1.5 flex items-center justify-between gap-2">
+                    <p className="text-[11px] font-semibold text-sage-800">
+                      {t('comm.discussion.attachPickerTitle')}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setAttachPickerOpen(false)}
+                      className="rounded p-0.5 text-sage-600 hover:text-sage-900"
+                    >
+                      <X className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                  {taskAttachments.length === 0 ? (
+                    <p className="text-[11px] text-sage-700">
+                      {t('comm.discussion.noTaskFiles')}
+                    </p>
+                  ) : (
+                    <ul className="space-y-1">
+                      {taskAttachments.map((att) => (
+                        <li key={att.id}>
+                          <label className="flex cursor-pointer items-center justify-between gap-2 rounded-md border border-sage-400/70 bg-white px-2.5 py-1.5 text-xs">
+                            <span className="flex min-w-0 items-center gap-2">
+                              <input
+                                type="checkbox"
+                                checked={linkedAttachmentIds.includes(att.id)}
+                                onChange={() => toggleLinkedAttachment(att.id)}
+                                className="h-3.5 w-3.5 accent-brand-green"
+                              />
+                              <span className="truncate font-medium text-sage-900">{att.name}</span>
+                            </span>
+                            <span className="shrink-0 font-mono text-[10px] text-sage-600">
+                              {formatFileSize(att.sizeBytes)}
+                            </span>
+                          </label>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+
               {commentError && (
                 <p role="alert" className="mt-1.5 text-xs text-status-danger">
                   {commentError}
                 </p>
               )}
               <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
                   {BILINGUAL_QUICK_REPLIES.map((snippet, idx) => (
                     <button
                       key={idx}
                       type="button"
                       onClick={() => setCommentText(snippet)}
-                      className="rounded-md border border-sage-500 bg-white px-2 py-1 text-[11px] text-sage-800 transition-colors hover:bg-sage-100 hover:text-sage-900"
+                      className="rounded-md border border-sage-400 bg-white px-2 py-1 text-[11px] text-sage-800 transition-colors hover:bg-sage-100 hover:text-sage-900"
                     >
                       {t('tasks.workspace.quickReply', { num: idx + 1 })}
                     </button>
                   ))}
+                  {taskAttachments.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setAttachPickerOpen((prev) => !prev)}
+                      className="inline-flex items-center gap-1 rounded-md border border-sage-400 bg-white px-2 py-1 text-[11px] font-medium text-dusad-green-700 transition-colors hover:bg-dusad-green-100/60"
+                    >
+                      <Paperclip className="h-3 w-3" aria-hidden="true" />
+                      <span>{t('comm.discussion.linkFileBtn')}</span>
+                    </button>
+                  )}
                 </div>
                 <Button
                   type="submit"
@@ -602,10 +964,19 @@ export function TaskWorkspace({
                   size="sm"
                   icon={<Send className="h-3.5 w-3.5" aria-hidden="true" />}
                 >
-                  {t('tasks.workspace.postComment')}
+                  {replyTo ? t('comm.discussion.sendReply') : t('tasks.workspace.postComment')}
                 </Button>
               </div>
+              <p className="mt-1.5 text-[11px] text-sage-600">
+                {t('comm.discussion.mentionHint')}
+              </p>
             </form>
+
+            <AttachmentPreviewModal
+              attachment={previewAttachment}
+              taskId={task.id}
+              onClose={() => setPreviewAttachment(null)}
+            />
           </Surface>
 
           {/* Closing Identity & Append-Only Closure History (Phase 5 C-03 / C-05) */}
@@ -864,6 +1235,34 @@ export function TaskWorkspace({
             onRemoveAttachment={(attId) => onRemoveAttachment(task.id, attId)}
           />
 
+          {/* Phase 13 Productivity Panels (Subtasks, Dependencies, Extensions, Handover History) */}
+          {onAddSubtask &&
+            onToggleSubtask &&
+            onRemoveSubtask &&
+            onAddDependency &&
+            onRemoveDependency &&
+            onRequestExtension &&
+            onDecideExtension && (
+              <TaskProductivityPanels
+                task={task}
+                dataset={dataset}
+                canDecideExtension={canDecideExtension}
+                onAddSubtask={(title) => onAddSubtask(task.id, title)}
+                onToggleSubtask={(subId) => onToggleSubtask(task.id, subId)}
+                onRemoveSubtask={(subId) => onRemoveSubtask(task.id, subId)}
+                onAddDependency={(depId) => onAddDependency(task.id, depId)}
+                onRemoveDependency={(depId) => onRemoveDependency(task.id, depId)}
+                onRequestExtension={(date, reason) => onRequestExtension(task.id, date, reason)}
+                onDecideExtension={(reqId, decision, note) =>
+                  onDecideExtension(task.id, reqId, decision, note)
+                }
+                onOpenTask={(targetId) => {
+                  const found = dataset.tasks.find((item) => item.id === targetId);
+                  if (found) onSelectTask(found);
+                }}
+              />
+            )}
+
           {/* Full Activity Timeline */}
           <Surface className="p-5">
             <div className="flex items-center gap-2">
@@ -930,8 +1329,10 @@ export function TaskWorkspace({
             >
               {pendingAction.action === 'close_incomplete'
                 ? t('tasks.workspace.actionCloseIncompleteRequired')
-                : pendingAction.requiresReason
-                  ? t('tasks.workspace.actionReturnRequired')
+                : pendingAction.action === 'return'
+                  ? requireReturnReason
+                    ? t('tasks.workspace.actionReturnRequired')
+                    : t('tasks.workspace.actionOptionalNote')
                   : t('tasks.workspace.actionOptionalNote')}
             </label>
             <textarea

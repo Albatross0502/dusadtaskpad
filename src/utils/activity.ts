@@ -1,9 +1,11 @@
 import type {
   ActivityLogRecord,
+  CustomDateSelection,
   DemoDataset,
   EmployeeRecord,
   UserRole,
 } from '../types/domain';
+import { isCustomDateSelectionActive, matchesCustomDateSelection } from './customDates';
 import { buildPerformanceCsv } from './performance';
 
 export type ActivityRouteId = 'activity-task' | 'activity-user' | 'activity-audit';
@@ -28,6 +30,7 @@ export interface ActivityLogFilters {
   action: string;
   dateFrom: string;
   dateTo: string;
+  customDates?: CustomDateSelection;
 }
 
 export interface UserActivitySummaryRow {
@@ -240,6 +243,12 @@ export function filterActivityLogs(
         return false;
       }
       if (filters.dateTo && !entryDate) {
+        return false;
+      }
+      if (
+        isCustomDateSelectionActive(filters.customDates) &&
+        !matchesCustomDateSelection(entryDate, filters.customDates)
+      ) {
         return false;
       }
       if (needle) {

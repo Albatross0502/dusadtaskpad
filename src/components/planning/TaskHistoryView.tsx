@@ -1,8 +1,14 @@
 import { useMemo, useState } from 'react';
 import { Clock, Search } from 'lucide-react';
-import type { DemoDataset, TaskRecord, UserRole } from '../../types/domain';
+import type { CustomDateSelection, DemoDataset, TaskRecord, UserRole } from '../../types/domain';
 import type { ActivityRouteId } from '../../utils/activity';
+import {
+  createEmptyCustomDateSelection,
+  isCustomDateSelectionActive,
+  matchesCustomDateSelection,
+} from '../../utils/customDates';
 import { ActivitySubNav } from '../activity/ActivitySubNav';
+import { CustomDateFilter } from '../ui/CustomDateFilter';
 import { EmptyState, Surface } from '../ui/StateDisplay';
 
 interface TaskHistoryViewProps {
@@ -21,6 +27,9 @@ export function TaskHistoryView({
   const [searchQuery, setSearchQuery] = useState('');
   const [actionFilter, setActionFilter] = useState('All');
   const [departmentFilter, setDepartmentFilter] = useState('all');
+  const [customDates, setCustomDates] = useState<CustomDateSelection>(() =>
+    createEmptyCustomDateSelection()
+  );
 
   const deptName = useMemo(
     () => new Map(dataset.departments.map((d) => [d.id, d.name])),
@@ -37,6 +46,19 @@ export function TaskHistoryView({
     [dataset.activities]
   );
 
+  const hasFilters =
+    Boolean(searchQuery.trim()) ||
+    actionFilter !== 'All' ||
+    departmentFilter !== 'all' ||
+    isCustomDateSelectionActive(customDates);
+
+  function resetFilters() {
+    setSearchQuery('');
+    setActionFilter('All');
+    setDepartmentFilter('all');
+    setCustomDates(createEmptyCustomDateSelection());
+  }
+
   const filtered = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return dataset.activities.filter((entry) => {
@@ -44,6 +66,9 @@ export function TaskHistoryView({
         return false;
       }
       if (departmentFilter !== 'all' && entry.departmentId !== departmentFilter) {
+        return false;
+      }
+      if (!matchesCustomDateSelection(entry.timestamp, customDates)) {
         return false;
       }
       if (q) {
@@ -54,7 +79,7 @@ export function TaskHistoryView({
       }
       return true;
     });
-  }, [dataset.activities, actionFilter, departmentFilter, searchQuery]);
+  }, [dataset.activities, actionFilter, departmentFilter, customDates, searchQuery]);
 
   return (
     <div className="flex flex-col gap-5">
@@ -126,6 +151,23 @@ export function TaskHistoryView({
               </option>
             ))}
           </select>
+        </div>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-sage-300/80 pt-3">
+          <CustomDateFilter
+            idPrefix="task-history-custom-dates"
+            value={customDates}
+            onApply={setCustomDates}
+            onReset={() => setCustomDates(createEmptyCustomDateSelection())}
+          />
+          {hasFilters && (
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="text-xs font-medium text-dusad-green-700 hover:underline"
+            >
+              Reset filters
+            </button>
+          )}
         </div>
       </Surface>
 

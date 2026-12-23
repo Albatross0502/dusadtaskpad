@@ -11,6 +11,7 @@ import type {
   RecurringTemplateRecord,
   TaskAttachmentRecord,
   TaskRecord,
+  TaskTemplateRecord,
 } from './types/domain';
 import { clearSession, loadSavedSession, saveSession } from './utils/auth';
 import { findEmployeeByDemoUserId, toIsoDate } from './utils/dashboard';
@@ -37,12 +38,18 @@ import {
   applyTaskProgressUpdate,
   applyTaskWorkflowTransition,
   removeTaskAttachment,
+  type AddTaskCommentOptions,
   type TaskWorkflowAction,
 } from './utils/taskWorkspace';
 import {
+  buildTaskFormInputFromTemplate,
+  generateNextTaskTemplateId,
   generateNextTemplateId,
+  generateTaskFromReusableTemplate,
   generateTaskFromTemplate,
+  getTaskTemplatesList,
   type RecurringTemplateInput,
+  type TaskTemplateInput,
 } from './utils/planning';
 import {
   applyDepartmentSave,
@@ -59,6 +66,7 @@ import {
 import {
   applyRejectIncompleteTransition,
   applyReopenRejectedTransition,
+  getApprovalTasksForRoute,
   type ApprovalRouteId,
 } from './utils/approvals';
 import { LoginScreen } from './components/auth/LoginScreen';
@@ -68,6 +76,22 @@ import { DashboardRouter } from './components/dashboards/DashboardRouter';
 import { TaskListView } from './components/tasks/TaskListView';
 import { TaskForm } from './components/tasks/TaskForm';
 import { TaskWorkspace } from './components/tasks/TaskWorkspace';
+import { QuickCreateModal, type QuickCreatePayload } from './components/tasks/QuickCreateModal';
+import { WorkloadEscalationsModal } from './components/tasks/WorkloadEscalationsModal';
+import {
+  addSubtask,
+  applyAbsenceHandover,
+  applyBulkTaskAction,
+  canCompleteTaskWithSubtasks,
+  decideDeadlineExtension,
+  getDependencyState,
+  loadTaskDrafts,
+  removeSubtask,
+  requestDeadlineExtension,
+  toggleSubtask,
+  wouldCreateDependencyCycle,
+  type BulkTaskAction,
+} from './utils/productivity';
 import { RecurringTasksView } from './components/planning/RecurringTasksView';
 import { CalendarScheduleView } from './components/planning/CalendarScheduleView';
 import { StatusBoardView } from './components/planning/StatusBoardView';
@@ -92,6 +116,18 @@ import {
   type NotificationPrefs,
   type NotificationScope,
 } from './utils/communication';
+import {
+  dispatchNotificationAcrossChannels,
+  loadNotificationChannelState,
+  retryAllFailedDeliveries,
+  retryDeliveryRecord,
+  saveNotificationChannelState,
+  type EscalationRuleRecord,
+  type GmailChannelConfig,
+  type NotificationChannelState,
+  type WhatsAppChannelConfig,
+  type WhatsAppConsentStatus,
+} from './utils/notificationChannels';
 import { TaskDiscussionView } from './components/communication/TaskDiscussionView';
 import { NotificationsView } from './components/communication/NotificationsView';
 import { clearAllFileBlobs, deleteFileBlob } from './utils/fileStore';
@@ -267,11 +303,18 @@ export default function App() {
   });
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
+  const [templatePrefill, setTemplatePrefill] = useState<{
+    templateId: string;
+    input: TaskFormInput;
+  } | null>(null);
   const [taskFormDirty, setTaskFormDirty] = useState(false);
   const [pendingLeaveRoute, setPendingLeaveRoute] = useState<string | null>(null);
   const [orgDepartmentFilter, setOrgDepartmentFilter] = useState<string>('All');
   const [notificationPrefs, setNotificationPrefs] = useState<NotificationPrefs>(() =>
     loadNotificationPrefs()
+  );
+  const [channelState, setChannelState] = useState<NotificationChannelState>(() =>
+    loadNotificationChannelState(dataset.employees)
   );
   const [permissionMatrix, setPermissionMatrix] = useState<PermissionMatrix>(() =>
     loadPermissionMatrix()
@@ -286,6 +329,13 @@ export default function App() {
     loadLastBackupMeta()
   );
   const [feedback, setFeedback] = useState<FeedbackBanner | null>(null);
+  const [quickCreateOpen, setQuickCreateOpen] = useState(false);
+  const [workloadHubOpen, setWorkloadHubOpen] = useState(false);
+  const [savedDraftCount, setSavedDraftCount] = useState(() => loadTaskDrafts().length);
+
+  function refreshDraftCount() {
+    setSavedDraftCount(loadTaskDrafts().length);
+  }
 
   const visibleGroups = useMemo(
     () => (currentUser ? getVisibleNavGroups(APP_NAVIGATION, currentUser.role) : []),
@@ -346,6 +396,7 @@ export default function App() {
     }
     if (routeId === 'tasks-create') {
       setEditingTaskId(null);
+      setTemplatePrefill(null);
     }
     setTaskFormDirty(false);
     setFeedback(null);
@@ -367,6 +418,7 @@ export default function App() {
   function resetUserScopedState(nextRole?: DemoUser['role']) {
     setSelectedTaskId(null);
     setEditingTaskId(null);
+    setTemplatePrefill(null);
     setTaskFormDirty(false);
     setPendingLeaveRoute(null);
     setOrgDepartmentFilter('All');
@@ -407,6 +459,7 @@ export default function App() {
 
   function handleOpenCreateTask() {
     setEditingTaskId(null);
+    setTemplatePrefill(null);
     setActiveRouteId('tasks-create');
   }
 
@@ -434,6 +487,7 @@ export default function App() {
       });
       return;
     }
+    setTemplatePrefill(null);
     setEditingTaskId(task.id);
     setTaskFormDirty(false);
     setActiveRouteId('tasks-create');
@@ -511,11 +565,22 @@ export default function App() {
       return;
     }
 
-    const created = createTasksFromForm(input, actorId, dataset.tasks);
+    const rawCreated = createTasksFromForm(input, actorId, dataset.tasks);
+    const sourceTplId = templatePrefill?.templateId;
+    const created = sourceTplId
+      ? rawCreated.map((t) => ({ ...t, sourceTemplateId: sourceTplId }))
+      : rawCreated;
     const createdIds = created.map((t) => t.id).join(', ');
+    const nextTaskTemplates = sourceTplId
+      ? getTaskTemplatesList(dataset).map((tpl) =>
+          tpl.id === sourceTplId ? { ...tpl, usageCount: tpl.usageCount + created.length } : tpl
+        )
+      : dataset.taskTemplates;
+    const createdWithStamp = created.map((t) => ({ ...t, updatedAt: formatNowStamp() }));
     const next: DemoDataset = {
       ...dataset,
-      tasks: [...created, ...dataset.tasks],
+      tasks: [...createdWithStamp, ...dataset.tasks],
+      taskTemplates: nextTaskTemplates,
       activities: [
         {
           id: `ACT-${Date.now()}`,
@@ -523,16 +588,21 @@ export default function App() {
           actorId,
           actorName,
           departmentId: created[0].departmentId,
-          action: 'Task Created',
+          action: sourceTplId ? 'Task Created from Template' : 'Task Created',
           detail:
             created.length > 1
-              ? `Created ${created.length} individual tasks (${createdIds}): ${created[0].title}.`
-              : `Created ${created[0].id}: ${created[0].title}.`,
+              ? `Created ${created.length} individual tasks (${createdIds}): ${created[0].title}${
+                  sourceTplId ? ` (from ${sourceTplId})` : ''
+                }.`
+              : `Created ${created[0].id}: ${created[0].title}${
+                  sourceTplId ? ` (from ${sourceTplId})` : ''
+                }.`,
           timestamp: formatNowStamp(),
         },
         ...dataset.activities,
       ],
     };
+    setTemplatePrefill(null);
     persistDataset(
       next,
       created.length > 1
@@ -542,6 +612,296 @@ export default function App() {
     setActiveRouteId(
       currentUser.role === 'employee' ? 'tasks-my' : 'tasks-all'
     );
+  }
+
+  function handleQuickCreateSubmit(payload: QuickCreatePayload) {
+    if (!currentUser) return;
+    const actorId = activeEmployee?.id ?? dataset.employees[0].id;
+    const actorName = activeEmployee?.name ?? currentUser.name;
+    const stamp = formatNowStamp();
+    const reviewerId =
+      dataset.employees.find((e) => e.id === payload.assigneeId)?.managerId ??
+      activeEmployee?.managerId ??
+      dataset.employees[0].id;
+    const input: TaskFormInput = {
+      title: payload.title,
+      instructions: payload.title,
+      departmentId: payload.departmentId,
+      subDepartment: '',
+      category: payload.category,
+      taskType: 'Operational',
+      priority: payload.priority,
+      startDate: todayIso,
+      dueDate: payload.dueDate,
+      dueTime: '17:00',
+      assignmentModel: 'single',
+      assigneeId: payload.assigneeId,
+      additionalAssigneeIds: [],
+      reviewerId,
+      approvalChain: ['Department Manager'],
+      recurrenceFrequency: 'None',
+      requiredEvidence: 'Written Summary',
+      attachmentMeta: null,
+      notes: '',
+      dependsOnTaskIds: [],
+    };
+    const [created] = createTasksFromForm(input, actorId, dataset.tasks);
+    if (!created) return;
+    const stamped = { ...created, updatedAt: stamp };
+    const next: DemoDataset = {
+      ...dataset,
+      tasks: [stamped, ...dataset.tasks],
+      activities: [
+        {
+          id: `ACT-${Date.now()}`,
+          taskId: stamped.id,
+          actorId,
+          actorName,
+          departmentId: stamped.departmentId,
+          action: 'Task Created',
+          detail: `Quick-created ${stamped.id}: ${stamped.title}.`,
+          timestamp: stamp,
+        },
+        ...dataset.activities,
+      ],
+    };
+    persistDataset(next, `Quick-created task ${stamped.id}.`);
+    setSelectedTaskId(stamped.id);
+    setActiveRouteId('tasks-details');
+  }
+
+  function handleQuickCreateOpenFullForm(prefill: Partial<QuickCreatePayload>) {
+    const deptId =
+      prefill.departmentId ?? activeEmployee?.departmentId ?? dataset.departments[0]?.id ?? '';
+    const assigneeId =
+      prefill.assigneeId ?? activeEmployee?.id ?? dataset.employees[0]?.id ?? '';
+    setEditingTaskId(null);
+    setTemplatePrefill({
+      templateId: 'quick-create',
+      input: {
+        title: prefill.title ?? '',
+        instructions: '',
+        departmentId: deptId,
+        subDepartment: '',
+        category: prefill.category ?? 'Daily',
+        taskType: 'Operational',
+        priority: prefill.priority ?? 'Medium',
+        startDate: todayIso,
+        dueDate: prefill.dueDate ?? todayIso,
+        dueTime: '17:00',
+        assignmentModel: 'single',
+        assigneeId,
+        additionalAssigneeIds: [],
+        reviewerId: activeEmployee?.managerId ?? dataset.employees[0]?.id ?? '',
+        approvalChain: ['Department Manager'],
+        recurrenceFrequency: 'None',
+        requiredEvidence: 'Written Summary',
+        attachmentMeta: null,
+        notes: '',
+        dependsOnTaskIds: [],
+      },
+    });
+    setActiveRouteId('tasks-create');
+  }
+
+  function handleBulkTaskAction(selectedIds: string[], action: BulkTaskAction) {
+    if (!currentUser) return;
+    const actor = {
+      id: activeEmployee?.id ?? dataset.employees[0].id,
+      name: activeEmployee?.name ?? currentUser.name,
+    };
+    const res = applyBulkTaskAction(
+      dataset.tasks,
+      selectedIds,
+      action,
+      actor,
+      dataset,
+      formatNowStamp()
+    );
+    const next: DemoDataset = {
+      ...dataset,
+      tasks: res.updatedTasks,
+      activities: [...res.activities, ...dataset.activities],
+      notifications: [...res.notifications, ...dataset.notifications],
+    };
+    const suffix =
+      res.skippedCount > 0
+        ? ` (${res.skippedCount} skipped${res.skippedReasons[0] ? `: ${res.skippedReasons[0]}` : ''})`
+        : '';
+    persistDataset(next, `Updated ${res.updatedCount} task(s)${suffix}.`);
+  }
+
+  function handleExecuteHandover(fromEmployeeId: string, toEmployeeId: string, reason: string) {
+    if (!currentUser) return;
+    const actor = {
+      id: activeEmployee?.id ?? dataset.employees[0].id,
+      name: activeEmployee?.name ?? currentUser.name,
+    };
+    const res = applyAbsenceHandover(
+      dataset.tasks,
+      fromEmployeeId,
+      toEmployeeId,
+      reason,
+      actor,
+      dataset,
+      formatNowStamp()
+    );
+    if (res.updatedCount === 0) {
+      setFeedback({ type: 'error', message: 'No open tasks found to hand over.' });
+      return;
+    }
+    const next: DemoDataset = {
+      ...dataset,
+      tasks: res.updatedTasks,
+      activities: [...res.activities, ...dataset.activities],
+      notifications: [...res.notifications, ...dataset.notifications],
+    };
+    persistDataset(next, `Handed over ${res.updatedCount} open task(s).`);
+  }
+
+  function handleAddSubtask(taskId: string, title: string) {
+    const stamp = formatNowStamp();
+    const next: DemoDataset = {
+      ...dataset,
+      tasks: dataset.tasks.map((t) => (t.id === taskId ? addSubtask(t, title, stamp) : t)),
+    };
+    persistDataset(next, `Added checklist item to ${taskId}.`);
+  }
+
+  function handleToggleSubtask(taskId: string, subtaskId: string) {
+    if (!currentUser) return;
+    const actor = {
+      id: activeEmployee?.id ?? dataset.employees[0].id,
+      name: activeEmployee?.name ?? currentUser.name,
+    };
+    const stamp = formatNowStamp();
+    const next: DemoDataset = {
+      ...dataset,
+      tasks: dataset.tasks.map((t) =>
+        t.id === taskId ? toggleSubtask(t, subtaskId, actor, stamp) : t
+      ),
+    };
+    persistDataset(next, `Updated checklist on ${taskId}.`);
+  }
+
+  function handleRemoveSubtask(taskId: string, subtaskId: string) {
+    const stamp = formatNowStamp();
+    const next: DemoDataset = {
+      ...dataset,
+      tasks: dataset.tasks.map((t) => (t.id === taskId ? removeSubtask(t, subtaskId, stamp) : t)),
+    };
+    persistDataset(next, `Removed checklist item from ${taskId}.`);
+  }
+
+  function handleAddDependency(taskId: string, dependencyTaskId: string) {
+    if (wouldCreateDependencyCycle(taskId, dependencyTaskId, dataset.tasks)) {
+      setFeedback({
+        type: 'error',
+        message: 'Circular dependency detected — cannot link these tasks.',
+      });
+      return;
+    }
+    const stamp = formatNowStamp();
+    const next: DemoDataset = {
+      ...dataset,
+      tasks: dataset.tasks.map((t) => {
+        if (t.id !== taskId) return t;
+        const deps = Array.from(new Set([...(t.dependsOnTaskIds ?? []), dependencyTaskId]));
+        return { ...t, dependsOnTaskIds: deps, updatedAt: stamp };
+      }),
+    };
+    persistDataset(next, `Linked ${dependencyTaskId} as dependency of ${taskId}.`);
+  }
+
+  function handleRemoveDependency(taskId: string, dependencyTaskId: string) {
+    const stamp = formatNowStamp();
+    const next: DemoDataset = {
+      ...dataset,
+      tasks: dataset.tasks.map((t) => {
+        if (t.id !== taskId) return t;
+        return {
+          ...t,
+          dependsOnTaskIds: (t.dependsOnTaskIds ?? []).filter((id) => id !== dependencyTaskId),
+          updatedAt: stamp,
+        };
+      }),
+    };
+    persistDataset(next, `Removed dependency ${dependencyTaskId} from ${taskId}.`);
+  }
+
+  function handleRequestExtension(taskId: string, newDueDate: string, reason: string) {
+    if (!currentUser) return;
+    const target = dataset.tasks.find((t) => t.id === taskId);
+    if (!target) return;
+    const stamp = formatNowStamp();
+    const res = requestDeadlineExtension(target, {
+      requestedDueDate: newDueDate,
+      reason,
+      actorId: activeEmployee?.id ?? dataset.employees[0].id,
+      actorName: activeEmployee?.name ?? currentUser.name,
+      nowStamp: stamp,
+    });
+    if (!res.ok) {
+      setFeedback({ type: 'error', message: res.error ?? 'Unable to request extension.' });
+      return;
+    }
+    const next: DemoDataset = {
+      ...dataset,
+      tasks: dataset.tasks.map((t) => (t.id === taskId ? res.task : t)),
+      activities: [
+        {
+          id: `ACT-${Date.now()}`,
+          taskId,
+          actorId: activeEmployee?.id ?? dataset.employees[0].id,
+          actorName: activeEmployee?.name ?? currentUser.name,
+          departmentId: target.departmentId,
+          action: 'Extension Requested',
+          detail: `Requested deadline extension to ${newDueDate}: ${reason}`,
+          timestamp: stamp,
+        },
+        ...dataset.activities,
+      ],
+    };
+    persistDataset(next, `Submitted extension request for ${taskId}.`);
+  }
+
+  function handleDecideExtension(
+    taskId: string,
+    requestId: string,
+    decision: 'approved' | 'rejected',
+    note: string
+  ) {
+    if (!currentUser) return;
+    const target = dataset.tasks.find((t) => t.id === taskId);
+    if (!target) return;
+    const stamp = formatNowStamp();
+    const res = decideDeadlineExtension(target, {
+      requestId,
+      decision,
+      note,
+      actorId: activeEmployee?.id ?? dataset.employees[0].id,
+      actorName: activeEmployee?.name ?? currentUser.name,
+      nowStamp: stamp,
+    });
+    if (!res.ok) return;
+    const next: DemoDataset = {
+      ...dataset,
+      tasks: dataset.tasks.map((t) => (t.id === taskId ? res.task : t)),
+      activities: [
+        {
+          id: `ACT-${Date.now()}`,
+          taskId,
+          actorId: activeEmployee?.id ?? dataset.employees[0].id,
+          actorName: activeEmployee?.name ?? currentUser.name,
+          departmentId: target.departmentId,
+          action: decision === 'approved' ? 'Extension Approved' : 'Extension Rejected',
+          detail: `Deadline extension ${decision}${note.trim() ? `: ${note.trim()}` : ''}`,
+          timestamp: stamp,
+        },
+        ...dataset.activities,
+      ],
+    };
+    persistDataset(next, `Deadline extension ${decision} for ${taskId}.`);
   }
 
   function handleDeleteTask(task: TaskRecord) {
@@ -584,6 +944,29 @@ export default function App() {
     if (!currentUser) {
       return;
     }
+    if (action === 'approve') {
+      const targetTask = dataset.tasks.find((t) => t.id === taskId);
+      if (targetTask) {
+        const subCheck = canCompleteTaskWithSubtasks(targetTask);
+        if (!subCheck.allowed) {
+          setFeedback({
+            type: 'error',
+            message: `Complete all ${subCheck.remaining} remaining checklist item(s) before approving ${taskId}.`,
+          });
+          return;
+        }
+        const depCheck = getDependencyState(targetTask, dataset.tasks);
+        if (depCheck.isBlocked) {
+          setFeedback({
+            type: 'error',
+            message: `${taskId} is blocked by open dependency task(s): ${depCheck.blockingTasks
+              .map((b) => b.id)
+              .join(', ')}.`,
+          });
+          return;
+        }
+      }
+    }
     const actorId = activeEmployee?.id ?? dataset.employees[0].id;
     const actorName = activeEmployee?.name ?? currentUser.name;
     const result = applyTaskWorkflowTransition(dataset, {
@@ -595,6 +978,9 @@ export default function App() {
       note,
       todayIso,
       timestamp: formatNowStamp(),
+      permissionMatrix,
+      allowMultiLevelApproval: systemSettings.allowMultiLevelApproval,
+      requireReturnReason: systemSettings.requireReturnReason,
     });
     if (!result.ok) {
       setFeedback({
@@ -622,7 +1008,11 @@ export default function App() {
     persistDataset(next, `Updated progress for ${taskId} to ${progressPercent}%.`);
   }
 
-  function handleAddComment(taskId: string, body: string): { ok: boolean; error?: string } {
+  function handleAddComment(
+    taskId: string,
+    body: string,
+    options?: AddTaskCommentOptions
+  ): { ok: boolean; error?: string } {
     if (!currentUser) {
       return { ok: false, error: 'Sign in required.' };
     }
@@ -634,6 +1024,7 @@ export default function App() {
       authorName: actorName,
       body,
       timestamp: formatNowStamp(),
+      ...options,
     });
     if (!result.ok) {
       return { ok: false, error: result.error };
@@ -689,6 +1080,7 @@ export default function App() {
       const updatedTpl: RecurringTemplateRecord = {
         ...editingTemplate,
         title: input.title.trim(),
+        description: input.description?.trim() || undefined,
         departmentId: input.departmentId,
         subDepartment: input.subDepartment.trim() || undefined,
         assigneeId: input.assigneeId,
@@ -726,6 +1118,7 @@ export default function App() {
     const createdTpl: RecurringTemplateRecord = {
       id: newId,
       title: input.title.trim(),
+      description: input.description?.trim() || undefined,
       departmentId: input.departmentId,
       subDepartment: input.subDepartment.trim() || undefined,
       assigneeId: input.assigneeId,
@@ -815,6 +1208,17 @@ export default function App() {
     if (!currentUser) {
       return;
     }
+    const target = dataset.recurringTemplates.find((r) => r.id === templateId);
+    if (target) {
+      const targetDept = dataset.departments.find((d) => d.id === target.departmentId);
+      if (targetDept && !targetDept.active) {
+        setFeedback({
+          type: 'error',
+          message: `Department "${targetDept.name}" is restricted and cannot receive new recurring tasks.`,
+        });
+        return;
+      }
+    }
     const result = generateTaskFromTemplate(dataset, {
       templateId,
       actorId: activeEmployee?.id ?? dataset.employees[0].id,
@@ -833,6 +1237,271 @@ export default function App() {
       result.dataset,
       `Generated task ${result.createdTaskId} from ${templateId} and advanced next occurrence.`
     );
+  }
+
+  function handleSaveTaskTemplate(
+    input: TaskTemplateInput,
+    editingTemplate?: TaskTemplateRecord | null
+  ) {
+    if (!currentUser) {
+      return;
+    }
+    const actorId = activeEmployee?.id ?? dataset.employees[0].id;
+    const actorName = activeEmployee?.name ?? currentUser.name;
+    const currentList = getTaskTemplatesList(dataset);
+    const nowStamp = formatNowStamp();
+
+    if (editingTemplate) {
+      const updatedTpl: TaskTemplateRecord = {
+        ...editingTemplate,
+        title: input.title.trim(),
+        instructions: input.instructions.trim(),
+        departmentId: input.departmentId,
+        subDepartment: input.subDepartment.trim() || undefined,
+        category: input.category,
+        taskType: input.taskType,
+        priority: input.priority,
+        defaultAssigneeId: input.defaultAssigneeId,
+        defaultReviewerId: input.defaultReviewerId,
+        defaultDueTime: input.defaultDueTime,
+        defaultOffsetDays: Math.max(0, Math.trunc(input.defaultOffsetDays)),
+        approvalChain: input.approvalChain.length > 0 ? input.approvalChain : ['Department Manager'],
+        requiredEvidence: input.requiredEvidence,
+        checklistNote: input.checklistNote.trim() || undefined,
+        active: input.active,
+        updatedAt: nowStamp,
+      };
+      persistDataset(
+        {
+          ...dataset,
+          taskTemplates: currentList.map((t) =>
+            t.id === editingTemplate.id ? updatedTpl : t
+          ),
+          activities: [
+            {
+              id: `ACT-${Date.now()}`,
+              actorId,
+              actorName,
+              departmentId: updatedTpl.departmentId,
+              action: 'Task Template Updated',
+              detail: `Updated reusable task template ${updatedTpl.id}: ${updatedTpl.title}.`,
+              timestamp: nowStamp,
+            },
+            ...dataset.activities,
+          ],
+        },
+        `Saved changes to task template ${editingTemplate.id}.`
+      );
+      return;
+    }
+
+    const newId = generateNextTaskTemplateId(currentList);
+    const createdTpl: TaskTemplateRecord = {
+      id: newId,
+      title: input.title.trim(),
+      instructions: input.instructions.trim(),
+      departmentId: input.departmentId,
+      subDepartment: input.subDepartment.trim() || undefined,
+      category: input.category,
+      taskType: input.taskType,
+      priority: input.priority,
+      defaultAssigneeId: input.defaultAssigneeId,
+      defaultReviewerId: input.defaultReviewerId,
+      defaultDueTime: input.defaultDueTime,
+      defaultOffsetDays: Math.max(0, Math.trunc(input.defaultOffsetDays)),
+      approvalChain: input.approvalChain.length > 0 ? input.approvalChain : ['Department Manager'],
+      requiredEvidence: input.requiredEvidence,
+      checklistNote: input.checklistNote.trim() || undefined,
+      active: true,
+      usageCount: 0,
+      createdById: actorId,
+      updatedAt: nowStamp,
+    };
+    persistDataset(
+      {
+        ...dataset,
+        taskTemplates: [createdTpl, ...currentList],
+        activities: [
+          {
+            id: `ACT-${Date.now()}`,
+            actorId,
+            actorName,
+            departmentId: createdTpl.departmentId,
+            action: 'Task Template Created',
+            detail: `Created reusable task template ${newId}: ${createdTpl.title}.`,
+            timestamp: nowStamp,
+          },
+          ...dataset.activities,
+        ],
+      },
+      `Created reusable task template ${newId}.`
+    );
+  }
+
+  function handleToggleTaskTemplate(templateId: string) {
+    if (!currentUser) {
+      return;
+    }
+    const currentList = getTaskTemplatesList(dataset);
+    const target = currentList.find((t) => t.id === templateId);
+    if (!target) {
+      return;
+    }
+    const nextActive = !target.active;
+    const nowStamp = formatNowStamp();
+    persistDataset(
+      {
+        ...dataset,
+        taskTemplates: currentList.map((t) =>
+          t.id === templateId ? { ...t, active: nextActive, updatedAt: nowStamp } : t
+        ),
+        activities: [
+          {
+            id: `ACT-${Date.now()}`,
+            actorId: activeEmployee?.id ?? dataset.employees[0].id,
+            actorName: activeEmployee?.name ?? currentUser.name,
+            departmentId: target.departmentId,
+            action: nextActive ? 'Task Template Resumed' : 'Task Template Paused',
+            detail: `${target.id} (${target.title}) ${nextActive ? 'resumed' : 'paused'}.`,
+            timestamp: nowStamp,
+          },
+          ...dataset.activities,
+        ],
+      },
+      `${target.id} is now ${nextActive ? 'active' : 'paused'}.`
+    );
+  }
+
+  function handleDuplicateTaskTemplate(templateId: string) {
+    if (!currentUser) {
+      return;
+    }
+    const currentList = getTaskTemplatesList(dataset);
+    const target = currentList.find((t) => t.id === templateId);
+    if (!target) {
+      return;
+    }
+    const newId = generateNextTaskTemplateId(currentList);
+    const nowStamp = formatNowStamp();
+    const copy: TaskTemplateRecord = {
+      ...target,
+      id: newId,
+      title: target.title.endsWith('(Copy)') ? target.title : `${target.title} (Copy)`,
+      usageCount: 0,
+      active: true,
+      createdById: activeEmployee?.id ?? dataset.employees[0].id,
+      updatedAt: nowStamp,
+    };
+    persistDataset(
+      {
+        ...dataset,
+        taskTemplates: [copy, ...currentList],
+        activities: [
+          {
+            id: `ACT-${Date.now()}`,
+            actorId: activeEmployee?.id ?? dataset.employees[0].id,
+            actorName: activeEmployee?.name ?? currentUser.name,
+            departmentId: copy.departmentId,
+            action: 'Task Template Duplicated',
+            detail: `Duplicated ${target.id} into ${newId}: ${copy.title}.`,
+            timestamp: nowStamp,
+          },
+          ...dataset.activities,
+        ],
+      },
+      `Duplicated ${target.id} as ${newId}.`
+    );
+  }
+
+  function handleDeleteTaskTemplate(templateId: string) {
+    if (!currentUser) {
+      return;
+    }
+    const currentList = getTaskTemplatesList(dataset);
+    const target = currentList.find((t) => t.id === templateId);
+    if (!target) {
+      return;
+    }
+    persistDataset(
+      {
+        ...dataset,
+        taskTemplates: currentList.filter((t) => t.id !== templateId),
+        activities: [
+          {
+            id: `ACT-${Date.now()}`,
+            actorId: activeEmployee?.id ?? dataset.employees[0].id,
+            actorName: activeEmployee?.name ?? currentUser.name,
+            departmentId: target.departmentId,
+            action: 'Task Template Deleted',
+            detail: `Deleted reusable task template ${target.id}: ${target.title}.`,
+            timestamp: formatNowStamp(),
+          },
+          ...dataset.activities,
+        ],
+      },
+      `Deleted task template ${target.id}.`
+    );
+  }
+
+  function handleGenerateFromTaskTemplate(
+    templateId: string,
+    overrides: {
+      assigneeId: string;
+      reviewerId: string;
+      dueDate: string;
+      dueTime: string;
+    }
+  ): { ok: boolean; error?: string } {
+    if (!currentUser) {
+      return { ok: false, error: 'Please sign in to create a task.' };
+    }
+    const result = generateTaskFromReusableTemplate(dataset, {
+      templateId,
+      actorId: activeEmployee?.id ?? dataset.employees[0].id,
+      actorName: activeEmployee?.name ?? currentUser.name,
+      todayIso,
+      timestamp: formatNowStamp(),
+      overrideAssigneeId: overrides.assigneeId,
+      overrideReviewerId: overrides.reviewerId,
+      overrideDueDate: overrides.dueDate,
+      overrideDueTime: overrides.dueTime,
+    });
+    if (!result.ok) {
+      const errorMsg = result.error ?? 'Could not create task from template.';
+      setFeedback({
+        type: 'error',
+        message: errorMsg,
+      });
+      return { ok: false, error: errorMsg };
+    }
+    persistDataset(
+      result.dataset,
+      `Created task ${result.createdTaskId} from reusable template ${templateId}.`
+    );
+    return { ok: true };
+  }
+
+  function handleOpenTemplateInTaskForm(
+    template: TaskTemplateRecord,
+    overrides: {
+      assigneeId: string;
+      reviewerId: string;
+      dueDate: string;
+      dueTime: string;
+    }
+  ) {
+    const prefillInput = buildTaskFormInputFromTemplate(template, {
+      todayIso,
+      overrideAssigneeId: overrides.assigneeId,
+      overrideReviewerId: overrides.reviewerId,
+      overrideDueDate: overrides.dueDate,
+      overrideDueTime: overrides.dueTime,
+    });
+    setEditingTaskId(null);
+    setTemplatePrefill({ templateId: template.id, input: prefillInput });
+    setTaskFormDirty(false);
+    setFeedback(null);
+    setActiveRouteId('tasks-create');
   }
 
   function handleSaveEmployee(input: EmployeeFormInput, editingId?: string | null): boolean {
@@ -1005,6 +1674,7 @@ export default function App() {
       reason,
       todayIso,
       timestamp: formatNowStamp(),
+      permissionMatrix,
     });
     if (!result.ok) {
       setFeedback({
@@ -1028,6 +1698,7 @@ export default function App() {
       actorRole: currentUser.role,
       note,
       timestamp: formatNowStamp(),
+      permissionMatrix,
     });
     if (!result.ok) {
       setFeedback({
@@ -1046,6 +1717,160 @@ export default function App() {
       saveNotificationPrefs(next);
       return next;
     });
+  }
+
+  function updateChannelState(
+    updater: (prev: NotificationChannelState) => NotificationChannelState
+  ) {
+    setChannelState((prev) => {
+      const next = updater(prev);
+      saveNotificationChannelState(next);
+      return next;
+    });
+  }
+
+  function handleUpdateGmailConfig(patch: Partial<GmailChannelConfig>) {
+    updateChannelState((prev) => ({
+      ...prev,
+      gmail: { ...prev.gmail, ...patch },
+    }));
+  }
+
+  function handleUpdateWhatsAppConfig(patch: Partial<WhatsAppChannelConfig>) {
+    updateChannelState((prev) => ({
+      ...prev,
+      whatsapp: { ...prev.whatsapp, ...patch },
+    }));
+  }
+
+  function handleToggleTemplateStatus(templateId: string) {
+    updateChannelState((prev) => ({
+      ...prev,
+      templates: prev.templates.map((tpl) =>
+        tpl.id === templateId
+          ? { ...tpl, status: tpl.status === 'approved_demo' ? 'paused' : 'approved_demo' }
+          : tpl
+      ),
+    }));
+  }
+
+  function handleUpdateConsent(employeeId: string, consent: WhatsAppConsentStatus) {
+    updateChannelState((prev) => ({
+      ...prev,
+      consents: { ...prev.consents, [employeeId]: consent },
+    }));
+  }
+
+  function handleToggleEventChannel(
+    eventType: NotificationEventType,
+    channel: 'in_app' | 'gmail' | 'whatsapp',
+    enabled: boolean
+  ) {
+    updateChannelState((prev) => ({
+      ...prev,
+      eventChannels: {
+        ...prev.eventChannels,
+        [eventType]: {
+          ...prev.eventChannels[eventType],
+          [channel]: enabled,
+        },
+      },
+    }));
+  }
+
+  function handleSimulateSend(params: {
+    eventType: NotificationEventType;
+    recipientId: string;
+    task?: TaskRecord;
+    subjectOrTemplate?: string;
+    channels: ('in_app' | 'gmail' | 'whatsapp')[];
+  }) {
+    const recipient = dataset.employees.find((e) => e.id === params.recipientId);
+    if (!recipient) {
+      return;
+    }
+    const result = dispatchNotificationAcrossChannels(channelState, {
+      eventType: params.eventType,
+      recipient,
+      task: params.task,
+      subjectOrTemplate: params.subjectOrTemplate,
+      channels: params.channels,
+      timestamp: formatNowStamp(),
+    });
+    setChannelState(result.nextState);
+    saveNotificationChannelState(result.nextState);
+
+    const parts: string[] = [];
+    if (result.succeededChannels.length > 0) {
+      parts.push(`Demo logged: ${result.succeededChannels.join(', ')}`);
+    }
+    if (result.failedChannels.length > 0) {
+      parts.push(`Simulated fail: ${result.failedChannels.join(', ')}`);
+    }
+    if (result.blockedChannels.length > 0) {
+      parts.push(`Blocked: ${result.blockedChannels.join(', ')}`);
+    }
+    setFeedback({
+      type: result.failedChannels.length > 0 && result.succeededChannels.length === 0 ? 'error' : 'success',
+      message: `${parts.join(' · ') || 'No enabled channels'}. (Demo / Not Sent)`,
+    });
+  }
+
+  function handleRetryDelivery(deliveryId: string) {
+    const result = retryDeliveryRecord(channelState, deliveryId, formatNowStamp());
+    if (!result.updated) {
+      return;
+    }
+    setChannelState(result.nextState);
+    saveNotificationChannelState(result.nextState);
+    const ok = result.updated.status === 'demo_preview' || result.updated.status === 'delivered_local';
+    setFeedback({
+      type: ok ? 'success' : 'error',
+      message: ok
+        ? `Retry succeeded for ${result.updated.channel} (Demo / Not Sent).`
+        : result.updated.errorDetail ?? 'Retry failed.',
+    });
+  }
+
+  function handleRetryAllFailed(channel?: 'in_app' | 'gmail' | 'whatsapp') {
+    const result = retryAllFailedDeliveries(channelState, formatNowStamp(), channel);
+    if (result.retriedCount === 0) {
+      return;
+    }
+    setChannelState(result.nextState);
+    saveNotificationChannelState(result.nextState);
+    setFeedback({
+      type: 'success',
+      message: `Retried ${result.retriedCount} delivery record${result.retriedCount === 1 ? '' : 's'} (Demo / Not Sent).`,
+    });
+  }
+
+  function handleToggleEscalation(ruleId: string, active: boolean) {
+    updateChannelState((prev) => ({
+      ...prev,
+      escalationRules: prev.escalationRules.map((rule) =>
+        rule.id === ruleId ? { ...rule, active } : rule
+      ),
+    }));
+  }
+
+  function handleAddEscalation(rule: Omit<EscalationRuleRecord, 'id'>) {
+    const newRule: EscalationRuleRecord = {
+      ...rule,
+      id: `ESC-${Date.now()}`,
+    };
+    updateChannelState((prev) => ({
+      ...prev,
+      escalationRules: [...prev.escalationRules, newRule],
+    }));
+    setFeedback({ type: 'success', message: `Escalation rule "${newRule.name}" saved.` });
+  }
+
+  function handleRemoveEscalation(ruleId: string) {
+    updateChannelState((prev) => ({
+      ...prev,
+      escalationRules: prev.escalationRules.filter((rule) => rule.id !== ruleId),
+    }));
   }
 
   function handleToggleNotificationRead(notificationId: string, read: boolean) {
@@ -1435,6 +2260,23 @@ export default function App() {
     dataset.notifications,
     activeActorId
   );
+  const myReviewCount = getApprovalTasksForRoute(
+    dataset.tasks,
+    'approvals-my-reviews',
+    currentUser.role,
+    activeActorId,
+    activeEmployee
+  ).length;
+  const pendingApprovalCount =
+    currentUser.role === 'employee'
+      ? 0
+      : getApprovalTasksForRoute(
+          dataset.tasks,
+          'approvals-pending',
+          currentUser.role,
+          activeActorId,
+          activeEmployee
+        ).length;
 
   return (
     <AppShell
@@ -1444,6 +2286,8 @@ export default function App() {
       activeItem={activeMatch.item}
       notifications={userNotifications}
       unreadNotificationCount={unreadNotificationCount}
+      pendingApprovalCount={pendingApprovalCount}
+      myReviewCount={myReviewCount}
       onNavigate={handleNavigate}
       onOpenNotificationTask={handleOpenNotificationTask}
       onMarkNotificationRead={handleToggleNotificationRead}
@@ -1452,6 +2296,18 @@ export default function App() {
       onSignOut={handleSignOut}
       onSimulateSessionExpiry={handleSimulateSessionExpiry}
       onOpenFoundation={() => setViewingFoundation(true)}
+      searchableTasks={getAuthorisedTasksForRole(dataset.tasks, currentUser.role, activeEmployee)}
+      searchableEmployees={dataset.employees}
+      searchableDepartments={dataset.departments}
+      canQuickCreate={canCreateTaskNow}
+      savedDraftCount={savedDraftCount}
+      onQuickCreate={() => setQuickCreateOpen(true)}
+      onOpenSearchTask={handleViewTask}
+      onOpenSearchEmployee={() => handleNavigate('org-employees')}
+      onOpenSearchDepartment={(dept) => {
+        setOrgDepartmentFilter(dept.id);
+        handleNavigate('org-employees');
+      }}
     >
       {feedback && (
         <div
@@ -1492,15 +2348,20 @@ export default function App() {
         />
       ) : routeId === 'tasks-create' ? (
         <TaskForm
-          key={editingTask?.id ?? 'new'}
+          key={editingTask?.id ?? (templatePrefill ? `tpl-${templatePrefill.templateId}` : 'new')}
           dataset={dataset}
           activeEmployee={activeEmployee}
           todayIso={todayIso}
           editingTask={editingTask}
+          initialTemplateInput={templatePrefill?.input ?? null}
+          sourceTemplateId={templatePrefill?.templateId ?? null}
+          currentUserId={currentUser.id}
           onSave={handleSaveTask}
           onDirtyChange={setTaskFormDirty}
+          onDraftsChange={refreshDraftCount}
           onCancel={() => {
             setEditingTaskId(null);
+            setTemplatePrefill(null);
             setTaskFormDirty(false);
             setActiveRouteId(fallbackListRoute);
           }}
@@ -1522,6 +2383,9 @@ export default function App() {
           timestamp={formatNowStamp()}
           canEdit={selectedTask ? checkCanEditTask(selectedTask) : false}
           canCreate={canCreateTaskNow}
+          permissionMatrix={permissionMatrix}
+          allowMultiLevelApproval={systemSettings.allowMultiLevelApproval}
+          requireReturnReason={systemSettings.requireReturnReason}
           onSelectTask={handleViewTask}
           onBack={() => setActiveRouteId(fallbackListRoute)}
           onEdit={handleEditTask}
@@ -1532,15 +2396,30 @@ export default function App() {
           onAddComment={handleAddComment}
           onAddAttachment={handleAddAttachment}
           onRemoveAttachment={handleRemoveAttachment}
+          onAddSubtask={handleAddSubtask}
+          onToggleSubtask={handleToggleSubtask}
+          onRemoveSubtask={handleRemoveSubtask}
+          onAddDependency={handleAddDependency}
+          onRemoveDependency={handleRemoveDependency}
+          onRequestExtension={handleRequestExtension}
+          onDecideExtension={handleDecideExtension}
         />
       ) : routeId === 'planning-recurring' ? (
         <RecurringTasksView
           dataset={dataset}
           todayIso={todayIso}
+          activeEmployeeId={activeEmployee?.id}
           onSaveTemplate={handleSaveTemplate}
           onToggleTemplate={handleToggleTemplate}
           onDeleteTemplate={handleDeleteTemplate}
           onGenerateNow={handleGenerateFromTemplate}
+          onOpenTask={handleViewTask}
+          onSaveTaskTemplate={handleSaveTaskTemplate}
+          onToggleTaskTemplate={handleToggleTaskTemplate}
+          onDuplicateTaskTemplate={handleDuplicateTaskTemplate}
+          onDeleteTaskTemplate={handleDeleteTaskTemplate}
+          onGenerateFromTaskTemplate={handleGenerateFromTaskTemplate}
+          onOpenTemplateInTaskForm={handleOpenTemplateInTaskForm}
         />
       ) : routeId === 'planning-calendar' ? (
         <CalendarScheduleView
@@ -1565,6 +2444,8 @@ export default function App() {
           currentUser={currentUser}
           actorId={activeActorId}
           todayIso={todayIso}
+          permissionMatrix={permissionMatrix}
+          allowMultiLevelApproval={systemSettings.allowMultiLevelApproval}
           onViewTask={handleViewTask}
           onWorkflowAction={handleWorkflowAction}
         />
@@ -1646,6 +2527,9 @@ export default function App() {
           currentRole={currentUser.role}
           actorId={activeActorId}
           todayIso={todayIso}
+          permissionMatrix={permissionMatrix}
+          allowMultiLevelApproval={systemSettings.allowMultiLevelApproval}
+          requireReturnReason={systemSettings.requireReturnReason}
           onNavigate={handleNavigate}
           onViewTask={handleViewTask}
           onWorkflowAction={handleWorkflowAction}
@@ -1674,11 +2558,14 @@ export default function App() {
             activeEmployee
           )}
           actorId={activeActorId}
+          actorName={activeEmployee?.name ?? currentUser.name}
+          timestamp={formatNowStamp()}
           unreadCount={unreadNotificationCount}
           todayIso={todayIso}
           onNavigate={handleNavigate}
           onOpenTask={handleViewTask}
           onAddComment={handleAddComment}
+          onAddAttachment={handleAddAttachment}
         />
       ) : routeId === 'comm-notifications' ? (
         <NotificationsView
@@ -1692,7 +2579,19 @@ export default function App() {
           currentRole={currentUser.role}
           actorId={activeActorId}
           prefs={notificationPrefs}
+          channelState={channelState}
           onUpdatePref={handleUpdateNotificationPref}
+          onUpdateGmailConfig={handleUpdateGmailConfig}
+          onUpdateWhatsAppConfig={handleUpdateWhatsAppConfig}
+          onToggleTemplateStatus={handleToggleTemplateStatus}
+          onUpdateConsent={handleUpdateConsent}
+          onToggleEventChannel={handleToggleEventChannel}
+          onSimulateSend={handleSimulateSend}
+          onRetryDelivery={handleRetryDelivery}
+          onRetryAllFailed={handleRetryAllFailed}
+          onToggleEscalation={handleToggleEscalation}
+          onAddEscalation={handleAddEscalation}
+          onRemoveEscalation={handleRemoveEscalation}
           onNavigate={handleNavigate}
           onOpenTask={handleViewTask}
           onToggleRead={handleToggleNotificationRead}
@@ -1810,6 +2709,7 @@ export default function App() {
           tasks={tasksForCurrentList}
           dataset={dataset}
           todayIso={todayIso}
+          currentUserId={currentUser.id}
           hideCategoryFilter={taskViewMeta.hideCategory}
           canCreateTask={canCreateTaskNow}
           canEditTask={checkCanEditTask}
@@ -1818,6 +2718,8 @@ export default function App() {
           onEditTask={handleEditTask}
           onDuplicateTask={handleDuplicateTask}
           onDeleteTask={handleDeleteTask}
+          onBulkAction={handleBulkTaskAction}
+          onOpenWorkloadHub={() => setWorkloadHubOpen(true)}
         />
       ) : (
         <ModulePlaceholder
@@ -1843,6 +2745,30 @@ export default function App() {
           }
         }}
         onClose={() => setPendingLeaveRoute(null)}
+      />
+
+      <QuickCreateModal
+        open={quickCreateOpen}
+        dataset={dataset}
+        todayIso={todayIso}
+        defaultDepartmentId={activeEmployee?.departmentId}
+        defaultAssigneeId={activeEmployee?.id}
+        onClose={() => setQuickCreateOpen(false)}
+        onSubmit={handleQuickCreateSubmit}
+        onOpenFullForm={handleQuickCreateOpenFullForm}
+      />
+
+      <WorkloadEscalationsModal
+        open={workloadHubOpen}
+        dataset={dataset}
+        tasks={getAuthorisedTasksForRole(dataset.tasks, currentUser.role, activeEmployee)}
+        todayIso={todayIso}
+        onClose={() => setWorkloadHubOpen(false)}
+        onExecuteHandover={handleExecuteHandover}
+        onOpenTask={(targetId) => {
+          const found = dataset.tasks.find((item) => item.id === targetId);
+          if (found) handleViewTask(found);
+        }}
       />
     </AppShell>
   );

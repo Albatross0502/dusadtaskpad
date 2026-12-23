@@ -6,6 +6,8 @@ import type {
   TaskCategory,
 } from '../types/domain';
 
+import { normalizeCustomDateSelection } from './customDates';
+
 export const DEFAULT_DASHBOARD_FILTERS: DashboardFilters = {
   departmentId: 'all',
   employeeId: 'all',
@@ -20,6 +22,7 @@ const VALID_DATE_RANGES = new Set<string>([
   'next_7_days',
   'overdue',
   'this_month',
+  'custom',
 ]);
 
 /**
@@ -67,12 +70,18 @@ export function normalizeDashboardFilters(
     ? filters.dateRange
     : ('all' as DateRangeFilter);
 
-  return {
+  const normalized: DashboardFilters = {
     departmentId: validDepartmentId,
     employeeId: validEmployeeId,
     category: validCategory,
     dateRange: validDateRange,
   };
+
+  if (filters.customDates) {
+    normalized.customDates = normalizeCustomDateSelection(filters.customDates);
+  }
+
+  return normalized;
 }
 
 /**

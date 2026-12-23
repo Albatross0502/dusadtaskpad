@@ -1,37 +1,62 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import {
+  ArrowRight,
+  Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Clock,
   Eye,
+  History,
   RotateCcw,
   Search,
   Undo2,
   X,
   XCircle,
 } from 'lucide-react';
+import { useLanguage } from '../../contexts/LanguageContext';
 import type {
+  ApprovalStageHistoryEntry,
+  CustomDateSelection,
   DemoDataset,
   TaskPriority,
   TaskRecord,
   UserRole,
 } from '../../types/domain';
+import type { PermissionMatrix } from '../../utils/admin';
 import {
   canRejectOrCloseIncomplete,
+  computeReviewerMetrics,
   filterAndSortApprovalTasks,
+  formatTurnaroundHours,
   getApprovalCounts,
   getApprovalTasksForRoute,
+  getPendingWaitInfo,
+  getStageProgressSummary,
   type ApprovalRouteId,
   type ApprovalSortKey,
 } from '../../utils/approvals';
 import { isTaskOverdue } from '../../utils/dashboard';
+import {
+  NOT_AVAILABLE_LABEL,
+  isClosedIncompleteTask,
+  resolveClosureDisplay,
+} from '../../utils/foundationSchema';
+import { getTaskPriorityLabel, getTaskStatusLabel } from '../../utils/i18n';
 import {
   canPerformWorkflowAction,
   getApprovalStages,
   isReviewerForTask,
   type TaskWorkflowAction,
 } from '../../utils/taskWorkspace';
+import {
+  createEmptyCustomDateSelection,
+  isCustomDateSelectionActive,
+} from '../../utils/customDates';
 import { Button } from '../ui/Button';
+import { CustomDateFilter } from '../ui/CustomDateFilter';
 import { TextArea } from '../ui/FormField';
-import { useEscapeKey } from '../ui/Modal';
+import { Modal, useEscapeKey } from '../ui/Modal';
 import { EmptyState, Surface } from '../ui/StateDisplay';
 import { ApprovalsSubNav } from './ApprovalsSubNav';
 
@@ -41,6 +66,9 @@ interface ApprovalsQueueViewProps {
   currentRole: UserRole;
   actorId: string;
   todayIso: string;
+  permissionMatrix?: PermissionMatrix;
+  allowMultiLevelApproval?: boolean;
+  requireReturnReason?: boolean;
   onNavigate: (routeId: ApprovalRouteId) => void;
   onViewTask: (task: TaskRecord) => void;
   onWorkflowAction: (taskId: string, action: TaskWorkflowAction, note: string) => void;
@@ -48,43 +76,19 @@ interface ApprovalsQueueViewProps {
   onReopenRejectedTask: (taskId: string, note: string) => boolean;
 }
 
-const QUEUE_META: Record<
+const QUEUE_KEY_PREFIX: Record<
   Exclude<ApprovalRouteId, 'approvals-history'>,
-  { title: string; subtitle: string; emptyTitle: string; emptyDesc: string }
+  string
 > = {
-  'approvals-my-reviews': {
-    title: 'My Reviews',
-    subtitle: 'Tasks explicitly assigned to you as reviewer that are awaiting approval or verification.',
-    emptyTitle: 'No items awaiting your review',
-    emptyDesc: 'Submitted tasks assigned to you as reviewer will appear here automatically.',
-  },
-  'approvals-pending': {
-    title: 'Pending Approvals',
-    subtitle: 'Submitted or completed-but-unverified items across your authorised scope.',
-    emptyTitle: 'Approval queue is clear',
-    emptyDesc: 'No tasks are currently awaiting review or final verification.',
-  },
-  'approvals-returned': {
-    title: 'Returned Tasks',
-    subtitle: 'Tasks sent back for correction with mandatory reviewer remarks.',
-    emptyTitle: 'No returned tasks',
-    emptyDesc: 'Items returned for correction with feedback will be tracked here.',
-  },
-  'approvals-approved': {
-    title: 'Approved Tasks',
-    subtitle: 'Tasks completed and verified through review in this browser-side demo.',
-    emptyTitle: 'No approved tasks yet',
-    emptyDesc: 'Tasks verified through Approve & Complete appear here.',
-  },
-  'approvals-rejected': {
-    title: 'Closed But Incomplete Tasks',
-    subtitle: 'Tasks explicitly closed as Closed But Incomplete with a recorded reason and closing identity. Authorised reviewers can reopen them.',
-    emptyTitle: 'No Closed But Incomplete tasks',
-    emptyDesc: 'When a reviewer marks a task Closed But Incomplete, it is tracked here separately from Completed tasks.',
-  },
+  'approvals-my-reviews': 'myReviews',
+  'approvals-pending': 'pending',
+  'approvals-returned': 'returned',
+  'approvals-approved': 'approved',
+  'approvals-rejected': 'rejected',
 };
 
 type ModalAction =
+  | { type: 'advance_stage'; task: TaskRecord }
   | { type: 'approve'; task: TaskRecord }
   | { type: 'return'; task: TaskRecord }
   | { type: 'reject'; task: TaskRecord }
@@ -102,18 +106,27 @@ export function ApprovalsQueueView({
   currentRole,
   actorId,
   todayIso,
+  permissionMatrix,
+  allowMultiLevelApproval = true,
+  requireReturnReason = true,
   onNavigate,
   onViewTask,
   onWorkflowAction,
   onRejectTask,
   onReopenRejectedTask,
 }: ApprovalsQueueViewProps) {
+  const { language, t } = useLanguage();
   const [query, setQuery] = useState('');
   const [departmentId, setDepartmentId] = useState('all');
   const [priority, setPriority] = useState<'All' | TaskPriority>('All');
   const [sortBy, setSortBy] = useState<ApprovalSortKey>('due_asc');
+  const [customDates, setCustomDates] = useState<CustomDateSelection>(() =>
+    createEmptyCustomDateSelection()
+  );
+  const [metricsOpen, setMetricsOpen] = useState(false);
 
   const [modal, setModal] = useState<ModalAction | null>(null);
+  const [historyTaskId, setHistoryTaskId] = useState<string | null>(null);
 
   useEscapeKey(Boolean(modal), () => setModal(null));
   const [note, setNote] = useState('');
@@ -137,6 +150,11 @@ export function ApprovalsQueueView({
     [dataset.tasks, dataset.activities, currentRole, actorId, activeEmployee]
   );
 
+  const reviewerMetrics = useMemo(
+    () => computeReviewerMetrics(dataset, todayIso),
+    [dataset, todayIso]
+  );
+
   const rawQueue = useMemo(
     () => getApprovalTasksForRoute(dataset.tasks, routeId, currentRole, actorId, activeEmployee),
     [dataset.tasks, routeId, currentRole, actorId, activeEmployee]
@@ -150,26 +168,69 @@ export function ApprovalsQueueView({
     departmentId !== 'all' && deptIds.has(departmentId) ? departmentId : 'all';
 
   const hasFilters =
-    Boolean(query.trim()) || effectiveDepartmentId !== 'all' || priority !== 'All';
+    Boolean(query.trim()) ||
+    effectiveDepartmentId !== 'all' ||
+    priority !== 'All' ||
+    isCustomDateSelectionActive(customDates);
 
   function resetFilters() {
     setQuery('');
     setDepartmentId('all');
     setPriority('All');
     setSortBy('due_asc');
+    setCustomDates(createEmptyCustomDateSelection());
   }
 
   const visibleTasks = useMemo(
     () =>
       filterAndSortApprovalTasks(
         rawQueue,
-        { query, departmentId: effectiveDepartmentId, priority, sortBy },
+        { query, departmentId: effectiveDepartmentId, priority, sortBy, customDates },
         dataset.employees
       ),
-    [rawQueue, query, effectiveDepartmentId, priority, sortBy, dataset.employees]
+    [rawQueue, query, effectiveDepartmentId, priority, sortBy, customDates, dataset.employees]
   );
 
-  const meta = QUEUE_META[routeId];
+  const historyTask = useMemo(
+    () => (historyTaskId ? dataset.tasks.find((item) => item.id === historyTaskId) ?? null : null),
+    [historyTaskId, dataset.tasks]
+  );
+
+  const prefix = QUEUE_KEY_PREFIX[routeId];
+  const queueTitle = t(`approvals.queues.${prefix}Title`);
+  const queueSubtitle = t(`approvals.queues.${prefix}Subtitle`);
+  const emptyTitle = t(`approvals.queues.${prefix}EmptyTitle`);
+  const emptyDesc = t(`approvals.queues.${prefix}EmptyDesc`);
+
+  const workflowOptions = useMemo(
+    () => ({ permissionMatrix, allowMultiLevelApproval }),
+    [permissionMatrix, allowMultiLevelApproval]
+  );
+
+  function formatNotAvailable(val: string | null | undefined): string {
+    if (!val || val === NOT_AVAILABLE_LABEL) {
+      return t('approvals.table.notAvailable');
+    }
+    return val;
+  }
+
+  function formatDecisionLabel(decision: ApprovalStageHistoryEntry['decision']): string {
+    switch (decision) {
+      case 'approved':
+        return t('tasks.workspace.stageDecisionApproved');
+      case 'returned':
+        return t('tasks.workspace.stageDecisionReturned');
+      case 'closed_incomplete':
+        return t('tasks.workspace.stageDecisionClosedIncomplete');
+      case 'reopened':
+        return t('tasks.workspace.stageDecisionReopened');
+    }
+  }
+
+  function formatAvgResponse(hours: number | null): string {
+    const raw = formatTurnaroundHours(hours);
+    return raw === NOT_AVAILABLE_LABEL ? t('approvals.table.notAvailable') : raw;
+  }
 
   function openAction(type: ModalAction['type'], task: TaskRecord) {
     setModal({ type, task });
@@ -183,6 +244,12 @@ export function ApprovalsQueueView({
       return;
     }
 
+    if (modal.type === 'advance_stage') {
+      onWorkflowAction(modal.task.id, 'advance_stage', note.trim());
+      setModal(null);
+      return;
+    }
+
     if (modal.type === 'approve') {
       onWorkflowAction(modal.task.id, 'approve', note.trim());
       setModal(null);
@@ -190,8 +257,8 @@ export function ApprovalsQueueView({
     }
 
     if (modal.type === 'return') {
-      if (!note.trim()) {
-        setNoteError('Please enter a clear return reason (English or Hindi).');
+      if (requireReturnReason && !note.trim()) {
+        setNoteError(t('approvals.modal.returnError'));
         return;
       }
       onWorkflowAction(modal.task.id, 'return', note.trim());
@@ -201,7 +268,7 @@ export function ApprovalsQueueView({
 
     if (modal.type === 'reject') {
       if (!note.trim()) {
-        setNoteError('A reason is required when marking a task Closed But Incomplete.');
+        setNoteError(t('approvals.modal.rejectError'));
         return;
       }
       const ok = onRejectTask(modal.task.id, note.trim());
@@ -220,11 +287,25 @@ export function ApprovalsQueueView({
   }
 
   function renderRowActions(task: TaskRecord, mobile = false) {
-    const isClosedIncomplete = task.status === 'Closed But Incomplete' || Boolean(task.closedIncomplete);
-    const canApprove = !isClosedIncomplete && canPerformWorkflowAction(task, 'approve', currentRole, actorId);
-    const canReturn = !isClosedIncomplete && canPerformWorkflowAction(task, 'return', currentRole, actorId);
-    const canReject = canRejectOrCloseIncomplete(task, currentRole, actorId);
-    const canReopen = isClosedIncomplete && isReviewerForTask(task, currentRole, actorId);
+    const isClosedIncomplete = isClosedIncompleteTask(task);
+    const canAdvance =
+      !isClosedIncomplete &&
+      canPerformWorkflowAction(task, 'advance_stage', currentRole, actorId, workflowOptions);
+    const canApprove =
+      !isClosedIncomplete &&
+      canPerformWorkflowAction(task, 'approve', currentRole, actorId, workflowOptions);
+    const canReturn =
+      !isClosedIncomplete &&
+      canPerformWorkflowAction(task, 'return', currentRole, actorId, workflowOptions);
+    const canReject = canRejectOrCloseIncomplete(task, currentRole, actorId, permissionMatrix);
+    const canReopen =
+      isClosedIncomplete &&
+      (permissionMatrix
+        ? Boolean(
+            permissionMatrix[currentRole]?.approve_tasks ||
+              permissionMatrix[currentRole]?.reject_incomplete
+          )
+        : isReviewerForTask(task, currentRole, actorId));
 
     if (mobile) {
       return (
@@ -235,16 +316,34 @@ export function ApprovalsQueueView({
             icon={<Eye className="h-3.5 w-3.5" aria-hidden="true" />}
             onClick={() => onViewTask(task)}
           >
-            View
+            {t('approvals.actions.view')}
           </Button>
-          {canApprove && (
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={<History className="h-3.5 w-3.5" aria-hidden="true" />}
+            onClick={() => setHistoryTaskId(task.id)}
+          >
+            {t('approvals.tabs.history')}
+          </Button>
+          {canAdvance && (
             <Button
               variant="primary"
+              size="sm"
+              icon={<ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />}
+              onClick={() => openAction('advance_stage', task)}
+            >
+              {t('approvals.actions.advanceStage')}
+            </Button>
+          )}
+          {canApprove && (
+            <Button
+              variant={canAdvance ? 'secondary' : 'primary'}
               size="sm"
               icon={<CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />}
               onClick={() => openAction('approve', task)}
             >
-              Approve
+              {t('approvals.actions.approve')}
             </Button>
           )}
           {canReturn && (
@@ -254,7 +353,7 @@ export function ApprovalsQueueView({
               icon={<Undo2 className="h-3.5 w-3.5" aria-hidden="true" />}
               onClick={() => openAction('return', task)}
             >
-              Return
+              {t('approvals.actions.return')}
             </Button>
           )}
           {canReject && (
@@ -265,7 +364,7 @@ export function ApprovalsQueueView({
               icon={<XCircle className="h-3.5 w-3.5" aria-hidden="true" />}
               onClick={() => openAction('reject', task)}
             >
-              Reject
+              {t('approvals.actions.reject')}
             </Button>
           )}
           {canReopen && (
@@ -275,7 +374,7 @@ export function ApprovalsQueueView({
               icon={<RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />}
               onClick={() => openAction('reopen', task)}
             >
-              Reopen
+              {t('approvals.actions.reopen')}
             </Button>
           )}
         </div>
@@ -283,80 +382,137 @@ export function ApprovalsQueueView({
     }
 
     return (
-      <div className="inline-flex items-center justify-end gap-1">
+      <div className="inline-flex items-center justify-end gap-0.5">
         <button
           type="button"
-          aria-label={`View task ${task.id}`}
+          title={t('approvals.actions.view')}
+          aria-label={t('approvals.actions.viewAria', { id: task.id })}
           onClick={() => onViewTask(task)}
-          className="inline-flex h-8 w-8 items-center justify-center rounded-md text-sage-700 transition-colors hover:bg-sage-200 hover:text-sage-900"
+          className="inline-flex h-7 w-7 items-center justify-center rounded-md text-sage-700 transition-colors hover:bg-sage-200 hover:text-sage-900"
         >
-          <Eye className="h-4 w-4" aria-hidden="true" />
+          <Eye className="h-3.5 w-3.5" aria-hidden="true" />
         </button>
+        <button
+          type="button"
+          title={t('approvals.actions.history')}
+          aria-label={t('approvals.actions.historyAria', { id: task.id })}
+          onClick={() => setHistoryTaskId(task.id)}
+          className="inline-flex h-7 w-7 items-center justify-center rounded-md text-sage-700 transition-colors hover:bg-sage-200 hover:text-sage-900"
+        >
+          <History className="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
+        {canAdvance && (
+          <button
+            type="button"
+            title={t('approvals.actions.advanceStage')}
+            aria-label={t('approvals.actions.advanceAria', { id: task.id })}
+            onClick={() => openAction('advance_stage', task)}
+            className="inline-flex h-7 w-7 items-center justify-center rounded-md text-dusad-green-700 transition-colors hover:bg-dusad-green-100"
+          >
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        )}
         {canApprove && (
           <button
             type="button"
-            aria-label={`Approve task ${task.id}`}
+            title={t('approvals.actions.approve')}
+            aria-label={t('approvals.actions.approveAria', { id: task.id })}
             onClick={() => openAction('approve', task)}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-brand-green transition-colors hover:bg-dusad-green-100"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-md text-brand-green transition-colors hover:bg-dusad-green-100"
           >
-            <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
         )}
         {canReturn && (
           <button
             type="button"
-            aria-label={`Return task ${task.id}`}
+            title={t('approvals.actions.return')}
+            aria-label={t('approvals.actions.returnAria', { id: task.id })}
             onClick={() => openAction('return', task)}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-dusad-warm-700 transition-colors hover:bg-brand-orange-soft"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-md text-dusad-warm-700 transition-colors hover:bg-brand-orange-soft"
           >
-            <Undo2 className="h-4 w-4" aria-hidden="true" />
+            <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
         )}
         {canReject && (
           <button
             type="button"
-            aria-label={`Reject or close incomplete ${task.id}`}
+            title={t('approvals.actions.reject')}
+            aria-label={t('approvals.actions.rejectAria', { id: task.id })}
             onClick={() => openAction('reject', task)}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-sage-700 transition-colors hover:bg-status-danger/8 hover:text-status-danger"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-md text-sage-700 transition-colors hover:bg-status-danger/8 hover:text-status-danger"
           >
-            <XCircle className="h-4 w-4" aria-hidden="true" />
+            <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
         )}
         {canReopen && (
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={<RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />}
+          <button
+            type="button"
+            title={t('approvals.actions.reopen')}
+            aria-label={t('approvals.actions.reopenAria', { id: task.id })}
             onClick={() => openAction('reopen', task)}
+            className="inline-flex h-7 w-7 items-center justify-center rounded-md text-dusad-green-700 transition-colors hover:bg-dusad-green-100"
           >
-            Reopen
-          </Button>
+            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
         )}
       </div>
     );
   }
 
+  const modalStageSummary = modal ? getStageProgressSummary(modal.task) : null;
+  const modalNextStageLabel =
+    modal && modalStageSummary
+      ? modalStageSummary.chain[modalStageSummary.current] ?? ''
+      : '';
+  const modalRequiresReason =
+    modal?.type === 'reject' || (modal?.type === 'return' && requireReturnReason);
+
   return (
     <div className="flex flex-col gap-5">
       {/* Header */}
-      <div>
-        <p className="text-xs font-semibold uppercase tracking-wide text-dusad-green-700">
-          {visibleTasks.length} {visibleTasks.length === 1 ? 'task' : 'tasks'} in queue
-        </p>
-        <h2 className="mt-0.5 font-display text-xl font-semibold text-sage-900">
-          {meta.title}
-        </h2>
-        <p className="mt-1 text-sm text-sage-700">
-          {meta.subtitle} All review actions update browser-local demo state only.
-        </p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wide text-dusad-green-700">
+            {t(
+              visibleTasks.length === 1
+                ? 'approvals.header.countSingular'
+                : 'approvals.header.countPlural',
+              { count: visibleTasks.length }
+            )}
+          </p>
+          <h2 className="mt-0.5 font-display text-xl font-semibold text-sage-900">
+            {queueTitle}
+          </h2>
+          <p className="mt-1 text-sm text-sage-700">
+            {queueSubtitle} {t('approvals.header.localDemoSuffix')}
+          </p>
+        </div>
+
+        <Button
+          variant="secondary"
+          size="sm"
+          icon={
+            metricsOpen ? (
+              <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+            )
+          }
+          onClick={() => setMetricsOpen((prev) => !prev)}
+        >
+          {metricsOpen
+            ? t('approvals.metrics.toggleHide')
+            : t('approvals.metrics.toggleShow', { count: reviewerMetrics.rows.length })}
+        </Button>
       </div>
 
-      {/* KPI Summary Strip */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      {/* KPI Summary Strip (6 compact cards) */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         <Surface className="overflow-hidden">
           <div className="h-[3px] w-full bg-dusad-warm-500" aria-hidden="true" />
-          <div className="p-4">
-            <p className="text-xs font-medium text-sage-700">My Reviews</p>
+          <div className="p-3.5">
+            <p className="truncate text-[11px] font-medium text-sage-700">{t('approvals.kpis.myReviews')}</p>
             <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-dusad-warm-700">
               {counts.myReviews}
             </p>
@@ -364,32 +520,111 @@ export function ApprovalsQueueView({
         </Surface>
         <Surface className="overflow-hidden">
           <div className="h-[3px] w-full bg-sage-500" aria-hidden="true" />
-          <div className="p-4">
-            <p className="text-xs font-medium text-sage-700">Pending Queue</p>
+          <div className="p-3.5">
+            <p className="truncate text-[11px] font-medium text-sage-700">{t('approvals.kpis.pending')}</p>
             <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-sage-900">
               {counts.pending}
             </p>
           </div>
         </Surface>
         <Surface className="overflow-hidden">
-          <div className="h-[3px] w-full bg-status-danger" aria-hidden="true" />
-          <div className="p-4">
-            <p className="text-xs font-medium text-sage-700">Returned</p>
-            <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-status-danger">
+          <div className="h-[3px] w-full bg-dusad-warm-700" aria-hidden="true" />
+          <div className="p-3.5">
+            <p className="truncate text-[11px] font-medium text-sage-700">{t('approvals.kpis.returned')}</p>
+            <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-dusad-warm-700">
               {counts.returned}
             </p>
           </div>
         </Surface>
         <Surface className="overflow-hidden">
+          <div className="h-[3px] w-full bg-status-danger" aria-hidden="true" />
+          <div className="p-3.5">
+            <p className="truncate text-[11px] font-medium text-sage-700">{t('approvals.kpis.closedIncomplete')}</p>
+            <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-status-danger">
+              {counts.rejected}
+            </p>
+          </div>
+        </Surface>
+        <Surface className="overflow-hidden">
           <div className="h-[3px] w-full bg-brand-green" aria-hidden="true" />
-          <div className="p-4">
-            <p className="text-xs font-medium text-sage-700">Verified Approved</p>
+          <div className="p-3.5">
+            <p className="truncate text-[11px] font-medium text-sage-700">{t('approvals.kpis.verified')}</p>
             <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-dusad-green-700">
               {counts.approved}
             </p>
           </div>
         </Surface>
+        <Surface className="overflow-hidden">
+          <div className="h-[3px] w-full bg-dusad-green-700" aria-hidden="true" />
+          <div className="p-3.5">
+            <p className="truncate text-[11px] font-medium text-sage-700">{t('approvals.kpis.avgResponse')}</p>
+            <p className="mt-1 font-display text-xl font-semibold tabular-nums text-sage-900">
+              {formatAvgResponse(reviewerMetrics.overallAvgHours)}
+            </p>
+            <p className="mt-0.5 text-[10px] text-sage-700">
+              {t('approvals.kpis.measuredSub', { count: reviewerMetrics.measuredDecisions })}
+            </p>
+          </div>
+        </Surface>
       </div>
+
+      {/* Collapsible Reviewer Response Time & Queue Metrics */}
+      {metricsOpen && (
+        <Surface className="overflow-hidden p-4 sm:p-5" data-testid="reviewer-metrics-panel">
+          <div className="flex items-start gap-2.5">
+            <Clock className="mt-0.5 h-4 w-4 shrink-0 text-dusad-green-700" aria-hidden="true" />
+            <div>
+              <h3 className="text-sm font-semibold text-sage-900">
+                {t('approvals.metrics.title')}
+              </h3>
+              <p className="mt-0.5 text-xs text-sage-700">
+                {t('approvals.metrics.subtitle')}
+              </p>
+            </div>
+          </div>
+
+          {reviewerMetrics.rows.length === 0 ? (
+            <p className="mt-3 text-xs text-sage-700">{t('approvals.metrics.empty')}</p>
+          ) : (
+            <div className="mt-3 overflow-x-auto">
+              <table className="w-full border-collapse text-left text-xs">
+                <thead>
+                  <tr className="border-b border-sage-300 bg-sage-100/80 font-semibold text-sage-800">
+                    <th className="px-3 py-2">{t('approvals.metrics.colReviewer')}</th>
+                    <th className="whitespace-nowrap px-3 py-2 text-right">{t('approvals.metrics.colPending')}</th>
+                    <th className="whitespace-nowrap px-3 py-2 text-right">{t('approvals.metrics.colOverdue')}</th>
+                    <th className="whitespace-nowrap px-3 py-2 text-right">{t('approvals.metrics.colDecisions')}</th>
+                    <th className="whitespace-nowrap px-3 py-2 text-right">{t('approvals.metrics.colAvgTime')}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-sage-300/70">
+                  {reviewerMetrics.rows.map((row) => (
+                    <tr key={row.reviewerId} className="hover:bg-sage-100/50">
+                      <td className="px-3 py-2 font-medium text-sage-900">{row.reviewerName}</td>
+                      <td className="px-3 py-2 text-right font-mono tabular-nums text-sage-800">
+                        {row.pendingCount}
+                      </td>
+                      <td
+                        className={`px-3 py-2 text-right font-mono tabular-nums ${
+                          row.overduePendingCount > 0 ? 'font-semibold text-status-danger' : 'text-sage-700'
+                        }`}
+                      >
+                        {row.overduePendingCount}
+                      </td>
+                      <td className="px-3 py-2 text-right font-mono tabular-nums text-sage-800">
+                        {row.decisionsCount}
+                      </td>
+                      <td className="px-3 py-2 text-right font-mono font-medium tabular-nums text-dusad-green-700">
+                        {formatAvgResponse(row.avgResponseHours)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Surface>
+      )}
 
       {/* Sub-navigation across all 6 Approvals screens */}
       <ApprovalsSubNav
@@ -401,10 +636,10 @@ export function ApprovalsQueueView({
 
       {/* Filter Toolbar */}
       <Surface className="p-4">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="relative">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          <div className="relative sm:col-span-2 lg:col-span-2">
             <label htmlFor="approval-search" className="sr-only">
-              Search approvals
+              {t('approvals.filters.searchLabel')}
             </label>
             <Search
               className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-sage-700"
@@ -415,18 +650,18 @@ export function ApprovalsQueueView({
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search task ID, title, person, reason…"
+              placeholder={t('approvals.filters.searchPlaceholder')}
               className="min-h-10 w-full rounded-lg border border-sage-500 bg-sage-100 pl-9 pr-3 text-sm text-sage-900 placeholder:text-sage-700/80 transition-colors focus:border-brand-green focus:bg-white focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none"
             />
           </div>
 
           <select
-            aria-label="Filter approvals by department"
+            aria-label={t('approvals.filters.deptAria')}
             value={effectiveDepartmentId}
             onChange={(e) => setDepartmentId(e.target.value)}
             className="min-h-10 w-full rounded-lg border border-sage-500 bg-white px-3 text-sm text-sage-900 transition-colors focus:border-brand-green focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none"
           >
-            <option value="all">All Departments</option>
+            <option value="all">{t('approvals.filters.allDepts')}</option>
             {dataset.departments.map((d) => (
               <option key={d.id} value={d.id}>
                 {d.name}
@@ -435,95 +670,99 @@ export function ApprovalsQueueView({
           </select>
 
           <select
-            aria-label="Filter approvals by priority"
+            aria-label={t('approvals.filters.priorityAria')}
             value={priority}
             onChange={(e) => setPriority(e.target.value as 'All' | TaskPriority)}
             className="min-h-10 w-full rounded-lg border border-sage-500 bg-white px-3 text-sm text-sage-900 transition-colors focus:border-brand-green focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none"
           >
-            <option value="All">All Priorities</option>
-            <option value="High">High Priority</option>
-            <option value="Medium">Medium Priority</option>
-            <option value="Low">Low Priority</option>
+            <option value="All">{t('approvals.filters.allPriorities')}</option>
+            <option value="High">{t('approvals.filters.highPriority')}</option>
+            <option value="Medium">{t('approvals.filters.mediumPriority')}</option>
+            <option value="Low">{t('approvals.filters.lowPriority')}</option>
           </select>
 
           <select
-            aria-label="Sort approval queue"
+            aria-label={t('approvals.filters.sortAria')}
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as ApprovalSortKey)}
             className="min-h-10 w-full rounded-lg border border-sage-500 bg-white px-3 text-sm text-sage-900 transition-colors focus:border-brand-green focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none"
           >
-            <option value="due_asc">Due Date (Soonest)</option>
-            <option value="due_desc">Due Date (Latest)</option>
-            <option value="priority_desc">Priority (High to Low)</option>
-            <option value="submitted_desc">Submitted (Newest)</option>
+            <option value="due_asc">{t('approvals.filters.sortDueAsc')}</option>
+            <option value="due_desc">{t('approvals.filters.sortDueDesc')}</option>
+            <option value="priority_desc">{t('approvals.filters.sortPriorityDesc')}</option>
+            <option value="submitted_desc">{t('approvals.filters.sortSubmittedDesc')}</option>
           </select>
         </div>
 
-        {hasFilters && (
-          <div className="mt-3 flex items-center justify-between border-t border-sage-300/80 pt-3 text-xs text-sage-700">
-            <span>
-              Filters active · {visibleTasks.length}{' '}
-              {visibleTasks.length === 1 ? 'task' : 'tasks'} shown
-            </span>
-            <button
-              type="button"
-              onClick={resetFilters}
-              className="font-medium text-dusad-green-700 hover:underline"
-            >
-              Reset filters
-            </button>
-          </div>
-        )}
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-sage-300/80 pt-3">
+          <CustomDateFilter
+            idPrefix="approvals-queue-custom-dates"
+            value={customDates}
+            onApply={setCustomDates}
+            onReset={() => setCustomDates(createEmptyCustomDateSelection())}
+          />
+          {hasFilters && (
+            <div className="flex items-center gap-3 text-xs text-sage-700">
+              <span>{t('approvals.filters.activeSummary', { count: visibleTasks.length })}</span>
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="font-medium text-dusad-green-700 hover:underline"
+              >
+                {t('approvals.filters.reset')}
+              </button>
+            </div>
+          )}
+        </div>
       </Surface>
 
       {/* Queue Table / Mobile Cards */}
       <Surface className="overflow-hidden">
         {visibleTasks.length === 0 ? (
           <EmptyState
-            title={hasFilters ? 'No tasks match these filters' : meta.emptyTitle}
-            description={
-              hasFilters
-                ? 'Try clearing your search query or resetting department and priority filters.'
-                : meta.emptyDesc
-            }
-            actionLabel={hasFilters ? 'Reset filters' : undefined}
+            title={hasFilters ? t('approvals.table.emptyFilteredTitle') : emptyTitle}
+            description={hasFilters ? t('approvals.table.emptyFilteredDesc') : emptyDesc}
+            actionLabel={hasFilters ? t('approvals.filters.reset') : undefined}
             onAction={hasFilters ? resetFilters : undefined}
           />
         ) : (
           <>
-            {/* Desktop Table */}
+            {/* Desktop Table (compact padding for zero horizontal overflow at 1440px) */}
             <div className="hidden overflow-x-auto md:block">
-              <table className="w-full border-collapse text-left text-sm">
+              <table className="w-full border-collapse text-left text-xs">
                 <thead>
-                  <tr className="border-b border-sage-300 bg-sage-100/80 text-xs font-semibold text-sage-800">
-                    <th className="whitespace-nowrap pl-4 pr-2 py-3">ID</th>
-                    <th className="px-3 py-3">Task &amp; Remarks</th>
-                    <th className="px-3 py-3">Assignee / Reviewer</th>
-                    <th className="whitespace-nowrap px-3 py-3">Priority</th>
-                    <th className="whitespace-nowrap px-3 py-3">Stage / Status</th>
-                    <th className="whitespace-nowrap px-3 py-3">Due / Sub.</th>
-                    <th className="whitespace-nowrap pl-2 pr-4 py-3 text-right">Actions</th>
+                  <tr className="border-b border-sage-300 bg-sage-100/80 text-[11px] font-semibold text-sage-800">
+                    <th className="whitespace-nowrap pl-3 pr-2 py-2.5">{t('approvals.table.colId')}</th>
+                    <th className="px-2 py-2.5">{t('approvals.table.colTask')}</th>
+                    <th className="px-2 py-2.5">{t('approvals.table.colPeople')}</th>
+                    <th className="whitespace-nowrap px-2 py-2.5">{t('approvals.table.colPriority')}</th>
+                    <th className="px-2 py-2.5">{t('approvals.table.colStageStatus')}</th>
+                    <th className="whitespace-nowrap px-2 py-2.5">{t('approvals.table.colDueSub')}</th>
+                    <th className="whitespace-nowrap pl-2 pr-3 py-2.5 text-right">{t('approvals.table.colActions')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-sage-300/70">
                   {visibleTasks.map((task) => {
                     const isOverdue = isTaskOverdue(task, todayIso);
-                    const activeStage = getApprovalStages(task).find((s) => s.state === 'active' || s.state === 'returned');
-                    const isClosedIncomplete = task.status === 'Closed But Incomplete' || Boolean(task.closedIncomplete);
+                    const isClosedIncomplete = isClosedIncompleteTask(task);
+                    const stageSummary = getStageProgressSummary(task);
+                    const waitInfo = getPendingWaitInfo(task, todayIso);
+                    const closureCount = task.closureHistory?.length ?? 0;
+                    const decisionCount = task.approvalStageHistory?.length ?? 0;
                     const statusLabel = isClosedIncomplete
-                      ? 'Closed But Incomplete'
+                      ? t('approvals.table.closedIncomplete')
                       : task.status === 'Completed' && !task.verifiedApproved
-                      ? 'Completed (Unverified)'
+                      ? t('approvals.table.completedUnverified')
                       : task.verifiedApproved
-                      ? 'Approved & Verified'
-                      : task.status;
+                      ? t('approvals.table.approvedVerified')
+                      : getTaskStatusLabel(language, task.status);
 
                     return (
                       <tr key={task.id} className="transition-colors hover:bg-sage-100/60">
-                        <td className="whitespace-nowrap pl-4 pr-2 py-3 align-top font-mono text-xs tabular-nums text-dusad-green-700">
+                        <td className="whitespace-nowrap pl-3 pr-2 py-2.5 align-top font-mono text-[11px] tabular-nums text-dusad-green-700">
                           {task.id}
                         </td>
-                        <td className="max-w-[290px] px-3 py-3 align-top">
+                        <td className="max-w-[230px] px-2 py-2.5 align-top">
                           <button
                             type="button"
                             onClick={() => onViewTask(task)}
@@ -532,30 +771,33 @@ export function ApprovalsQueueView({
                             {task.title}
                           </button>
                           <p className="mt-0.5 text-[11px] text-sage-700">
-                            {deptName.get(task.departmentId) ?? 'Department'}
-                            {task.subDepartment ? ` / ${task.subDepartment}` : ''} · {task.category}
+                            {deptName.get(task.departmentId) ?? t('tasks.common.department')}
+                            {task.subDepartment ? ` / ${task.subDepartment}` : ''}
                           </p>
-                          {(task.returnReason || task.rejectedReason) && (
-                            <p className="mt-1 text-[11px] leading-snug text-status-danger">
-                              Reason: {task.rejectedReason ?? task.returnReason}
+                          {(task.returnReason || task.rejectedReason || task.closureReason) && (
+                            <p className="mt-1 line-clamp-2 text-[11px] leading-snug text-status-danger">
+                              {t('approvals.table.reasonPrefix')}{' '}
+                              {task.closureReason ?? task.rejectedReason ?? task.returnReason}
                             </p>
                           )}
                         </td>
-                        <td className="px-3 py-3 align-top text-xs text-sage-800">
-                          <div>{empName.get(task.assigneeId) ?? 'Unassigned'}</div>
-                          <div className="mt-0.5 text-[11px] text-sage-700">
-                            Rev: {empName.get(task.reviewerId) ?? 'Reviewer'}
+                        <td className="max-w-[140px] px-2 py-2.5 align-top text-[11px] text-sage-800">
+                          <div className="truncate font-medium">
+                            {empName.get(task.assigneeId) ?? t('tasks.common.unassigned')}
+                          </div>
+                          <div className="mt-0.5 truncate text-sage-700">
+                            {t('approvals.table.revPrefix')} {empName.get(task.reviewerId) ?? '—'}
                           </div>
                         </td>
-                        <td className="whitespace-nowrap px-3 py-3 align-top text-xs">
-                          <span className={`inline-flex rounded px-2 py-0.5 text-[11px] ${PRIORITY_CHIP[task.priority]}`}>
-                            {task.priority}
+                        <td className="whitespace-nowrap px-2 py-2.5 align-top">
+                          <span className={`inline-flex rounded px-1.5 py-0.5 text-[10px] ${PRIORITY_CHIP[task.priority]}`}>
+                            {getTaskPriorityLabel(language, task.priority)}
                           </span>
                         </td>
-                        <td className="whitespace-nowrap px-3 py-3 align-top text-xs">
+                        <td className="max-w-[165px] px-2 py-2.5 align-top text-[11px]">
                           <div
-                            className={`font-semibold ${
-                              task.closedIncomplete
+                            className={`font-semibold leading-snug ${
+                              isClosedIncomplete
                                 ? 'text-status-danger'
                                 : task.verifiedApproved
                                 ? 'text-dusad-green-700'
@@ -566,32 +808,80 @@ export function ApprovalsQueueView({
                           >
                             {statusLabel}
                           </div>
-                          {activeStage && !task.closedIncomplete && (
-                            <div className="mt-0.5 text-[11px] text-sage-700">
-                              Stage: {activeStage.label}
+                          <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[10px] text-sage-700">
+                            <span className="rounded border border-sage-400/80 bg-sage-100 px-1.5 py-0.5 font-mono font-medium tabular-nums text-sage-800">
+                              {t('approvals.table.stageBadge', {
+                                current: stageSummary.current,
+                                total: stageSummary.total,
+                              })}
+                            </span>
+                            {decisionCount > 0 && (
+                              <span className="text-dusad-green-700">
+                                {t(
+                                  decisionCount === 1
+                                    ? 'approvals.table.stageHistoryBadgeSingular'
+                                    : 'approvals.table.stageHistoryBadge',
+                                  { count: decisionCount }
+                                )}
+                              </span>
+                            )}
+                          </div>
+                          {!isClosedIncomplete && (
+                            <div className="mt-0.5 truncate text-[10px] text-sage-700">
+                              {stageSummary.activeLabel}
                             </div>
                           )}
                         </td>
-                        <td className="whitespace-nowrap px-3 py-3 align-top font-mono text-xs tabular-nums">
+                        <td className="whitespace-nowrap px-2 py-2.5 align-top font-mono text-[11px] tabular-nums">
                           <div className={isOverdue ? 'font-semibold text-status-danger' : 'text-sage-800'}>
                             {task.dueDate}
                           </div>
-                          <div className="text-[11px] text-sage-700">
+                          <div className="text-[10px] text-sage-700">
                             {task.closedDate
-                              ? `Closed ${task.closedDate}${task.closedTime ? ` ${task.closedTime}` : ''}`
+                              ? `${t('approvals.table.closedPrefix')} ${task.closedDate}`
                               : task.rejectedAt
-                              ? `Closed ${task.rejectedAt}`
+                              ? `${t('approvals.table.closedPrefix')} ${task.rejectedAt}`
                               : task.submittedAt
-                              ? `Sub ${task.submittedAt}`
+                              ? `${t('approvals.table.subPrefix')} ${task.submittedAt}`
                               : task.dueTime}
                           </div>
-                          {(task.closedByName || task.status === 'Completed' || task.closedIncomplete) && (
-                            <div className="text-[10px] text-sage-700">
-                              By: {task.closedByName ?? 'Not Available'}
+                          {!isClosedIncomplete && !task.verifiedApproved && waitInfo.bucket !== 'unknown' && (
+                            <div
+                              className={`mt-0.5 font-sans text-[10px] font-medium ${
+                                waitInfo.bucket === 'aging'
+                                  ? 'text-status-danger'
+                                  : waitInfo.bucket === 'today'
+                                  ? 'text-dusad-green-700'
+                                  : 'text-dusad-warm-700'
+                              }`}
+                            >
+                              {waitInfo.bucket === 'today'
+                                ? t('approvals.table.waitToday')
+                                : t('approvals.table.waitDays', { days: waitInfo.daysWaiting })}
+                            </div>
+                          )}
+                          {(task.closedByName || task.status === 'Completed' || isClosedIncomplete) && (
+                            <div className="mt-0.5 font-sans text-[10px] text-sage-700">
+                              {t('approvals.table.byPrefix')} {formatNotAvailable(task.closedByName)}
+                              {closureCount > 0 && (
+                                <>
+                                  {' '}
+                                  <span className="font-mono text-dusad-green-700">
+                                    (
+                                    {t(
+                                      closureCount === 1
+                                        ? 'approvals.table.closuresBadgeSingular'
+                                        : 'approvals.table.closuresBadge',
+                                      { count: closureCount }
+                                    )}
+                                    )
+                                  </span>
+                                </>
+                              )}
                             </div>
                           )}
                         </td>
-                        <td className="whitespace-nowrap pl-2 pr-4 py-3 align-top text-right">
+                        <td className="whitespace-nowrap pl-2 pr-3 py-2.5 align-top text-right">
                           {renderRowActions(task, false)}
                         </td>
                       </tr>
@@ -604,24 +894,27 @@ export function ApprovalsQueueView({
             {/* Mobile Cards */}
             <ul className="divide-y divide-sage-300/70 md:hidden">
               {visibleTasks.map((task) => {
-                const isClosedIncomplete = task.status === 'Closed But Incomplete' || Boolean(task.closedIncomplete);
+                const isClosedIncomplete = isClosedIncompleteTask(task);
+                const stageSummary = getStageProgressSummary(task);
+                const waitInfo = getPendingWaitInfo(task, todayIso);
+                const closureCount = task.closureHistory?.length ?? 0;
                 const statusLabel = isClosedIncomplete
-                  ? 'Closed But Incomplete'
+                  ? t('approvals.table.closedIncomplete')
                   : task.status === 'Completed' && !task.verifiedApproved
-                  ? 'Completed (Unverified)'
+                  ? t('approvals.table.completedUnverified')
                   : task.verifiedApproved
-                  ? 'Approved & Verified'
-                  : task.status;
+                  ? t('approvals.table.approvedVerified')
+                  : getTaskStatusLabel(language, task.status);
 
                 return (
                   <li key={task.id} className="p-4">
                     <div className="flex items-start justify-between gap-2">
                       <p className="font-mono text-[11px] tabular-nums text-dusad-green-700">
-                        {task.id} · {task.priority} · Due {task.dueDate}
+                        {task.id} · {getTaskPriorityLabel(language, task.priority)} · {task.dueDate}
                       </p>
                       <span
                         className={`shrink-0 text-right text-[11px] font-semibold ${
-                          task.closedIncomplete
+                          isClosedIncomplete
                             ? 'text-status-danger'
                             : task.verifiedApproved
                             ? 'text-dusad-green-700'
@@ -639,12 +932,47 @@ export function ApprovalsQueueView({
                       {task.title}
                     </button>
                     <p className="mt-1 text-xs text-sage-700">
-                      {empName.get(task.assigneeId) ?? 'Unassigned'} · Rev:{' '}
-                      {empName.get(task.reviewerId) ?? 'Reviewer'}
+                      {empName.get(task.assigneeId) ?? t('tasks.common.unassigned')} ·{' '}
+                      {t('approvals.table.revPrefix')} {empName.get(task.reviewerId) ?? '—'}
                     </p>
-                    {(task.returnReason || task.rejectedReason) && (
+                    <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] text-sage-700">
+                      <span className="rounded border border-sage-400/80 bg-sage-100 px-1.5 py-0.5 font-mono font-medium tabular-nums text-sage-800">
+                        {t('approvals.table.stageBadge', {
+                          current: stageSummary.current,
+                          total: stageSummary.total,
+                        })}
+                      </span>
+                      <span>{stageSummary.activeLabel}</span>
+                      {!isClosedIncomplete && !task.verifiedApproved && waitInfo.bucket !== 'unknown' && (
+                        <span
+                          className={
+                            waitInfo.bucket === 'aging'
+                              ? 'font-medium text-status-danger'
+                              : 'font-medium text-dusad-warm-700'
+                          }
+                        >
+                          {waitInfo.bucket === 'today'
+                            ? t('approvals.table.waitToday')
+                            : t('approvals.table.waitDays', { days: waitInfo.daysWaiting })}
+                        </span>
+                      )}
+                    </div>
+                    {(task.closedByName || task.status === 'Completed' || isClosedIncomplete) && (
+                      <p className="mt-1 text-[11px] text-sage-700">
+                        {t('approvals.table.byPrefix')} {formatNotAvailable(task.closedByName)}
+                        {closureCount > 0 &&
+                          ` · ${t(
+                            closureCount === 1
+                              ? 'approvals.table.closuresBadgeSingular'
+                              : 'approvals.table.closuresBadge',
+                            { count: closureCount }
+                          )}`}
+                      </p>
+                    )}
+                    {(task.returnReason || task.rejectedReason || task.closureReason) && (
                       <p className="mt-1.5 text-xs text-status-danger">
-                        Reason: {task.rejectedReason ?? task.returnReason}
+                        {t('approvals.table.reasonPrefix')}{' '}
+                        {task.closureReason ?? task.rejectedReason ?? task.returnReason}
                       </p>
                     )}
                     {renderRowActions(task, true)}
@@ -656,7 +984,7 @@ export function ApprovalsQueueView({
         )}
       </Surface>
 
-      {/* Action Modal (Approve / Return / Reject / Reopen) */}
+      {/* Action Modal (Advance Stage / Approve / Return / Reject / Reopen) */}
       {modal && (
         <div
           role="dialog"
@@ -672,19 +1000,23 @@ export function ApprovalsQueueView({
             <div className="flex items-start justify-between gap-2">
               <div>
                 <h3 id="approval-modal-title" className="font-display text-lg font-semibold text-sage-900">
-                  {modal.type === 'approve'
-                    ? `Approve ${modal.task.id}`
+                  {modal.type === 'advance_stage'
+                    ? t('approvals.modal.advanceTitle', { id: modal.task.id })
+                    : modal.type === 'approve'
+                    ? modalStageSummary && modalStageSummary.isMultiStage && modalStageSummary.current < modalStageSummary.total
+                      ? t('approvals.modal.finalApproveTitle', { id: modal.task.id })
+                      : t('approvals.modal.approveTitle', { id: modal.task.id })
                     : modal.type === 'return'
-                    ? `Return ${modal.task.id} for Correction`
+                    ? t('approvals.modal.returnTitle', { id: modal.task.id })
                     : modal.type === 'reject'
-                    ? `Mark ${modal.task.id} Closed But Incomplete`
-                    : `Reopen ${modal.task.id}`}
+                    ? t('approvals.modal.rejectTitle', { id: modal.task.id })
+                    : t('approvals.modal.reopenTitle', { id: modal.task.id })}
                 </h3>
                 <p className="mt-0.5 text-xs text-sage-700">{modal.task.title}</p>
               </div>
               <button
                 type="button"
-                aria-label="Close modal"
+                aria-label={t('approvals.modal.closeModalAria')}
                 onClick={() => setModal(null)}
                 className="inline-flex h-8 w-8 items-center justify-center rounded-md text-sage-700 hover:bg-sage-200 hover:text-sage-900"
               >
@@ -692,18 +1024,31 @@ export function ApprovalsQueueView({
               </button>
             </div>
 
+            {modal.type === 'advance_stage' && modalStageSummary && (
+              <p className="mt-3 rounded-lg border border-brand-green/25 bg-dusad-green-100/60 px-3 py-2 text-xs leading-relaxed text-dusad-green-700">
+                {t('approvals.modal.advanceHelper', {
+                  current: modalStageSummary.activeLabel,
+                  step: modalStageSummary.current,
+                  total: modalStageSummary.total,
+                  next: modalNextStageLabel,
+                })}
+              </p>
+            )}
+
             <div className="mt-4">
               <TextArea
                 id="approval-modal-note"
                 rows={3}
                 label={
                   modal.type === 'return'
-                    ? 'Return Reason (Required)'
+                    ? requireReturnReason
+                      ? t('approvals.modal.returnReasonRequired')
+                      : t('approvals.modal.returnReasonOptional')
                     : modal.type === 'reject'
-                    ? 'Rejection / Incomplete Reason (Required)'
-                    : 'Remarks (Optional)'
+                    ? t('approvals.modal.rejectReasonRequired')
+                    : t('approvals.modal.remarksOptional')
                 }
-                required={modal.type === 'return' || modal.type === 'reject'}
+                required={modalRequiresReason}
                 value={note}
                 error={noteError}
                 onChange={(e) => {
@@ -712,35 +1057,221 @@ export function ApprovalsQueueView({
                 }}
                 placeholder={
                   modal.type === 'return'
-                    ? 'Explain what needs correction (English or Hindi)…'
+                    ? t('approvals.modal.placeholderReturn')
                     : modal.type === 'reject'
-                    ? 'Explain why this task is being closed as Closed But Incomplete…'
-                    : 'Optional review note recorded in Approval History…'
+                    ? t('approvals.modal.placeholderReject')
+                    : t('approvals.modal.placeholderOptional')
                 }
               />
             </div>
 
             <div className="mt-6 flex justify-end gap-2">
               <Button variant="secondary" size="sm" onClick={() => setModal(null)}>
-                Cancel
+                {t('approvals.modal.cancel')}
               </Button>
               <Button
                 type="submit"
                 size="sm"
                 variant={modal.type === 'reject' || modal.type === 'return' ? 'danger' : 'primary'}
               >
-                {modal.type === 'approve'
-                  ? 'Confirm Approval'
+                {modal.type === 'advance_stage'
+                  ? t('approvals.modal.confirmAdvance')
+                  : modal.type === 'approve'
+                  ? t('approvals.modal.confirmApprove')
                   : modal.type === 'return'
-                  ? 'Confirm Return'
+                  ? t('approvals.modal.confirmReturn')
                   : modal.type === 'reject'
-                  ? 'Confirm Closed But Incomplete'
-                  : 'Confirm Reopen'}
+                  ? t('approvals.modal.confirmReject')
+                  : t('approvals.modal.confirmReopen')}
               </Button>
             </div>
           </form>
         </div>
       )}
+
+      {/* Stage & Closure History Quick-View Modal */}
+      <Modal
+        open={Boolean(historyTask)}
+        title={
+          historyTask
+            ? t('approvals.historyModal.title', { id: historyTask.id })
+            : ''
+        }
+        subtitle={historyTask ? t('approvals.historyModal.subtitle') : undefined}
+        onClose={() => setHistoryTaskId(null)}
+        maxWidthClass="max-w-lg"
+        footer={
+          <Button variant="secondary" size="sm" onClick={() => setHistoryTaskId(null)}>
+            {t('approvals.historyModal.close')}
+          </Button>
+        }
+      >
+        {historyTask && (() => {
+          const stages = getApprovalStages(historyTask);
+          const stageHistory = historyTask.approvalStageHistory ?? [];
+          const closureHistory = historyTask.closureHistory ?? [];
+          const closureSummary = resolveClosureDisplay(historyTask);
+
+          return (
+            <div className="flex flex-col gap-5 text-xs">
+              <div>
+                <p className="font-semibold text-sage-900">
+                  {t('approvals.historyModal.stageHeading')}
+                </p>
+                <ol className="mt-2 flex flex-wrap items-center gap-2">
+                  {stages.map((stage, idx) => (
+                    <li key={`${stage.label}-${idx}`} className="flex items-center gap-2">
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 font-medium ${
+                          stage.state === 'done'
+                            ? 'border-brand-green/30 bg-dusad-green-100 text-dusad-green-700'
+                            : stage.state === 'active'
+                            ? 'border-dusad-warm-500 bg-brand-orange-soft text-[#7A3B08]'
+                            : stage.state === 'returned' || stage.state === 'closed_incomplete'
+                            ? 'border-status-danger/35 bg-status-danger/8 text-status-danger'
+                            : 'border-sage-500 bg-sage-100 text-sage-700'
+                        }`}
+                      >
+                        {stage.state === 'done' && <Check className="h-3 w-3" aria-hidden="true" />}
+                        {stage.state === 'closed_incomplete' && (
+                          <XCircle className="h-3 w-3" aria-hidden="true" />
+                        )}
+                        {stage.state === 'returned' && (
+                          <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                        )}
+                        <span>{stage.label}</span>
+                      </span>
+                      {idx < stages.length - 1 && (
+                        <span className="text-sage-500" aria-hidden="true">→</span>
+                      )}
+                    </li>
+                  ))}
+                </ol>
+              </div>
+
+              <div>
+                <p className="font-semibold text-sage-900">
+                  {t('approvals.historyModal.decisionsHeading', { count: stageHistory.length })}
+                </p>
+                {stageHistory.length === 0 ? (
+                  <p className="mt-2 rounded-lg border border-dashed border-sage-400 bg-sage-100/60 px-3 py-2.5 text-sage-700">
+                    {t('approvals.historyModal.decisionsEmpty')}
+                  </p>
+                ) : (
+                  <ol className="mt-2 space-y-2">
+                    {stageHistory.map((ev) => (
+                      <li
+                        key={ev.id}
+                        className="rounded-lg border border-sage-400/80 bg-sage-100/60 px-3 py-2"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span
+                            className={`font-semibold ${
+                              ev.decision === 'approved'
+                                ? 'text-dusad-green-700'
+                                : ev.decision === 'reopened'
+                                ? 'text-dusad-warm-700'
+                                : 'text-status-danger'
+                            }`}
+                          >
+                            {formatDecisionLabel(ev.decision)} · {ev.stageLabel}
+                          </span>
+                          <span className="font-mono text-[10px] tabular-nums text-sage-700">
+                            {ev.decidedAt}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 text-[11px] font-medium text-sage-800">{ev.actorName}</p>
+                        {ev.note && (
+                          <p className="mt-1 text-sage-800">{ev.note}</p>
+                        )}
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </div>
+
+              <div>
+                <p className="font-semibold text-sage-900">
+                  {t('approvals.historyModal.closuresHeading', { count: closureHistory.length })}
+                </p>
+                {closureSummary && (
+                  <div
+                    className={`mt-2 rounded-lg border px-3 py-2 ${
+                      closureSummary.status === 'Closed But Incomplete'
+                        ? 'border-status-danger/30 bg-status-danger/6'
+                        : 'border-brand-green/25 bg-dusad-green-100/55'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2 font-semibold">
+                      <span className="text-sage-900">{t('approvals.historyModal.closureCurrent')}</span>
+                      <span
+                        className={
+                          closureSummary.status === 'Closed But Incomplete'
+                            ? 'text-status-danger'
+                            : 'text-dusad-green-700'
+                        }
+                      >
+                        {getTaskStatusLabel(language, closureSummary.status)}
+                      </span>
+                    </div>
+                    <p className="mt-1 font-mono text-[11px] tabular-nums text-sage-800">
+                      {t('approvals.table.byPrefix')} {formatNotAvailable(closureSummary.closedByName)} ·{' '}
+                      {formatNotAvailable(closureSummary.closedDate)}{' '}
+                      {formatNotAvailable(closureSummary.closedTime)}
+                    </p>
+                    {closureSummary.closureReason && (
+                      <p className="mt-1 text-sage-800">
+                        {t('approvals.table.reasonPrefix')} {closureSummary.closureReason}
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                {closureHistory.length === 0 ? (
+                  !closureSummary && (
+                    <p className="mt-2 rounded-lg border border-dashed border-sage-400 bg-sage-100/60 px-3 py-2.5 text-sage-700">
+                      {t('approvals.historyModal.closuresEmpty')}
+                    </p>
+                  )
+                ) : (
+                  <ol className="mt-2 space-y-2">
+                    {closureHistory.map((ev, idx) => (
+                      <li
+                        key={ev.id}
+                        className="rounded-lg border border-sage-400/80 bg-sage-100/60 px-3 py-2"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-semibold text-sage-900">
+                            {t('approvals.historyModal.closureEntry', { num: idx + 1 })} ·{' '}
+                            {formatNotAvailable(ev.closedByName)}
+                          </span>
+                          <span
+                            className={`font-semibold ${
+                              ev.closureStatus === 'Closed But Incomplete'
+                                ? 'text-status-danger'
+                                : 'text-dusad-green-700'
+                            }`}
+                          >
+                            {getTaskStatusLabel(language, ev.closureStatus)}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 font-mono text-[10px] tabular-nums text-sage-700">
+                          {formatNotAvailable(ev.closedDate)} · {formatNotAvailable(ev.closedTime)}
+                        </p>
+                        {ev.closureReason && (
+                          <p className="mt-1 text-sage-800">
+                            {t('approvals.table.reasonPrefix')} {ev.closureReason}
+                          </p>
+                        )}
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </div>
+            </div>
+          );
+        })()}
+      </Modal>
     </div>
   );
 }

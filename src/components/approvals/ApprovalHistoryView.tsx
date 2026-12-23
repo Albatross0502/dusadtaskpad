@@ -1,12 +1,18 @@
 import { useMemo, useState } from 'react';
 import { Clock, Search } from 'lucide-react';
-import type { DemoDataset, TaskRecord, UserRole } from '../../types/domain';
+import { useLanguage } from '../../contexts/LanguageContext';
+import type { CustomDateSelection, DemoDataset, TaskRecord, UserRole } from '../../types/domain';
 import {
   APPROVAL_ACTION_LABELS,
   getApprovalCounts,
   getApprovalHistoryEntries,
   type ApprovalRouteId,
 } from '../../utils/approvals';
+import {
+  createEmptyCustomDateSelection,
+  isCustomDateSelectionActive,
+} from '../../utils/customDates';
+import { CustomDateFilter } from '../ui/CustomDateFilter';
 import { EmptyState, Surface } from '../ui/StateDisplay';
 import { ApprovalsSubNav } from './ApprovalsSubNav';
 
@@ -25,9 +31,13 @@ export function ApprovalHistoryView({
   onNavigate,
   onViewTask,
 }: ApprovalHistoryViewProps) {
+  const { t } = useLanguage();
   const [query, setQuery] = useState('');
   const [actionFilter, setActionFilter] = useState('All');
   const [departmentId, setDepartmentId] = useState('all');
+  const [customDates, setCustomDates] = useState<CustomDateSelection>(() =>
+    createEmptyCustomDateSelection()
+  );
 
   const activeEmployee = useMemo(
     () => dataset.employees.find((e) => e.id === actorId),
@@ -45,7 +55,7 @@ export function ApprovalHistoryView({
   );
 
   const taskById = useMemo(
-    () => new Map(dataset.tasks.map((t) => [t.id, t])),
+    () => new Map(dataset.tasks.map((task) => [task.id, task])),
     [dataset.tasks]
   );
 
@@ -53,12 +63,22 @@ export function ApprovalHistoryView({
     departmentId !== 'all' && deptName.has(departmentId) ? departmentId : 'all';
 
   const hasFilters =
-    Boolean(query.trim()) || actionFilter !== 'All' || effectiveDepartmentId !== 'all';
+    Boolean(query.trim()) ||
+    actionFilter !== 'All' ||
+    effectiveDepartmentId !== 'all' ||
+    isCustomDateSelectionActive(customDates);
 
   function resetFilters() {
     setQuery('');
     setActionFilter('All');
     setDepartmentId('all');
+    setCustomDates(createEmptyCustomDateSelection());
+  }
+
+  function formatActionLabel(action: string): string {
+    const key = `approvals.actionLabels.${action}`;
+    const translated = t(key);
+    return translated === key ? action : translated;
   }
 
   const entries = useMemo(
@@ -67,8 +87,9 @@ export function ApprovalHistoryView({
         query,
         action: actionFilter,
         departmentId: effectiveDepartmentId,
+        customDates,
       }),
-    [dataset.activities, query, actionFilter, effectiveDepartmentId]
+    [dataset.activities, query, actionFilter, effectiveDepartmentId, customDates]
   );
 
   const actionOptions = Array.from(APPROVAL_ACTION_LABELS);
@@ -77,14 +98,18 @@ export function ApprovalHistoryView({
     <div className="flex flex-col gap-5">
       <div>
         <p className="text-xs font-semibold uppercase tracking-wide text-dusad-green-700">
-          {entries.length} approval {entries.length === 1 ? 'event' : 'events'} logged
+          {t(
+            entries.length === 1
+              ? 'approvals.history.countSingular'
+              : 'approvals.history.countPlural',
+            { count: entries.length }
+          )}
         </p>
         <h2 className="mt-0.5 font-display text-xl font-semibold text-sage-900">
-          Approval History
+          {t('approvals.history.title')}
         </h2>
         <p className="mt-1 text-sm text-sage-700">
-          Chronological browser-side record of submissions, approvals, returns, rejections, and reopens.
-          Not a tamper-proof server audit log.
+          {t('approvals.history.subtitle')}
         </p>
       </div>
 
@@ -99,7 +124,7 @@ export function ApprovalHistoryView({
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div className="relative lg:col-span-2">
             <label htmlFor="approval-hist-search" className="sr-only">
-              Search approval history
+              {t('approvals.history.searchLabel')}
             </label>
             <Search
               className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-sage-700"
@@ -110,32 +135,32 @@ export function ApprovalHistoryView({
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search task ID, reviewer, reason…"
+              placeholder={t('approvals.history.searchPlaceholder')}
               className="min-h-10 w-full rounded-lg border border-sage-500 bg-sage-100 pl-9 pr-3 text-sm text-sage-900 placeholder:text-sage-700/80 transition-colors focus:border-brand-green focus:bg-white focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none"
             />
           </div>
 
           <select
-            aria-label="Filter by approval decision"
+            aria-label={t('approvals.history.actionAria')}
             value={actionFilter}
             onChange={(e) => setActionFilter(e.target.value)}
             className="min-h-10 rounded-lg border border-sage-500 bg-white px-3 text-sm text-sage-900 transition-colors focus:border-brand-green focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none"
           >
-            <option value="All">All Decisions</option>
+            <option value="All">{t('approvals.history.allDecisions')}</option>
             {actionOptions.map((act) => (
               <option key={act} value={act}>
-                {act}
+                {formatActionLabel(act)}
               </option>
             ))}
           </select>
 
           <select
-            aria-label="Filter approval history by department"
+            aria-label={t('approvals.history.deptAria')}
             value={effectiveDepartmentId}
             onChange={(e) => setDepartmentId(e.target.value)}
             className="min-h-10 rounded-lg border border-sage-500 bg-white px-3 text-sm text-sage-900 transition-colors focus:border-brand-green focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none"
           >
-            <option value="all">All Departments</option>
+            <option value="all">{t('approvals.history.allDepts')}</option>
             {dataset.departments.map((d) => (
               <option key={d.id} value={d.id}>
                 {d.name}
@@ -144,28 +169,34 @@ export function ApprovalHistoryView({
           </select>
         </div>
 
-        {hasFilters && (
-          <div className="mt-3 flex items-center justify-between border-t border-sage-300/80 pt-3 text-xs text-sage-700">
-            <span>
-              Filters active · {entries.length} {entries.length === 1 ? 'event' : 'events'} shown
-            </span>
-            <button
-              type="button"
-              onClick={resetFilters}
-              className="font-medium text-dusad-green-700 hover:underline"
-            >
-              Reset filters
-            </button>
-          </div>
-        )}
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-sage-300/80 pt-3">
+          <CustomDateFilter
+            idPrefix="approval-hist-custom-dates"
+            value={customDates}
+            onApply={setCustomDates}
+            onReset={() => setCustomDates(createEmptyCustomDateSelection())}
+          />
+          {hasFilters && (
+            <div className="flex items-center gap-3 text-xs text-sage-700">
+              <span>{t('approvals.filters.activeSummary', { count: entries.length })}</span>
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="font-medium text-dusad-green-700 hover:underline"
+              >
+                {t('approvals.history.reset')}
+              </button>
+            </div>
+          )}
+        </div>
       </Surface>
 
       <Surface className="p-5">
         {entries.length === 0 ? (
           <EmptyState
-            title="No matching approval events"
-            description="Try adjusting your filters or take review actions in the approval queues."
-            actionLabel={hasFilters ? 'Reset filters' : undefined}
+            title={t('approvals.history.emptyTitle')}
+            description={t('approvals.history.emptyDesc')}
+            actionLabel={hasFilters ? t('approvals.history.reset') : undefined}
             onAction={hasFilters ? resetFilters : undefined}
           />
         ) : (
@@ -173,14 +204,18 @@ export function ApprovalHistoryView({
             {entries.map((entry) => {
               const linked = entry.taskId ? taskById.get(entry.taskId) : undefined;
               const isDanger =
+                entry.action === 'Closed But Incomplete' ||
                 entry.action === 'Rejected / Marked Incomplete' ||
                 entry.action === 'Returned for Correction';
               const isSuccess =
                 entry.action === 'Approved & Verified' || entry.action === 'Approved';
+              const isStageAdvance = entry.action === 'Approval Stage Advanced';
               const dotClass = isDanger
                 ? 'bg-status-danger ring-status-danger/15'
                 : isSuccess
                 ? 'bg-brand-green ring-dusad-green-100'
+                : isStageAdvance
+                ? 'bg-dusad-warm-500 ring-brand-orange-soft'
                 : 'bg-dusad-warm-500 ring-brand-orange-soft';
 
               return (
@@ -201,10 +236,12 @@ export function ApprovalHistoryView({
                               ? 'text-status-danger'
                               : isSuccess
                               ? 'text-dusad-green-700'
+                              : isStageAdvance
+                              ? 'text-dusad-warm-700'
                               : 'text-sage-900'
                           }`}
                         >
-                          {entry.action}
+                          {formatActionLabel(entry.action)}
                         </span>
                         {entry.taskId &&
                           (linked ? (
@@ -222,7 +259,7 @@ export function ApprovalHistoryView({
                           ))}
                         {entry.departmentId && (
                           <span className="text-xs text-sage-700">
-                            · {deptName.get(entry.departmentId) ?? 'Department'}
+                            · {deptName.get(entry.departmentId) ?? t('tasks.common.department')}
                           </span>
                         )}
                       </div>

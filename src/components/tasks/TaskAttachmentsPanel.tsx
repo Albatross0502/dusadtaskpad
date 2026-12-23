@@ -1,6 +1,5 @@
 import { useState, type ChangeEvent } from 'react';
 import {
-  Download,
   Eye,
   FileText,
   Image as ImageIcon,
@@ -16,12 +15,12 @@ import {
 } from '../../utils/taskWorkspace';
 import {
   MAX_INDEXEDDB_ATTACHMENT_BYTES,
-  getFileBlob,
   saveFileBlob,
 } from '../../utils/fileStore';
 import { Button } from '../ui/Button';
 import { Modal } from '../ui/Modal';
 import { Surface } from '../ui/StateDisplay';
+import { AttachmentPreviewModal } from '../communication/AttachmentPreviewModal';
 
 interface TaskAttachmentsPanelProps {
   task: TaskRecord;
@@ -30,21 +29,6 @@ interface TaskAttachmentsPanelProps {
   timestamp: string;
   onAddAttachment: (attachment: TaskAttachmentRecord) => void;
   onRemoveAttachment: (attachmentId: string) => void;
-}
-
-function decodeTextDataUrl(dataUrl: string): string | null {
-  try {
-    const commaIdx = dataUrl.indexOf(',');
-    if (commaIdx === -1) {
-      return null;
-    }
-    const base64 = dataUrl.slice(commaIdx + 1);
-    const binary = atob(base64);
-    const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
-    return new TextDecoder('utf-8').decode(bytes);
-  } catch {
-    return null;
-  }
 }
 
 export function TaskAttachmentsPanel({
@@ -129,32 +113,6 @@ export function TaskAttachmentsPanel({
     });
   }
 
-  async function handleDownloadStoredBlob(att: TaskAttachmentRecord) {
-    const blob = await getFileBlob(att.id);
-    if (!blob) {
-      setUploadError('Could not find local IndexedDB copy for this file.');
-      return;
-    }
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = att.name;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
-
-  const isPreviewImage = Boolean(previewItem?.dataUrl && previewItem.mimeType.startsWith('image/'));
-  const isPreviewText = Boolean(
-    previewItem?.dataUrl &&
-      (previewItem.mimeType.startsWith('text/') ||
-        previewItem.mimeType === 'application/json' ||
-        /\.(txt|csv|log|md)$/i.test(previewItem.name))
-  );
-  const decodedText = isPreviewText && previewItem?.dataUrl
-    ? decodeTextDataUrl(previewItem.dataUrl)
-    : null;
 
   return (
     <Surface className="p-5">
@@ -252,66 +210,12 @@ export function TaskAttachmentsPanel({
         </ul>
       )}
 
-      {/* Preview Modal */}
-      <Modal
-        open={Boolean(previewItem)}
-        title={previewItem?.name ?? 'Attachment Preview'}
-        subtitle={
-          previewItem
-            ? `${formatFileSize(previewItem.sizeBytes)} · ${previewItem.mimeType} · Added by ${previewItem.uploadedByName} (${previewItem.uploadedAt})`
-            : undefined
-        }
+      {/* Preview Modal (supports LocalStorage & IndexedDB blobs) */}
+      <AttachmentPreviewModal
+        attachment={previewItem}
+        taskId={task.id}
         onClose={() => setPreviewItem(null)}
-        maxWidthClass="max-w-2xl"
-        footer={
-          <>
-            {previewItem?.dataUrl ? (
-              <a
-                href={previewItem.dataUrl}
-                download={previewItem.name}
-                className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-sage-500 bg-white px-3 text-xs font-medium text-sage-900 transition-colors hover:border-brand-green/50 hover:bg-sage-100"
-              >
-                <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                Download
-              </a>
-            ) : previewItem?.storageKind === 'indexeddb' ? (
-              <Button
-                variant="secondary"
-                size="sm"
-                icon={<Download className="h-3.5 w-3.5" aria-hidden="true" />}
-                onClick={() => void handleDownloadStoredBlob(previewItem)}
-              >
-                Download
-              </Button>
-            ) : null}
-            <Button variant="secondary" size="sm" onClick={() => setPreviewItem(null)}>
-              Close
-            </Button>
-          </>
-        }
-      >
-        {previewItem && (
-          isPreviewImage && previewItem.dataUrl ? (
-            <img
-              src={previewItem.dataUrl}
-              alt={previewItem.name}
-              className="mx-auto max-h-[55vh] rounded-lg border border-sage-500 object-contain"
-            />
-          ) : decodedText !== null ? (
-            <pre className="max-h-[55vh] overflow-auto whitespace-pre-wrap rounded-lg border border-sage-500 bg-sage-100 p-4 font-mono text-xs leading-relaxed text-sage-900">
-              {decodedText}
-            </pre>
-          ) : (
-            <div className="rounded-lg border border-sage-500 bg-sage-100 p-5 text-sm text-sage-800">
-              <p className="font-medium text-sage-900">Inline preview not available</p>
-              <p className="mt-1.5 text-xs leading-relaxed text-sage-700">
-                {previewItem.previewNote ??
-                  'Your browser stores this file locally for demonstration only. Open Documents → Task Attachments for full preview and library filters.'}
-              </p>
-            </div>
-          )
-        )}
-      </Modal>
+      />
 
       {/* Remove Confirmation Modal */}
       <Modal

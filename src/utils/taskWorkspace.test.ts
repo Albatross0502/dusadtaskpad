@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createDemoDataset } from '../data/demoDataset';
+import { getDefaultPermissionMatrix } from './admin';
 import { toIsoDate } from './dashboard';
 import {
   addTaskAttachment,
@@ -270,3 +271,181 @@ test('close_incomplete captures closing identity, reopen preserves closureHistor
   assert.equal(t3.closureHistory?.[0].closureStatus, 'Closed But Incomplete');
   assert.equal(t3.closureHistory?.[1].closureStatus, 'Completed');
 });
+
+test('Phase 8: advance_stage progresses multi-stage approval chain and records stage history cleanly', () => {
+  const ds = createDemoDataset(REF_DATE);
+  // TSK-101 is seeded with ['Department Manager', 'Director']
+  const tsk101 = ds.tasks.find((t) => t.id === 'TSK-101')!;
+  assert.deepEqual(tsk101.approvalChain, ['Department Manager', 'Director']);
+
+  const advanced = applyTaskWorkflowTransition(ds, {
+    taskId: 'TSK-101',
+    action: 'advance_stage',
+    actorId: 'emp-003',
+    actorName: 'Amit Kulkarni (Demo)',
+    actorRole: 'department_manager',
+    note: 'GST figures verified by manager.',
+    todayIso: TODAY,
+    timestamp: `${TODAY} 12:00`,
+  });
+  assert.equal(advanced.ok, true);
+  const afterStage1 = advanced.dataset.tasks.find((t) => t.id === 'TSK-101')!;
+  assert.equal(afterStage1.status, 'Under Review');
+  assert.equal(afterStage1.verifiedApproved, false);
+  assert.equal(afterStage1.currentApprovalStage, 1);
+  assert.equal(afterStage1.approvalStageHistory?.length, 1);
+  assert.equal(afterStage1.approvalStageHistory?.[0].stageLabel, 'Department Manager');
+  assert.equal(afterStage1.approvalStageHistory?.[0].decision, 'approved');
+  assert.deepEqual(getApprovalStages(afterStage1), [
+    { label: 'Department Manager', state: 'done' },
+    { label: 'Director', state: 'active' },
+  ]);
+  assert.equal(advanced.dataset.activities[0].action, 'Approval Stage Advanced');
+
+  // Cannot advance again on final stage
+  assert.equal(canPerformWorkflowAction(afterStage1, 'advance_stage', 'director', 'emp-001'), false);
+
+  // Return at stage 2 keeps currentApprovalStage = 1
+  const returned = applyTaskWorkflowTransition(advanced.dataset, {
+    taskId: 'TSK-101',
+    action: 'return',
+    actorId: 'emp-001',
+    actorName: 'Rajesh Sharma (Demo)',
+    actorRole: 'director',
+    note: 'Need updated annexure.',
+    todayIso: TODAY,
+    timestamp: `${TODAY} 13:00`,
+  });
+  assert.equal(returned.ok, true);
+  const afterReturn = returned.dataset.tasks.find((t) => t.id === 'TSK-101')!;
+  assert.equal(afterReturn.currentApprovalStage, 1);
+  assert.equal(afterReturn.approvalStageHistory?.length, 2);
+  assert.equal(getApprovalStages(afterReturn)[1].state, 'returned');
+
+  // Close But Incomplete captures stage + closure history
+  const closed = applyTaskWorkflowTransition(returned.dataset, {
+    taskId: 'TSK-101',
+    action: 'close_incomplete',
+    actorId: 'emp-001',
+    actorName: 'Rajesh Sharma (Demo)',
+    actorRole: 'director',
+    note: 'Deferred to next quarter.',
+    todayIso: TODAY,
+    timestamp: `${TODAY} 14:00`,
+  });
+  assert.equal(closed.ok, true);
+  const afterClose = closed.dataset.tasks.find((t) => t.id === 'TSK-101')!;
+  assert.equal(getApprovalStages(afterClose)[1].state, 'closed_incomplete');
+  assert.equal(afterClose.approvalStageHistory?.length, 3);
+  assert.equal(afterClose.closureHistory?.length, 1);
+
+  // Reopen resets stage index to 0 while keeping both history arrays
+  const reopened = applyTaskWorkflowTransition(closed.dataset, {
+    taskId: 'TSK-101',
+    action: 'reopen',
+    actorId: 'emp-001',
+    actorName: 'Rajesh Sharma (Demo)',
+    actorRole: 'director',
+    note: 'Reopened for filing.',
+    todayIso: TODAY,
+    timestamp: `${TODAY} 15:00`,
+  });
+  assert.equal(reopened.ok, true);
+  const afterReopen = reopened.dataset.tasks.find((t) => t.id === 'TSK-101')!;
+  assert.equal(afterReopen.currentApprovalStage, 0);
+  assert.equal(afterReopen.approvalStageHistory?.length, 4);
+  assert.equal(afterReopen.closureHistory?.length, 1);
+});
+
+test('Phase 8: permissionMatrix and system setting flags gate workflow actions accurately', () => {
+  const ds = createDemoDataset(REF_DATE);
+  const tsk101 = ds.tasks.find((t) => t.id === 'TSK-101')!;
+  const matrix = getDefaultPermissionMatrix();
+  matrix.reviewer.approve_tasks = false;
+  matrix.reviewer.reject_incomplete = false;
+
+  assert.equal(
+    canPerformWorkflowAction(tsk101, 'approve', 'reviewer', 'emp-006', { permissionMatrix: matrix }),
+    false
+  );
+  assert.equal(
+    canPerformWorkflowAction(tsk101, 'advance_stage', 'reviewer', 'emp-006', { permissionMatrix: matrix }),
+    false
+  );
+  assert.equal(
+    canPerformWorkflowAction(tsk101, 'advance_stage', 'director', 'emp-001', {
+      permissionMatrix: matrix,
+      allowMultiLevelApproval: false,
+    }),
+    false
+  );
+
+  // Optional return reason respected when requireReturnReason === false
+  const returnOptional = applyTaskWorkflowTransition(ds, {
+    taskId: 'TSK-101',
+    action: 'return',
+    actorId: 'emp-001',
+    actorName: 'Rajesh Sharma (Demo)',
+    actorRole: 'director',
+    note: '',
+    todayIso: TODAY,
+    timestamp: `${TODAY} 16:00`,
+    requireReturnReason: false,
+  });
+  assert.equal(returnOptional.ok, true);
+});
+
+test('Phase 10: addTaskComment supports threaded replies, deduplicated @mention notifications, and attachment-only posts', () => {
+  const ds = createDemoDataset(REF_DATE);
+
+  // Attachment-only comment with no body text is accepted
+  const attachmentOnly = addTaskComment(ds, {
+    taskId: 'TSK-106',
+    authorId: 'emp-005',
+    authorName: 'Suresh Yadav (Demo)',
+    body: '   ',
+    timestamp: STAMP,
+    parentCommentId: 'CMT-1',
+    mentionedEmployeeIds: ['emp-006', 'emp-006', 'emp-005', 'emp-999'],
+    attachmentRefs: [
+      {
+        attachmentId: 'ATT-101',
+        name: 'lot-moisture-proof.txt',
+        storageKind: 'localstorage',
+      },
+    ],
+  });
+  assert.equal(attachmentOnly.ok, true);
+  const posted = attachmentOnly.dataset.comments.find((c) => c.id === attachmentOnly.commentId)!;
+  assert.equal(posted.body, '(Shared attachment)');
+  assert.equal(posted.parentCommentId, 'CMT-1');
+  // Author (emp-005) and non-existent (emp-999) filtered; emp-006 deduplicated
+  assert.deepEqual(posted.mentionedEmployeeIds, ['emp-006']);
+  assert.equal(posted.attachmentRefs?.length, 1);
+
+  // Activity log reflects reply + mention + file link counts
+  const latestActivity = attachmentOnly.dataset.activities[0];
+  assert.equal(latestActivity.action, 'Comment Reply Added');
+  assert.ok(latestActivity.detail.includes('[Reply, 1 @mention, 1 file link]'));
+
+  // Notification sent once to emp-006 (no duplicate if emp-006 is also reviewer)
+  const newMentions = attachmentOnly.dataset.notifications.filter(
+    (n) => n.userId === 'emp-006' && n.message.includes('mentioned you')
+  );
+  assert.equal(newMentions.length, 1);
+  assert.equal(newMentions[0].category, 'New comment');
+
+  // Wrong-task parentCommentId is ignored safely
+  const wrongParent = addTaskComment(ds, {
+    taskId: 'TSK-105',
+    authorId: 'emp-005',
+    authorName: 'Suresh Yadav (Demo)',
+    body: 'Cross-task parent check',
+    timestamp: STAMP,
+    parentCommentId: 'CMT-1', // belongs to TSK-106
+  });
+  assert.equal(wrongParent.ok, true);
+  const postedWrong = wrongParent.dataset.comments.find((c) => c.id === wrongParent.commentId)!;
+  assert.equal(postedWrong.parentCommentId, undefined);
+});
+

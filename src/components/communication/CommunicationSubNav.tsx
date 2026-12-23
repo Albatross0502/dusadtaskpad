@@ -1,4 +1,5 @@
 import type { CommunicationRouteId } from '../../utils/communication';
+import { useLanguage } from '../../contexts/LanguageContext';
 
 interface CommunicationSubNavProps {
   activeRouteId: CommunicationRouteId;
@@ -13,15 +14,16 @@ export function CommunicationSubNav({
   commentCount,
   onNavigate,
 }: CommunicationSubNavProps) {
+  const { t } = useLanguage();
   const tabs: { id: CommunicationRouteId; label: string; count: number; highlight?: boolean }[] = [
-    { id: 'comm-discussion', label: 'Task Discussion', count: commentCount },
-    { id: 'comm-notifications', label: 'Notifications', count: unreadCount, highlight: unreadCount > 0 },
+    { id: 'comm-discussion', label: t('comm.subNav.discussion'), count: commentCount },
+    { id: 'comm-notifications', label: t('comm.subNav.notifications'), count: unreadCount, highlight: unreadCount > 0 },
   ];
 
   return (
     <div
       role="tablist"
-      aria-label="Communication views"
+      aria-label={t('comm.subNav.ariaLabel')}
       className="flex flex-wrap items-center gap-1.5 border-b border-sage-500/70 pb-3"
     >
       {tabs.map((tab) => {

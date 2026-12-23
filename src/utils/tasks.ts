@@ -41,6 +41,7 @@ export interface TaskFormInput {
   requiredEvidence: string;
   attachmentMeta: TaskAttachmentMeta | null;
   notes: string;
+  dependsOnTaskIds?: string[];
 }
 
 export interface TaskFormErrors {
@@ -182,6 +183,9 @@ export function createTasksFromForm(
     dueTime: input.dueTime,
     verifiedApproved: false,
     progressPercent: 0,
+    dependsOnTaskIds: input.dependsOnTaskIds && input.dependsOnTaskIds.length > 0
+      ? Array.from(new Set(input.dependsOnTaskIds))
+      : undefined,
   };
 
   if (input.assignmentModel === 'individual' && cleanedAdditional.length > 0) {
@@ -244,6 +248,10 @@ export function applyTaskUpdate(
     startDate: input.startDate,
     dueDate: input.dueDate,
     dueTime: input.dueTime,
+    dependsOnTaskIds:
+      input.dependsOnTaskIds !== undefined
+        ? Array.from(new Set(input.dependsOnTaskIds.filter((id) => id !== existing.id)))
+        : existing.dependsOnTaskIds,
   };
 }
 
@@ -297,6 +305,7 @@ export function buildTaskFormInput(task: TaskRecord): TaskFormInput {
     requiredEvidence: task.requiredEvidence ?? 'Written Summary',
     attachmentMeta: task.attachmentMeta ? { ...task.attachmentMeta } : null,
     notes: task.notes ?? '',
+    dependsOnTaskIds: task.dependsOnTaskIds ? [...task.dependsOnTaskIds] : [],
   };
 }
 
@@ -345,7 +354,8 @@ export function isTaskFormDirty(
     initial.recurrenceFrequency !== current.recurrenceFrequency ||
     initial.requiredEvidence !== current.requiredEvidence ||
     !sameAttachmentMeta(initial.attachmentMeta, current.attachmentMeta) ||
-    initial.notes.trim() !== current.notes.trim()
+    initial.notes.trim() !== current.notes.trim() ||
+    !sameStringList(initial.dependsOnTaskIds ?? [], current.dependsOnTaskIds ?? [])
   );
 }
 
@@ -438,6 +448,12 @@ export function computeTaskFieldChanges(
     input.attachmentMeta?.name ?? ''
   );
   check('notes', 'Notes', existing.notes, input.notes.trim());
+  check(
+    'dependsOnTaskIds',
+    'Dependencies',
+    (existing.dependsOnTaskIds ?? []).slice().sort().join(', '),
+    (input.dependsOnTaskIds ?? []).slice().sort().join(', ')
+  );
 
   return changes;
 }
@@ -778,6 +794,9 @@ export function normalizeDataset(raw: unknown): DemoDataset | null {
     recurringTemplates: Array.isArray(parsed.recurringTemplates)
       ? parsed.recurringTemplates
       : [],
+    taskTemplates: Array.isArray(parsed.taskTemplates)
+      ? parsed.taskTemplates
+      : undefined,
     comments: Array.isArray(parsed.comments) ? parsed.comments : [],
     activities: Array.isArray(parsed.activities) ? parsed.activities : [],
     notifications: Array.isArray(parsed.notifications) ? parsed.notifications : [],

@@ -6,6 +6,7 @@ import type {
   TaskRecord,
 } from '../types/domain';
 import { isClosedIncompleteTask } from './foundationSchema';
+import { matchesCustomDateSelection } from './customDates';
 
 export interface TaskSummaryMetrics {
   total: number;
@@ -149,6 +150,12 @@ export function filterTasks(
       ) {
         return false;
       }
+    }
+    if (
+      filters.dateRange === 'custom' &&
+      !matchesCustomDateSelection(task.dueDate, filters.customDates)
+    ) {
+      return false;
     }
     return true;
   });

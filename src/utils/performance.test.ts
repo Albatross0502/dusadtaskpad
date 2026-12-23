@@ -21,6 +21,7 @@ test('computeEntityPerformance calculates completion, verification, on-time, and
   assert.equal(metrics.completed, 5);
   assert.equal(metrics.verifiedApproved, 4);
   assert.equal(metrics.unverifiedCompleted, 1);
+  assert.equal(metrics.notChecked, 1);
   assert.equal(metrics.onTimeCompleted, 5);
   assert.equal(metrics.lateCompleted, 0);
   assert.equal(metrics.overdue, 3);
@@ -28,6 +29,7 @@ test('computeEntityPerformance calculates completion, verification, on-time, and
   assert.equal(metrics.completionRate, 25);
   assert.equal(metrics.verificationRate, 80);
   assert.equal(metrics.onTimeRate, 100);
+  assert.equal(metrics.earlyRate, Math.round((metrics.earlyCompleted / metrics.completed) * 100));
 });
 
 test('computeEmployeePerformanceRows handles shared assignees, filtering, and sorting', () => {
@@ -73,17 +75,21 @@ test('buildPerformanceCsv escapes commas, quotes, and newlines properly', () => 
   assert.equal(csv, 'Employee,Department,Completed\r\n"Rajesh, ""Demo""",Accounts,4');
 });
 
-test('computeEntityPerformance and subtractDaysIso guard malformed dates', () => {
+test('computeEntityPerformance and subtractDaysIso guard malformed dates and count early completions', () => {
   const ds = createDemoDataset(new Date(TODAY));
   const synthetic = [
     { ...ds.tasks[0], id: 'T-BAD-DUE', status: 'In Progress' as const, dueDate: '2026-02-31', closedIncomplete: false },
-    { ...ds.tasks[1], id: 'T-BAD-DONE', status: 'Completed' as const, completedAt: 'invalid', dueDate: '2026-12-20', closedIncomplete: false },
-    { ...ds.tasks[2], id: 'T-CLOSED', status: 'On Hold' as const, dueDate: '2026-12-01', closedIncomplete: true },
+    { ...ds.tasks[1], id: 'T-BAD-DONE', status: 'Completed' as const, completedAt: 'invalid', dueDate: '2026-12-20', verifiedApproved: false, closedIncomplete: false },
+    { ...ds.tasks[2], id: 'T-EARLY', status: 'Completed' as const, completedAt: '2026-12-18', dueDate: '2026-12-25', verifiedApproved: true, closedIncomplete: false },
+    { ...ds.tasks[3], id: 'T-CLOSED', status: 'On Hold' as const, dueDate: '2026-12-01', closedIncomplete: true },
   ];
   const metrics = computeEntityPerformance(synthetic, TODAY);
   assert.equal(metrics.overdue, 0);
   assert.equal(metrics.rejectedIncomplete, 1);
-  assert.equal(metrics.onTimeRate, 0);
+  assert.equal(metrics.earlyCompleted, 1);
+  assert.equal(metrics.earlyRate, 100);
+  assert.equal(metrics.notChecked, 1);
+  assert.equal(metrics.onTimeRate, 100);
   assert.equal(subtractDaysIso('bad-date', 30), 'bad-date');
 });
 

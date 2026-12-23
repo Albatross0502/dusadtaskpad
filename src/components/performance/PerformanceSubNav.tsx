@@ -1,3 +1,4 @@
+import { useLanguage } from '../../contexts/LanguageContext';
 import type { UserRole } from '../../types/domain';
 import type { PerformanceRouteId } from '../../utils/performance';
 
@@ -9,23 +10,19 @@ interface PerformanceSubNavProps {
 
 const TABS: {
   id: PerformanceRouteId;
-  label: string;
   allowedRoles?: UserRole[];
 }[] = [
-  { id: 'perf-my', label: 'My Performance' },
+  { id: 'perf-my' },
   {
     id: 'perf-employee',
-    label: 'Employee Performance',
     allowedRoles: ['director', 'super_admin', 'department_manager', 'team_leader'],
   },
   {
     id: 'perf-department',
-    label: 'Department Performance',
     allowedRoles: ['director', 'super_admin', 'department_manager'],
   },
   {
     id: 'perf-company',
-    label: 'Company Performance',
     allowedRoles: ['director', 'super_admin'],
   },
 ];
@@ -35,6 +32,7 @@ export function PerformanceSubNav({
   currentRole,
   onNavigate,
 }: PerformanceSubNavProps) {
+  const { t } = useLanguage();
   const visibleTabs = TABS.filter(
     (tab) => !tab.allowedRoles || tab.allowedRoles.includes(currentRole)
   );
@@ -42,7 +40,7 @@ export function PerformanceSubNav({
   return (
     <div
       role="tablist"
-      aria-label="Performance views"
+      aria-label={t('navGroups.performance')}
       className="no-print flex flex-nowrap items-center gap-1.5 overflow-x-auto border-b border-sage-300 pb-3 sm:flex-wrap sm:overflow-visible"
     >
       {visibleTabs.map((tab) => {
@@ -60,7 +58,7 @@ export function PerformanceSubNav({
                 : 'border-sage-500/80 bg-white text-sage-800 hover:bg-sage-100 hover:text-sage-900'
             }`}
           >
-            {tab.label}
+            {t(`perf.titles.${tab.id}`)}
           </button>
         );
       })}

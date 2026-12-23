@@ -25,6 +25,7 @@ import {
   type DocumentsRouteId,
   type LinkedDocumentFormInput,
 } from '../../utils/documents';
+import { useLanguage } from '../../contexts/LanguageContext';
 import { Button } from '../ui/Button';
 import { useEscapeKey } from '../ui/Modal';
 import { EmptyState, Surface } from '../ui/StateDisplay';
@@ -47,6 +48,7 @@ export function LinkedDocumentsView({
   onSaveDocument,
   onRemoveDocument,
 }: LinkedDocumentsViewProps) {
+  const { t } = useLanguage();
   const [query, setQuery] = useState('');
   const [departmentId, setDepartmentId] = useState('All');
   const [category, setCategory] = useState<'All' | LinkedDocumentCategory>('All');
@@ -152,13 +154,13 @@ export function LinkedDocumentsView({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wide text-dusad-green-700">
-            Documents
+            {t('docs.linked.eyebrow')}
           </p>
           <h2 className="mt-0.5 font-display text-xl font-semibold text-sage-900">
-            Linked Documents
+            {t('docs.linked.title')}
           </h2>
           <p className="mt-1 text-sm text-sage-700">
-            Organise SOP, GST, compliance, and reference URLs associated with company tasks.
+            {t('docs.linked.subtitle')}
           </p>
         </div>
         <Button
@@ -168,17 +170,15 @@ export function LinkedDocumentsView({
           onClick={openCreate}
           disabled={authorisedTasks.length === 0}
         >
-          Add Document Link
+          {t('docs.linked.addBtn')}
         </Button>
       </div>
 
       <div className="flex items-start gap-2.5 rounded-lg border border-sage-500/80 bg-sage-100 px-3.5 py-2.5 text-xs text-sage-800">
         <Info className="mt-0.5 h-4 w-4 shrink-0 text-dusad-green-700" aria-hidden="true" />
         <p>
-          <strong className="font-semibold text-sage-900">Reference links only:</strong> Sample
-          entries use placeholder <span className="font-mono">example.com</span> URLs. Only{' '}
-          <span className="font-mono">http://</span> and <span className="font-mono">https://</span>{' '}
-          links are accepted and saved in browser LocalStorage.
+          <strong className="font-semibold text-sage-900">{t('docs.linked.noticeStrong')}</strong>{' '}
+          {t('docs.linked.noticeBody')}
         </p>
       </div>
 
@@ -205,7 +205,7 @@ export function LinkedDocumentsView({
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search title, URL, task ID, or note..."
+              placeholder={t('docs.linked.searchPlaceholder')}
               className="h-9 w-full rounded-lg border border-sage-500 bg-white pl-9 pr-3 text-xs text-sage-900 placeholder:text-sage-700/70 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
             />
           </div>
@@ -220,7 +220,7 @@ export function LinkedDocumentsView({
               onChange={(e) => setCategory(e.target.value as 'All' | LinkedDocumentCategory)}
               className="h-9 rounded-lg border border-sage-500 bg-white px-2.5 text-xs text-sage-800 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
             >
-              <option value="All">All Categories</option>
+              <option value="All">{t('docs.linked.allCategories')}</option>
               {LINKED_DOCUMENT_CATEGORIES.map((cat) => (
                 <option key={cat} value={cat}>
                   {cat}
@@ -237,7 +237,7 @@ export function LinkedDocumentsView({
               onChange={(e) => setDepartmentId(e.target.value)}
               className="h-9 rounded-lg border border-sage-500 bg-white px-2.5 text-xs text-sage-800 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
             >
-              <option value="All">All Departments</option>
+              <option value="All">{t('docs.linked.allDepartments')}</option>
               {dataset.departments.map((dept) => (
                 <option key={dept.id} value={dept.id}>
                   {dept.name}
@@ -313,7 +313,7 @@ export function LinkedDocumentsView({
                         <p className="mt-1 text-xs leading-relaxed text-sage-800">{doc.note}</p>
                       )}
                       <p className="mt-1 text-[11px] text-sage-700/85">
-                        Added by {doc.addedByName} · {doc.createdAt}
+                        {t('docs.linked.addedBy', { name: doc.addedByName })} · {doc.createdAt}
                       </p>
                     </div>
                   </div>
@@ -327,11 +327,11 @@ export function LinkedDocumentsView({
                         className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-sage-500/80 bg-white px-3 text-xs font-medium text-sage-800 transition-colors hover:bg-sage-100 hover:text-sage-900"
                       >
                         <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                        Open Link
+                        {t('docs.linked.openLink')}
                       </a>
                     ) : (
                       <span className="inline-flex h-9 items-center rounded-lg border border-sage-500/60 bg-sage-100 px-3 text-xs text-sage-700">
-                        Invalid URL
+                        {t('docs.linked.invalidUrl')}
                       </span>
                     )}
                     {task && (

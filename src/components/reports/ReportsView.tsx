@@ -1,12 +1,16 @@
 import { useMemo, useState } from 'react';
 import {
+  CalendarDays,
   Download,
+  FileSpreadsheet,
   Info,
   Printer,
   RotateCcw,
   Search,
+  Table2,
 } from 'lucide-react';
 import { APP_NAME, COMPANY_NAME } from '../../constants/foundation';
+import { useLanguage } from '../../contexts/LanguageContext';
 import type {
   DemoDataset,
   TaskCategory,
@@ -14,7 +18,8 @@ import type {
   TaskRecord,
   TaskStatus,
 } from '../../types/domain';
-import { isClosedIncompleteTask } from '../../utils/foundationSchema';
+import { isClosedIncompleteTask, resolveClosureDisplay } from '../../utils/foundationSchema';
+import { isValidIsoDate } from '../../utils/dashboard';
 import {
   buildPerformanceCsv,
   computeDepartmentPerformanceRows,
@@ -22,9 +27,13 @@ import {
 } from '../../utils/performance';
 import {
   buildApprovalHistoryCsv,
+  buildApprovalHistoryMatrix,
   buildApprovalQueueCsv,
+  buildApprovalQueueMatrix,
   buildOverdueCsv,
+  buildOverdueMatrix,
   buildTasksCsv,
+  buildTasksTableMatrix,
   downloadUtf8Csv,
   filterTasksForReport,
   getApprovalLogReportRows,
@@ -36,8 +45,17 @@ import {
   type ReportsRouteId,
   type TaskReportPreset,
 } from '../../utils/reports';
+import {
+  createEmptyCustomDateSelection,
+  formatCustomDateSummary,
+  isCustomDateSelectionActive,
+  matchesCustomDateSelection,
+} from '../../utils/customDates';
+import { downloadXlsxWorkbook, type XlsxSheetInput } from '../../utils/xlsxExport';
 import { Button } from '../ui/Button';
+import { CustomDateFilter } from '../ui/CustomDateFilter';
 import { EmptyState, Surface } from '../ui/StateDisplay';
+import { DailySummaryPanel } from './DailySummaryPanel';
 import { ReportsSubNav } from './ReportsSubNav';
 
 interface ReportsViewProps {
@@ -48,29 +66,6 @@ interface ReportsViewProps {
   onNavigate: (routeId: ReportsRouteId) => void;
   onOpenTask: (task: TaskRecord) => void;
 }
-
-const ROUTE_META: Record<ReportsRouteId, { title: string; subtitle: string }> = {
-  'reports-tasks': {
-    title: 'Task Reports',
-    subtitle: 'Filter tasks by category, priority, status, department, and due date window for CSV export or printing.',
-  },
-  'reports-employees': {
-    title: 'Employee Reports',
-    subtitle: 'Employee-wise workload and provisional completion counts calculated from local demo records.',
-  },
-  'reports-departments': {
-    title: 'Department Reports',
-    subtitle: 'Department-level workload, overdue totals, verification rates, and staff summary.',
-  },
-  'reports-overdue': {
-    title: 'Overdue Reports',
-    subtitle: 'Actionable list of open overdue tasks ordered by days past deadline for follow-up.',
-  },
-  'reports-approvals': {
-    title: 'Approval Reports',
-    subtitle: 'Track pending review queues, returned/rejected items, verified approvals, and approval action logs.',
-  },
-};
 
 const ALL_STATUSES: TaskStatus[] = [
   'Assigned',
@@ -91,8 +86,9 @@ export function ReportsView({
   onNavigate,
   onOpenTask,
 }: ReportsViewProps) {
+  const { language, t } = useLanguage();
   const [filters, setFilters] = useState<ReportFilters>(() => getDefaultReportFilters());
-  const meta = ROUTE_META[routeId];
+  const [viewMode, setViewMode] = useState<'table' | 'daily'>('table');
 
   const deptMap = useMemo(
     () => new Map(dataset.departments.map((d) => [d.id, d.name])),
@@ -103,7 +99,7 @@ export function ReportsView({
     [dataset.employees]
   );
   const taskMap = useMemo(
-    () => new Map(dataset.tasks.map((t) => [t.id, t])),
+    () => new Map(dataset.tasks.map((item) => [item.id, item])),
     [dataset.tasks]
   );
 
@@ -139,15 +135,28 @@ export function ReportsView({
     filters.dateFrom && filters.dateTo && filters.dateFrom > filters.dateTo
   );
 
+  const customDateSummary = formatCustomDateSummary(effectiveFilters.customDates, language, 3);
+
   // Scoped dataset for performance-based reports (employee/department)
   const scopedDateTasks = useMemo(
     () =>
-      authorisedTasks.filter((t) => {
-        if (effectiveFilters.dateFrom && t.dueDate < effectiveFilters.dateFrom) return false;
-        if (effectiveFilters.dateTo && t.dueDate > effectiveFilters.dateTo) return false;
+      authorisedTasks.filter((task) => {
+        if (effectiveFilters.dateFrom && task.dueDate < effectiveFilters.dateFrom) return false;
+        if (effectiveFilters.dateTo && task.dueDate > effectiveFilters.dateTo) return false;
+        if (
+          isCustomDateSelectionActive(effectiveFilters.customDates) &&
+          !matchesCustomDateSelection(task.dueDate, effectiveFilters.customDates)
+        ) {
+          return false;
+        }
         return true;
       }),
-    [authorisedTasks, effectiveFilters.dateFrom, effectiveFilters.dateTo]
+    [
+      authorisedTasks,
+      effectiveFilters.dateFrom,
+      effectiveFilters.dateTo,
+      effectiveFilters.customDates,
+    ]
   );
 
   const taskRows = useMemo(
@@ -172,7 +181,12 @@ export function ReportsView({
       dateWindow: 'all',
       sortBy: 'overdue_desc',
     }).filter((r) => {
-      if (effectiveFilters.departmentId !== 'All' && r.departmentId !== effectiveFilters.departmentId) return false;
+      if (
+        effectiveFilters.departmentId !== 'All' &&
+        r.departmentId !== effectiveFilters.departmentId
+      ) {
+        return false;
+      }
       if (q && !`${r.departmentName} ${r.headName}`.toLowerCase().includes(q)) return false;
       return true;
     });
@@ -193,6 +207,288 @@ export function ReportsView({
     [dataset, effectiveFilters]
   );
 
+  // Dynamic KPI summary cards per report
+  const kpis = useMemo(() => {
+    switch (routeId) {
+      case 'reports-tasks': {
+        const completed = taskRows.filter(
+          (item) => item.status === 'Completed' && !isClosedIncompleteTask(item)
+        ).length;
+        const verified = taskRows.filter(
+          (item) =>
+            item.status === 'Completed' && item.verifiedApproved && !isClosedIncompleteTask(item)
+        ).length;
+        const notChecked = Math.max(0, completed - verified);
+        const early = taskRows.filter(
+          (item) =>
+            item.status === 'Completed' &&
+            !isClosedIncompleteTask(item) &&
+            item.completedAt &&
+            isValidIsoDate(item.completedAt) &&
+            isValidIsoDate(item.dueDate) &&
+            item.completedAt < item.dueDate
+        ).length;
+        const closedInc = taskRows.filter((item) => isClosedIncompleteTask(item)).length;
+        const openActive = taskRows.filter(
+          (item) => item.status !== 'Completed' && !isClosedIncompleteTask(item)
+        ).length;
+        return [
+          {
+            label: t('reports.kpi.matchingTasks'),
+            value: String(taskRows.length),
+            sub: t('reports.kpi.currentFilter'),
+            bar: 'bg-brand-green',
+          },
+          {
+            label: t('reports.kpi.openActive'),
+            value: String(openActive),
+            sub: t('reports.kpi.openActiveSub'),
+            bar: 'bg-sage-700',
+          },
+          {
+            label: t('reports.kpi.completedVerified'),
+            value: `${completed} / ${verified}`,
+            sub: t('reports.kpi.completedVerifiedSub', { notChecked, early }),
+            bar: 'bg-brand-lime',
+          },
+          {
+            label: t('reports.kpi.closedIncomplete'),
+            value: String(closedInc),
+            sub: t('reports.kpi.closedIncompleteSub'),
+            bar: closedInc > 0 ? 'bg-status-danger' : 'bg-sage-500',
+          },
+        ];
+      }
+      case 'reports-employees': {
+        const totalTasks = employeeRows.reduce((s, r) => s + r.metrics.total, 0);
+        const totalEarly = employeeRows.reduce((s, r) => s + r.metrics.earlyCompleted, 0);
+        const totalNotChecked = employeeRows.reduce((s, r) => s + r.metrics.notChecked, 0);
+        const avgCompletion =
+          employeeRows.length > 0
+            ? Math.round(
+                employeeRows.reduce((s, r) => s + r.metrics.completionRate, 0) /
+                  employeeRows.length
+              )
+            : 0;
+        return [
+          {
+            label: t('reports.kpi.employeesListed'),
+            value: String(employeeRows.length),
+            sub: t('reports.kpi.inCurrentFilter'),
+            bar: 'bg-brand-green',
+          },
+          {
+            label: t('reports.kpi.taskAssignments'),
+            value: String(totalTasks),
+            sub: t('reports.kpi.inclShared'),
+            bar: 'bg-sage-700',
+          },
+          {
+            label: t('reports.kpi.avgCompletion'),
+            value: `${avgCompletion}%`,
+            sub: t('reports.kpi.unweightedMean'),
+            bar: 'bg-brand-lime',
+          },
+          {
+            label: t('reports.kpi.earlyNotChecked'),
+            value: `${totalEarly} / ${totalNotChecked}`,
+            sub: t('reports.kpi.acrossListedStaff'),
+            bar: totalNotChecked > 0 ? 'bg-dusad-warm-500' : 'bg-brand-lime',
+          },
+        ];
+      }
+      case 'reports-departments': {
+        const totalTasks = departmentRows.reduce((s, r) => s + r.metrics.total, 0);
+        const totalVerified = departmentRows.reduce((s, r) => s + r.metrics.verifiedApproved, 0);
+        const totalNotChecked = departmentRows.reduce((s, r) => s + r.metrics.notChecked, 0);
+        const totalClosed = departmentRows.reduce((s, r) => s + r.metrics.rejectedIncomplete, 0);
+        const totalOverdue = departmentRows.reduce((s, r) => s + r.metrics.overdue, 0);
+        return [
+          {
+            label: t('reports.kpi.departments'),
+            value: String(departmentRows.length),
+            sub: t('reports.kpi.activeMatching'),
+            bar: 'bg-brand-green',
+          },
+          {
+            label: t('reports.kpi.totalTasks'),
+            value: String(totalTasks),
+            sub: t('reports.kpi.inSelectedWindow'),
+            bar: 'bg-sage-700',
+          },
+          {
+            label: t('reports.kpi.verifiedTasks'),
+            value: String(totalVerified),
+            sub: t('reports.kpi.verifiedSub', {
+              notChecked: totalNotChecked,
+              closed: totalClosed,
+            }),
+            bar: 'bg-brand-lime',
+          },
+          {
+            label: t('reports.kpi.overdueLoad'),
+            value: String(totalOverdue),
+            sub: t('reports.kpi.openPastDeadline'),
+            bar: totalOverdue > 0 ? 'bg-status-danger' : 'bg-brand-lime',
+          },
+        ];
+      }
+      case 'reports-overdue': {
+        const maxDays = overdueRows[0]?.daysOverdue ?? 0;
+        const highCount = overdueRows.filter((r) => r.task.priority === 'High').length;
+        const depts = new Set(overdueRows.map((r) => r.task.departmentId)).size;
+        return [
+          {
+            label: t('reports.kpi.overdueTasks'),
+            value: String(overdueRows.length),
+            sub: t('reports.kpi.openPastDeadline'),
+            bar: overdueRows.length > 0 ? 'bg-status-danger' : 'bg-brand-lime',
+          },
+          {
+            label: t('reports.kpi.maxDaysOverdue'),
+            value: `${maxDays}d`,
+            sub: t('reports.kpi.oldestOpenItem'),
+            bar: maxDays > 0 ? 'bg-dusad-warm-500' : 'bg-sage-500',
+          },
+          {
+            label: t('reports.kpi.highPriority'),
+            value: String(highCount),
+            sub: t('reports.kpi.urgentFollowUp'),
+            bar: highCount > 0 ? 'bg-status-danger' : 'bg-sage-500',
+          },
+          {
+            label: t('reports.kpi.deptsImpacted'),
+            value: String(depts),
+            sub: t('reports.kpi.withOverdue'),
+            bar: 'bg-sage-700',
+          },
+        ];
+      }
+      case 'reports-approvals': {
+        const pending = approvalQueueRows.filter(
+          (r) => r.queueState === 'Pending Review' || r.queueState === 'Unverified Completed'
+        ).length;
+        const returned = approvalQueueRows.filter((r) => r.queueState === 'Returned').length;
+        const verified = approvalQueueRows.filter(
+          (r) => r.queueState === 'Verified Approved'
+        ).length;
+        return [
+          {
+            label: t('reports.kpi.awaitingAction'),
+            value: String(pending),
+            sub: t('reports.kpi.reviewOrVerify'),
+            bar: pending > 0 ? 'bg-dusad-warm-500' : 'bg-brand-lime',
+          },
+          {
+            label: t('reports.kpi.returned'),
+            value: String(returned),
+            sub: t('reports.kpi.correctionRequested'),
+            bar: returned > 0 ? 'bg-status-danger' : 'bg-sage-500',
+          },
+          {
+            label: t('reports.kpi.verifiedApproved'),
+            value: String(verified),
+            sub: t('reports.kpi.signedOff'),
+            bar: 'bg-brand-green',
+          },
+          {
+            label: t('reports.kpi.approvalLogEvents'),
+            value: String(approvalHistoryRows.length),
+            sub: t('reports.kpi.filteredActions'),
+            bar: 'bg-sage-700',
+          },
+        ];
+      }
+    }
+  }, [
+    routeId,
+    taskRows,
+    employeeRows,
+    departmentRows,
+    overdueRows,
+    approvalQueueRows,
+    approvalHistoryRows,
+    t,
+  ]);
+
+  function getEmployeeExportMatrix() {
+    return {
+      headers: [
+        'Code',
+        'Employee',
+        'Department',
+        'Designation',
+        'Total',
+        'Open',
+        'Completed',
+        'Verified',
+        'Not Checked',
+        'Early',
+        'Closed But Incomplete',
+        'Overdue',
+        'Under Review',
+        'Returned',
+        'Completion % (Provisional)',
+        'On-Time % (Provisional)',
+      ],
+      rows: employeeRows.map((r) => [
+        r.employeeCode,
+        r.name,
+        r.departmentName,
+        r.designation,
+        r.metrics.total,
+        r.metrics.open,
+        r.metrics.completed,
+        r.metrics.verifiedApproved,
+        r.metrics.notChecked,
+        r.metrics.earlyCompleted,
+        r.metrics.rejectedIncomplete,
+        r.metrics.overdue,
+        r.metrics.underReview,
+        r.metrics.returned,
+        r.metrics.completionRate,
+        r.metrics.onTimeRate,
+      ]),
+    };
+  }
+
+  function getDepartmentExportMatrix() {
+    return {
+      headers: [
+        'Department',
+        'Head',
+        'Active Staff',
+        'Total',
+        'Open',
+        'Completed',
+        'Verified',
+        'Not Checked',
+        'Early',
+        'Closed But Incomplete',
+        'Overdue',
+        'Under Review',
+        'Completion % (Provisional)',
+        'Verification % (Provisional)',
+      ],
+      rows: departmentRows.map((r) => [
+        r.departmentName,
+        r.headName,
+        r.activeStaff,
+        r.metrics.total,
+        r.metrics.open,
+        r.metrics.completed,
+        r.metrics.verifiedApproved,
+        r.metrics.notChecked,
+        r.metrics.earlyCompleted,
+        r.metrics.rejectedIncomplete,
+        r.metrics.overdue,
+        r.metrics.underReview,
+        r.metrics.completionRate,
+        r.metrics.verificationRate,
+      ]),
+    };
+  }
+
   function handleExportCsv() {
     let filename = `dusad-report-${todayIso}.csv`;
     let csv = '';
@@ -202,72 +498,18 @@ export function ReportsView({
         filename = `dusad-task-report-${todayIso}.csv`;
         csv = buildTasksCsv(dataset, taskRows);
         break;
-      case 'reports-employees':
+      case 'reports-employees': {
         filename = `dusad-employee-report-${todayIso}.csv`;
-        csv = buildPerformanceCsv(
-          [
-            'Code',
-            'Employee',
-            'Department',
-            'Designation',
-            'Total',
-            'Open',
-            'Completed',
-            'Verified',
-            'Overdue',
-            'Under Review',
-            'Returned',
-            'Completion % (Provisional)',
-            'On-Time % (Provisional)',
-          ],
-          employeeRows.map((r) => [
-            r.employeeCode,
-            r.name,
-            r.departmentName,
-            r.designation,
-            r.metrics.total,
-            r.metrics.open,
-            r.metrics.completed,
-            r.metrics.verifiedApproved,
-            r.metrics.overdue,
-            r.metrics.underReview,
-            r.metrics.returned,
-            r.metrics.completionRate,
-            r.metrics.onTimeRate,
-          ])
-        );
+        const matrix = getEmployeeExportMatrix();
+        csv = buildPerformanceCsv(matrix.headers, matrix.rows);
         break;
-      case 'reports-departments':
+      }
+      case 'reports-departments': {
         filename = `dusad-department-report-${todayIso}.csv`;
-        csv = buildPerformanceCsv(
-          [
-            'Department',
-            'Head',
-            'Active Staff',
-            'Total',
-            'Open',
-            'Completed',
-            'Verified',
-            'Overdue',
-            'Under Review',
-            'Completion % (Provisional)',
-            'Verification % (Provisional)',
-          ],
-          departmentRows.map((r) => [
-            r.departmentName,
-            r.headName,
-            r.activeStaff,
-            r.metrics.total,
-            r.metrics.open,
-            r.metrics.completed,
-            r.metrics.verifiedApproved,
-            r.metrics.overdue,
-            r.metrics.underReview,
-            r.metrics.completionRate,
-            r.metrics.verificationRate,
-          ])
-        );
+        const matrix = getDepartmentExportMatrix();
+        csv = buildPerformanceCsv(matrix.headers, matrix.rows);
         break;
+      }
       case 'reports-overdue':
         filename = `dusad-overdue-report-${todayIso}.csv`;
         csv = buildOverdueCsv(overdueRows);
@@ -286,82 +528,108 @@ export function ReportsView({
     downloadUtf8Csv(filename, csv);
   }
 
+  function handleExportExcel() {
+    const metadataLines = [
+      `${COMPANY_NAME} — ${APP_NAME} · ${t(`reports.tabs.${routeId}`)}`,
+      `${t('reports.printMeta', { date: todayIso })}${
+        customDateSummary
+          ? ` · ${t('reports.printCustomDates', { summary: customDateSummary })}`
+          : ''
+      }`,
+    ];
+
+    const summarySheet: XlsxSheetInput = {
+      name: t('reports.sheetNames.summary'),
+      metadataLines,
+      headers: ['Metric', 'Value', 'Note'],
+      rows: kpis.map((k) => [k.label, k.value, k.sub]),
+    };
+
+    let dataSheet: XlsxSheetInput;
+    let filename = `dusad-report-${todayIso}.xlsx`;
+
+    switch (routeId) {
+      case 'reports-tasks': {
+        filename = `dusad-task-report-${todayIso}.xlsx`;
+        const matrix = buildTasksTableMatrix(dataset, taskRows);
+        dataSheet = {
+          name: t('reports.sheetNames.tasks'),
+          metadataLines,
+          headers: matrix.headers,
+          rows: matrix.rows,
+        };
+        break;
+      }
+      case 'reports-employees': {
+        filename = `dusad-employee-report-${todayIso}.xlsx`;
+        const matrix = getEmployeeExportMatrix();
+        dataSheet = {
+          name: t('reports.sheetNames.employees'),
+          metadataLines,
+          headers: matrix.headers,
+          rows: matrix.rows,
+        };
+        break;
+      }
+      case 'reports-departments': {
+        filename = `dusad-department-report-${todayIso}.xlsx`;
+        const matrix = getDepartmentExportMatrix();
+        dataSheet = {
+          name: t('reports.sheetNames.departments'),
+          metadataLines,
+          headers: matrix.headers,
+          rows: matrix.rows,
+        };
+        break;
+      }
+      case 'reports-overdue': {
+        filename = `dusad-overdue-report-${todayIso}.xlsx`;
+        const matrix = buildOverdueMatrix(overdueRows);
+        dataSheet = {
+          name: t('reports.sheetNames.overdue'),
+          metadataLines,
+          headers: matrix.headers,
+          rows: matrix.rows,
+        };
+        break;
+      }
+      case 'reports-approvals': {
+        if (filters.approvalMode === 'history') {
+          filename = `dusad-approval-history-${todayIso}.xlsx`;
+          const matrix = buildApprovalHistoryMatrix(approvalHistoryRows);
+          dataSheet = {
+            name: t('reports.sheetNames.approvalHistory'),
+            metadataLines,
+            headers: matrix.headers,
+            rows: matrix.rows,
+          };
+        } else {
+          filename = `dusad-approval-queue-${todayIso}.xlsx`;
+          const matrix = buildApprovalQueueMatrix(approvalQueueRows);
+          dataSheet = {
+            name: t('reports.sheetNames.approvalQueue'),
+            metadataLines,
+            headers: matrix.headers,
+            rows: matrix.rows,
+          };
+        }
+        break;
+      }
+    }
+
+    downloadXlsxWorkbook(filename, [summarySheet, dataSheet]);
+  }
+
   function handleResetFilters() {
     setFilters(getDefaultReportFilters());
   }
 
-  // Dynamic KPI summary cards per report
-  const kpis = useMemo(() => {
-    switch (routeId) {
-      case 'reports-tasks': {
-        const completed = taskRows.filter((t) => t.status === 'Completed' && !isClosedIncompleteTask(t)).length;
-        const verified = taskRows.filter((t) => t.status === 'Completed' && t.verifiedApproved && !isClosedIncompleteTask(t)).length;
-        const openActive = taskRows.filter((t) => t.status !== 'Completed' && !isClosedIncompleteTask(t)).length;
-        const high = taskRows.filter((t) => t.priority === 'High' && t.status !== 'Completed' && !isClosedIncompleteTask(t)).length;
-        return [
-          { label: 'Matching Tasks', value: String(taskRows.length), sub: 'Current filter set', bar: 'bg-brand-green' },
-          { label: 'Open / Active', value: String(openActive), sub: 'Excl. completed & closed', bar: 'bg-sage-700' },
-          { label: 'Completed / Verified', value: `${completed} / ${verified}`, sub: 'Submitted vs approved', bar: 'bg-brand-lime' },
-          { label: 'High Priority Open', value: String(high), sub: 'Needs close tracking', bar: high > 0 ? 'bg-dusad-warm-500' : 'bg-sage-500' },
-        ];
-      }
-      case 'reports-employees': {
-        const totalTasks = employeeRows.reduce((s, r) => s + r.metrics.total, 0);
-        const totalOverdue = employeeRows.reduce((s, r) => s + r.metrics.overdue, 0);
-        const avgCompletion =
-          employeeRows.length > 0
-            ? Math.round(
-                employeeRows.reduce((s, r) => s + r.metrics.completionRate, 0) / employeeRows.length
-              )
-            : 0;
-        return [
-          { label: 'Employees Listed', value: String(employeeRows.length), sub: 'In current filter', bar: 'bg-brand-green' },
-          { label: 'Task Assignments', value: String(totalTasks), sub: 'Incl. shared tasks', bar: 'bg-sage-700' },
-          { label: 'Avg Completion (Prov.)', value: `${avgCompletion}%`, sub: 'Unweighted mean', bar: 'bg-brand-lime' },
-          { label: 'Total Overdue Items', value: String(totalOverdue), sub: 'Across listed staff', bar: totalOverdue > 0 ? 'bg-status-danger' : 'bg-brand-lime' },
-        ];
-      }
-      case 'reports-departments': {
-        const totalTasks = departmentRows.reduce((s, r) => s + r.metrics.total, 0);
-        const totalVerified = departmentRows.reduce((s, r) => s + r.metrics.verifiedApproved, 0);
-        const totalOverdue = departmentRows.reduce((s, r) => s + r.metrics.overdue, 0);
-        return [
-          { label: 'Departments', value: String(departmentRows.length), sub: 'Active / matching', bar: 'bg-brand-green' },
-          { label: 'Total Tasks', value: String(totalTasks), sub: 'In selected window', bar: 'bg-sage-700' },
-          { label: 'Verified Tasks', value: String(totalVerified), sub: 'Approved & verified', bar: 'bg-brand-lime' },
-          { label: 'Overdue Load', value: String(totalOverdue), sub: 'Open past deadline', bar: totalOverdue > 0 ? 'bg-status-danger' : 'bg-brand-lime' },
-        ];
-      }
-      case 'reports-overdue': {
-        const maxDays = overdueRows[0]?.daysOverdue ?? 0;
-        const highCount = overdueRows.filter((r) => r.task.priority === 'High').length;
-        const depts = new Set(overdueRows.map((r) => r.task.departmentId)).size;
-        return [
-          { label: 'Overdue Tasks', value: String(overdueRows.length), sub: 'Open past due date', bar: overdueRows.length > 0 ? 'bg-status-danger' : 'bg-brand-lime' },
-          { label: 'Max Days Overdue', value: `${maxDays}d`, sub: 'Oldest open item', bar: maxDays > 0 ? 'bg-dusad-warm-500' : 'bg-sage-500' },
-          { label: 'High Priority', value: String(highCount), sub: 'Urgent follow-up', bar: highCount > 0 ? 'bg-status-danger' : 'bg-sage-500' },
-          { label: 'Departments Impacted', value: String(depts), sub: 'With overdue tasks', bar: 'bg-sage-700' },
-        ];
-      }
-      case 'reports-approvals': {
-        const pending = approvalQueueRows.filter(
-          (r) => r.queueState === 'Pending Review' || r.queueState === 'Unverified Completed'
-        ).length;
-        const returned = approvalQueueRows.filter((r) => r.queueState === 'Returned').length;
-        const verified = approvalQueueRows.filter((r) => r.queueState === 'Verified Approved').length;
-        return [
-          { label: 'Awaiting Action', value: String(pending), sub: 'Review or verify', bar: pending > 0 ? 'bg-dusad-warm-500' : 'bg-brand-lime' },
-          { label: 'Returned', value: String(returned), sub: 'Correction requested', bar: returned > 0 ? 'bg-status-danger' : 'bg-sage-500' },
-          { label: 'Verified Approved', value: String(verified), sub: 'Signed off', bar: 'bg-brand-green' },
-          { label: 'Approval Log Events', value: String(approvalHistoryRows.length), sub: 'Filtered actions', bar: 'bg-sage-700' },
-        ];
-      }
-    }
-  }, [routeId, taskRows, employeeRows, departmentRows, overdueRows, approvalQueueRows, approvalHistoryRows]);
-
   const showCategoryAndPreset = routeId === 'reports-tasks';
-  const showPriority = routeId === 'reports-tasks' || routeId === 'reports-overdue' || routeId === 'reports-approvals';
-  const showStatus = routeId === 'reports-tasks' || (routeId === 'reports-approvals' && filters.approvalMode === 'queue');
+  const showPriority =
+    routeId === 'reports-tasks' || routeId === 'reports-overdue' || routeId === 'reports-approvals';
+  const showStatus =
+    routeId === 'reports-tasks' ||
+    (routeId === 'reports-approvals' && filters.approvalMode === 'queue');
   const showEmployee = routeId === 'reports-tasks' || routeId === 'reports-overdue';
 
   return (
@@ -371,73 +639,111 @@ export function ReportsView({
         <p className="font-display text-lg font-bold text-sage-900">
           {COMPANY_NAME} — {APP_NAME}
         </p>
-        <p className="text-sm font-semibold text-sage-800">{meta.title}</p>
+        <p className="text-sm font-semibold text-sage-800">{t(`reports.tabs.${routeId}`)}</p>
         <p className="mt-0.5 text-xs text-sage-700">
-          Generated on {todayIso} · Demonstration Data (Provisional browser-local records)
+          {t('reports.printMeta', { date: todayIso })}
+          {customDateSummary
+            ? ` · ${t('reports.printCustomDates', { summary: customDateSummary })}`
+            : ''}
         </p>
       </div>
 
       {/* Screen Header */}
-      <div className="no-print flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
+      <div className="no-print flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+        <div className="min-w-0">
           <p className="text-xs font-semibold uppercase tracking-wide text-dusad-green-700">
-            Reports
+            {t('reports.eyebrow')}
           </p>
-          <h2 className="mt-0.5 font-display text-xl font-semibold text-sage-900">{meta.title}</h2>
-          <p className="mt-1 text-sm text-sage-700">{meta.subtitle}</p>
+          <h2 className="mt-0.5 font-display text-xl font-semibold text-sage-900">
+            {t(`reports.tabs.${routeId}`)}
+          </h2>
+          <p className="mt-1 text-sm text-sage-700">{t(`reports.subtitles.${routeId}`)}</p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={<Printer className="h-3.5 w-3.5" aria-hidden="true" />}
-            onClick={() => window.print()}
-          >
-            Print Report
-          </Button>
-          <Button
-            variant="primary"
-            size="sm"
-            icon={<Download className="h-3.5 w-3.5" aria-hidden="true" />}
-            onClick={handleExportCsv}
-          >
-            Export CSV
-          </Button>
-        </div>
+        {viewMode === 'table' && (
+          <div className="flex shrink-0 flex-wrap items-center gap-2 sm:flex-nowrap">
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<Printer className="h-3.5 w-3.5" aria-hidden="true" />}
+              onClick={() => window.print()}
+            >
+              {t('reports.printBtn')}
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<Download className="h-3.5 w-3.5" aria-hidden="true" />}
+              onClick={handleExportCsv}
+            >
+              {t('reports.exportCsvBtn')}
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              icon={<FileSpreadsheet className="h-3.5 w-3.5" aria-hidden="true" />}
+              onClick={handleExportExcel}
+            >
+              {t('reports.exportExcelBtn')}
+            </Button>
+          </div>
+        )}
       </div>
 
       <div className="no-print flex items-start gap-2.5 rounded-lg border border-sage-500/80 bg-sage-100 px-3.5 py-2.5 text-xs text-sage-800">
         <Info className="mt-0.5 h-4 w-4 shrink-0 text-dusad-green-700" aria-hidden="true" />
         <p>
-          <strong className="font-semibold text-sage-900">Frontend export notice:</strong> CSV
-          files use UTF-8 encoding (supporting English &amp; Hindi text in Excel) and reflect your
-          active filters over browser-local demonstration records.
+          <strong className="font-semibold text-sage-900">{t('reports.noticeStrong')}</strong>{' '}
+          {t('reports.noticeBody')}
         </p>
       </div>
 
-      <ReportsSubNav activeRouteId={routeId} onNavigate={onNavigate} />
-
-      {/* KPI Strip */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {kpis.map((kpi) => (
-          <Surface key={kpi.label} className="relative overflow-hidden p-4">
-            <span aria-hidden="true" className={`absolute inset-x-0 top-0 h-[3px] ${kpi.bar}`} />
-            <p className="text-xs font-medium text-sage-700">{kpi.label}</p>
-            <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-sage-900">
-              {kpi.value}
-            </p>
-            <p className="mt-0.5 text-[11px] text-sage-700">{kpi.sub}</p>
-          </Surface>
-        ))}
+      <div className="no-print flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <ReportsSubNav
+          activeRouteId={routeId}
+          onNavigate={(next) => {
+            setViewMode('table');
+            onNavigate(next);
+          }}
+        />
+        <div
+          role="group"
+          aria-label={t('reports.modeAria')}
+          className="inline-flex shrink-0 overflow-hidden rounded-lg border border-sage-500/80 bg-sage-300/70 p-0.5"
+        >
+          <button
+            type="button"
+            onClick={() => setViewMode('table')}
+            className={`inline-flex min-h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors ${
+              viewMode === 'table'
+                ? 'bg-white text-dusad-green-700 shadow-xs'
+                : 'text-sage-800 hover:text-sage-900'
+            }`}
+          >
+            <Table2 className="h-3.5 w-3.5" aria-hidden="true" />
+            {t('reports.modeReport')}
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode('daily')}
+            className={`inline-flex min-h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors ${
+              viewMode === 'daily'
+                ? 'bg-white text-dusad-green-700 shadow-xs'
+                : 'text-sage-800 hover:text-sage-900'
+            }`}
+          >
+            <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
+            {t('reports.modeDaily')}
+          </button>
+        </div>
       </div>
 
-      {/* Filters Toolbar */}
+      {/* Filters Toolbar (kept visible for both table and daily summary so Custom Dates stay unified) */}
       <Surface className="no-print p-4">
         <div className="flex flex-col gap-3">
           <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
             <div className="relative flex-1 lg:max-w-sm">
               <label htmlFor="report-search" className="sr-only">
-                Search report rows
+                {t('reports.searchLabel')}
               </label>
               <Search
                 className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-sage-700"
@@ -448,35 +754,39 @@ export function ReportsView({
                 type="search"
                 value={filters.query}
                 onChange={(e) => setFilters((p) => ({ ...p, query: e.target.value }))}
-                placeholder="Search ID, title, employee, department..."
+                placeholder={t('reports.searchPlaceholder')}
                 className="h-9 w-full rounded-lg border border-sage-500 bg-sage-100 pl-9 pr-3 text-xs text-sage-900 placeholder:text-sage-700/75 focus:border-brand-green focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-green/20"
               />
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              {routeId === 'reports-approvals' && (
+              {viewMode === 'table' && routeId === 'reports-approvals' && (
                 <div className="inline-flex overflow-hidden rounded-lg border border-sage-500/70 bg-sage-300/70 p-0.5">
                   <button
                     type="button"
-                    onClick={() => setFilters((p) => ({ ...p, approvalMode: 'queue' as ApprovalReportMode }))}
+                    onClick={() =>
+                      setFilters((p) => ({ ...p, approvalMode: 'queue' as ApprovalReportMode }))
+                    }
                     className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-green/30 ${
                       filters.approvalMode === 'queue'
                         ? 'bg-white text-dusad-green-700 shadow-xs'
                         : 'text-sage-800 hover:text-sage-900'
                     }`}
                   >
-                    Queue Summary
+                    {t('reports.approvalQueueMode')}
                   </button>
                   <button
                     type="button"
-                    onClick={() => setFilters((p) => ({ ...p, approvalMode: 'history' as ApprovalReportMode }))}
+                    onClick={() =>
+                      setFilters((p) => ({ ...p, approvalMode: 'history' as ApprovalReportMode }))
+                    }
                     className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-green/30 ${
                       filters.approvalMode === 'history'
                         ? 'bg-white text-dusad-green-700 shadow-xs'
                         : 'text-sage-800 hover:text-sage-900'
                     }`}
                   >
-                    Action History
+                    {t('reports.approvalHistoryMode')}
                   </button>
                 </div>
               )}
@@ -486,14 +796,14 @@ export function ReportsView({
                 icon={<RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />}
                 onClick={handleResetFilters}
               >
-                Reset
+                {t('reports.resetBtn')}
               </Button>
             </div>
           </div>
 
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
             <select
-              aria-label="Filter by department"
+              aria-label={t('reports.cols.department')}
               value={effectiveDepartmentId}
               onChange={(e) => {
                 const nextDept = e.target.value;
@@ -513,7 +823,7 @@ export function ReportsView({
               }}
               className="h-9 rounded-lg border border-sage-500 bg-white px-2.5 text-xs text-sage-800 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
             >
-              <option value="All">All Departments</option>
+              <option value="All">{t('reports.allDepartments')}</option>
               {dataset.departments.map((d) => (
                 <option key={d.id} value={d.id}>
                   {d.name}
@@ -521,14 +831,14 @@ export function ReportsView({
               ))}
             </select>
 
-            {showEmployee && (
+            {viewMode === 'table' && showEmployee && (
               <select
-                aria-label="Filter by employee"
+                aria-label={t('reports.cols.employee')}
                 value={effectiveEmployeeId}
                 onChange={(e) => setFilters((p) => ({ ...p, employeeId: e.target.value }))}
                 className="h-9 rounded-lg border border-sage-500 bg-white px-2.5 text-xs text-sage-800 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
               >
-                <option value="All">All Employees</option>
+                <option value="All">{t('reports.allEmployees')}</option>
                 {departmentEmployees.map((e) => (
                   <option key={e.id} value={e.id}>
                     {e.name}
@@ -537,16 +847,16 @@ export function ReportsView({
               </select>
             )}
 
-            {showCategoryAndPreset && (
+            {viewMode === 'table' && showCategoryAndPreset && (
               <select
-                aria-label="Filter by category"
+                aria-label={t('reports.cols.category')}
                 value={filters.category}
                 onChange={(e) =>
                   setFilters((p) => ({ ...p, category: e.target.value as 'All' | TaskCategory }))
                 }
                 className="h-9 rounded-lg border border-sage-500 bg-white px-2.5 text-xs text-sage-800 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
               >
-                <option value="All">All Categories</option>
+                <option value="All">{t('reports.allCategories')}</option>
                 <option value="Daily">Daily</option>
                 <option value="Weekly">Weekly</option>
                 <option value="Monthly">Monthly</option>
@@ -554,32 +864,32 @@ export function ReportsView({
               </select>
             )}
 
-            {showPriority && (
+            {viewMode === 'table' && showPriority && (
               <select
-                aria-label="Filter by priority"
+                aria-label={t('reports.cols.priority')}
                 value={filters.priority}
                 onChange={(e) =>
                   setFilters((p) => ({ ...p, priority: e.target.value as 'All' | TaskPriority }))
                 }
                 className="h-9 rounded-lg border border-sage-500 bg-white px-2.5 text-xs text-sage-800 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
               >
-                <option value="All">All Priorities</option>
+                <option value="All">{t('reports.allPriorities')}</option>
                 <option value="High">High</option>
                 <option value="Medium">Medium</option>
                 <option value="Low">Low</option>
               </select>
             )}
 
-            {showStatus && (
+            {viewMode === 'table' && showStatus && (
               <select
-                aria-label="Filter by status"
+                aria-label={t('reports.cols.status')}
                 value={filters.status}
                 onChange={(e) =>
                   setFilters((p) => ({ ...p, status: e.target.value as 'All' | TaskStatus }))
                 }
                 className="h-9 rounded-lg border border-sage-500 bg-white px-2.5 text-xs text-sage-800 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
               >
-                <option value="All">All Statuses</option>
+                <option value="All">{t('reports.allStatuses')}</option>
                 {ALL_STATUSES.map((s) => (
                   <option key={s} value={s}>
                     {s}
@@ -588,19 +898,22 @@ export function ReportsView({
               </select>
             )}
 
-            {showCategoryAndPreset && (
+            {viewMode === 'table' && showCategoryAndPreset && (
               <select
-                aria-label="Report quick preset"
+                aria-label={t('reports.presetLabel')}
                 value={filters.preset}
                 onChange={(e) =>
                   setFilters((p) => ({ ...p, preset: e.target.value as TaskReportPreset }))
                 }
                 className="h-9 rounded-lg border border-sage-500 bg-white px-2.5 text-xs text-sage-800 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
               >
-                <option value="all">Preset: All Tasks</option>
-                <option value="completed_verified">Completed &amp; Verified</option>
-                <option value="high_open">High Priority Open</option>
-                <option value="submitted">Submitted for Review</option>
+                <option value="all">{t('reports.presets.all')}</option>
+                <option value="completed_verified">{t('reports.presets.completed_verified')}</option>
+                <option value="not_checked">{t('reports.presets.not_checked')}</option>
+                <option value="early_completed">{t('reports.presets.early_completed')}</option>
+                <option value="closed_incomplete">{t('reports.presets.closed_incomplete')}</option>
+                <option value="high_open">{t('reports.presets.high_open')}</option>
+                <option value="submitted">{t('reports.presets.submitted')}</option>
               </select>
             )}
 
@@ -631,441 +944,675 @@ export function ReportsView({
                 title="To date"
               />
             </div>
+            <div className="sm:col-span-2 lg:col-span-2 flex flex-wrap items-center gap-2">
+              <CustomDateFilter
+                idPrefix="reports-custom-dates"
+                value={filters.customDates ?? createEmptyCustomDateSelection()}
+                onApply={(next) => setFilters((p) => ({ ...p, customDates: next }))}
+                onReset={() =>
+                  setFilters((p) => ({
+                    ...p,
+                    customDates: createEmptyCustomDateSelection(),
+                  }))
+                }
+              />
+            </div>
           </div>
           {hasInvalidDateRange && (
             <p role="alert" className="text-xs font-medium text-status-danger">
-              Start date ({filters.dateFrom}) is after end date ({filters.dateTo}). Adjust the date range to see matching records.
+              {t('reports.invalidDateRange', { from: filters.dateFrom, to: filters.dateTo })}
             </p>
           )}
         </div>
       </Surface>
 
-      {/* Report Table Body */}
-      <Surface className="overflow-hidden">
-        {routeId === 'reports-tasks' && (
-          taskRows.length === 0 ? (
-            <EmptyState
-              title="No tasks match these filters"
-              description="Reset or widen your date range, category, or status filters."
-              actionLabel="Reset filters"
-              onAction={handleResetFilters}
-            />
-          ) : (
-            <>
-              <div className="hidden overflow-x-auto md:block">
-                <table className="w-full text-left text-sm">
-                  <thead>
-                    <tr className="border-b border-sage-500/70 bg-sage-100/90 text-[11px] font-semibold uppercase tracking-wide text-sage-800">
-                      <th className="px-4 py-3">Task</th>
-                      <th className="px-3 py-3">Department</th>
-                      <th className="whitespace-nowrap px-3 py-3">Category</th>
-                      <th className="whitespace-nowrap px-3 py-3">Priority</th>
-                      <th className="whitespace-nowrap px-3 py-3">Status</th>
-                      <th className="px-3 py-3">Assignee</th>
-                      <th className="whitespace-nowrap px-4 py-3 text-right">Due</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-sage-500/45">
-                    {taskRows.map((task) => (
-                      <tr key={task.id} className="transition-colors hover:bg-sage-100/70">
-                        <td className="px-4 py-3">
+      {viewMode === 'daily' ? (
+        <DailySummaryPanel
+          dataset={dataset}
+          tasksScope={authorisedTasks}
+          todayIso={todayIso}
+          customDates={effectiveFilters.customDates}
+          departmentId={effectiveDepartmentId}
+          onOpenTask={onOpenTask}
+        />
+      ) : (
+        <>
+          {/* KPI Strip */}
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {kpis.map((kpi) => (
+              <Surface key={kpi.label} className="relative overflow-hidden p-4">
+                <span aria-hidden="true" className={`absolute inset-x-0 top-0 h-[3px] ${kpi.bar}`} />
+                <p className="text-xs font-medium text-sage-700">{kpi.label}</p>
+                <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-sage-900">
+                  {kpi.value}
+                </p>
+                <p className="mt-0.5 text-[11px] text-sage-700">{kpi.sub}</p>
+              </Surface>
+            ))}
+          </div>
+
+          {/* Report Table Body */}
+          <Surface className="overflow-hidden">
+            {routeId === 'reports-tasks' &&
+              (taskRows.length === 0 ? (
+                <EmptyState
+                  title={t('reports.empty.tasksTitle')}
+                  description={t('reports.empty.tasksDesc')}
+                  actionLabel={t('reports.empty.resetAction')}
+                  onAction={handleResetFilters}
+                />
+              ) : (
+                <>
+                  <div className="hidden overflow-x-auto md:block">
+                    <table className="w-full text-left text-sm">
+                      <thead>
+                        <tr className="border-b border-sage-500/70 bg-sage-100/90 text-[11px] font-semibold uppercase tracking-wide text-sage-800">
+                          <th className="px-4 py-3">{t('reports.cols.task')}</th>
+                          <th className="px-3 py-3">{t('reports.cols.department')}</th>
+                          <th className="whitespace-nowrap px-3 py-3">{t('reports.cols.category')}</th>
+                          <th className="whitespace-nowrap px-3 py-3">{t('reports.cols.priority')}</th>
+                          <th className="whitespace-nowrap px-3 py-3">{t('reports.cols.status')}</th>
+                          <th className="px-3 py-3">{t('reports.cols.assignee')}</th>
+                          <th className="whitespace-nowrap px-3 py-3">{t('reports.cols.closedBy')}</th>
+                          <th className="whitespace-nowrap px-4 py-3 text-right">{t('reports.cols.due')}</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-sage-500/45">
+                        {taskRows.map((task) => {
+                          const closure = resolveClosureDisplay(task);
+                          return (
+                            <tr key={task.id} className="transition-colors hover:bg-sage-100/70">
+                              <td className="px-4 py-3">
+                                <button
+                                  type="button"
+                                  onClick={() => onOpenTask(task)}
+                                  className="group text-left focus:outline-none focus-visible:underline"
+                                >
+                                  <span className="font-mono text-[11px] font-semibold text-sage-700 group-hover:text-dusad-green-700">
+                                    {task.id}
+                                  </span>
+                                  <span className="block min-w-[170px] max-w-[260px] text-sm font-medium leading-snug text-sage-900 group-hover:text-dusad-green-700">
+                                    {task.title}
+                                  </span>
+                                </button>
+                              </td>
+                              <td className="px-3 py-3 text-xs text-sage-800">
+                                {deptMap.get(task.departmentId) ?? task.departmentId}
+                                {task.subDepartment ? ` · ${task.subDepartment}` : ''}
+                              </td>
+                              <td className="whitespace-nowrap px-3 py-3 text-xs text-sage-800">
+                                {task.category}
+                              </td>
+                              <td className="whitespace-nowrap px-3 py-3 text-xs font-medium text-sage-800">
+                                {task.priority}
+                              </td>
+                              <td className="whitespace-nowrap px-3 py-3 text-xs text-sage-800">
+                                <span
+                                  className={
+                                    isClosedIncompleteTask(task)
+                                      ? 'font-semibold text-status-danger'
+                                      : ''
+                                  }
+                                >
+                                  {task.status}
+                                </span>
+                                {task.status === 'Completed' && (
+                                  <span className="ml-1 text-[11px] text-sage-700">
+                                    ({task.verifiedApproved
+                                      ? t('reports.verifiedTag')
+                                      : t('reports.notCheckedTag')})
+                                  </span>
+                                )}
+                              </td>
+                              <td className="px-3 py-3 text-xs text-sage-800">
+                                {empMap.get(task.assigneeId) ?? 'Unassigned'}
+                              </td>
+                              <td className="px-3 py-3 text-xs">
+                                {closure ? (
+                                  <div>
+                                    <span
+                                      className={
+                                        closure.isHistoricalUnknown
+                                          ? 'italic text-sage-700'
+                                          : 'font-medium text-sage-900'
+                                      }
+                                    >
+                                      {closure.closedByName}
+                                    </span>
+                                    <span className="block font-mono text-[10px] text-sage-700">
+                                      {closure.closedDate}
+                                      {closure.closedTime !== 'Not Available'
+                                        ? ` · ${closure.closedTime}`
+                                        : ''}
+                                    </span>
+                                  </div>
+                                ) : (
+                                  <span className="text-sage-700/60">—</span>
+                                )}
+                              </td>
+                              <td className="whitespace-nowrap px-4 py-3 text-right font-mono text-xs tabular-nums text-sage-700">
+                                {task.dueDate}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                  <ul className="divide-y divide-sage-500/45 md:hidden">
+                    {taskRows.map((task) => {
+                      const closure = resolveClosureDisplay(task);
+                      return (
+                        <li key={task.id} className="p-4">
                           <button
                             type="button"
                             onClick={() => onOpenTask(task)}
-                            className="group text-left focus:outline-none focus-visible:underline"
+                            className="flex w-full flex-col gap-1 text-left focus:outline-none focus-visible:underline"
                           >
-                            <span className="font-mono text-[11px] font-semibold text-sage-700 group-hover:text-dusad-green-700">
-                              {task.id}
+                            <span className="font-mono text-[11px] font-semibold text-sage-700">
+                              {task.id} · {task.category} · {task.priority}
                             </span>
-                            <span className="block min-w-[190px] max-w-[280px] text-sm font-medium leading-snug text-sage-900 group-hover:text-dusad-green-700">
-                              {task.title}
+                            <span className="text-sm font-semibold text-sage-900">{task.title}</span>
+                            <span className="text-xs text-sage-700">
+                              {deptMap.get(task.departmentId) ?? task.departmentId} · {task.status}{' '}
+                              · Due {task.dueDate}
                             </span>
+                            {closure && (
+                              <span className="text-[11px] text-sage-700">
+                                {t('reports.cols.closedBy')}: {closure.closedByName} (
+                                {closure.closedDate})
+                              </span>
+                            )}
                           </button>
-                        </td>
-                        <td className="px-3 py-3 text-xs text-sage-800">
-                          {deptMap.get(task.departmentId) ?? task.departmentId}
-                          {task.subDepartment ? ` · ${task.subDepartment}` : ''}
-                        </td>
-                        <td className="whitespace-nowrap px-3 py-3 text-xs text-sage-800">{task.category}</td>
-                        <td className="whitespace-nowrap px-3 py-3 text-xs font-medium text-sage-800">{task.priority}</td>
-                        <td className="whitespace-nowrap px-3 py-3 text-xs text-sage-800">
-                          {task.status}
-                          {task.status === 'Completed' && (
-                            <span className="ml-1 text-[11px] text-sage-700">
-                              ({task.verifiedApproved ? 'Verified' : 'Pending'})
-                            </span>
-                          )}
-                        </td>
-                        <td className="px-3 py-3 text-xs text-sage-800">
-                          {empMap.get(task.assigneeId) ?? 'Unassigned'}
-                        </td>
-                        <td className="whitespace-nowrap px-4 py-3 text-right font-mono text-xs tabular-nums text-sage-700">
-                          {task.dueDate}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <ul className="divide-y divide-sage-500/45 md:hidden">
-                {taskRows.map((task) => (
-                  <li key={task.id} className="p-4">
-                    <button
-                      type="button"
-                      onClick={() => onOpenTask(task)}
-                      className="flex w-full flex-col gap-1 text-left focus:outline-none focus-visible:underline"
-                    >
-                      <span className="font-mono text-[11px] font-semibold text-sage-700">
-                        {task.id} · {task.category} · {task.priority}
-                      </span>
-                      <span className="text-sm font-semibold text-sage-900">{task.title}</span>
-                      <span className="text-xs text-sage-700">
-                        {deptMap.get(task.departmentId) ?? task.departmentId} · {task.status} · Due {task.dueDate}
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )
-        )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </>
+              ))}
 
-        {routeId === 'reports-employees' && (
-          employeeRows.length === 0 ? (
-            <EmptyState
-              title="No employees match"
-              description="Try clearing search or department filter."
-              actionLabel="Reset filters"
-              onAction={handleResetFilters}
-            />
-          ) : (
-            <>
-              <div className="hidden overflow-x-auto md:block">
-                <table className="w-full text-left text-sm">
-                  <thead>
-                    <tr className="border-b border-sage-500/70 bg-sage-100/90 text-[11px] font-semibold uppercase tracking-wide text-sage-800">
-                      <th className="px-4 py-3">Employee</th>
-                      <th className="px-4 py-3">Department</th>
-                      <th className="px-4 py-3 text-right">Total</th>
-                      <th className="px-4 py-3 text-right">Open</th>
-                      <th className="px-4 py-3 text-right">Completed / Ver.</th>
-                      <th className="px-4 py-3 text-right">Overdue</th>
-                      <th className="px-4 py-3 text-right">Comp. %</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-sage-500/45">
-                    {employeeRows.map((row) => (
-                      <tr key={row.employeeId} className="transition-colors hover:bg-sage-100/70">
-                        <td className="px-4 py-3">
-                          <p className="font-medium text-sage-900">{row.name}</p>
-                          <p className="text-[11px] text-sage-700">{row.employeeCode} · {row.designation}</p>
-                        </td>
-                        <td className="px-4 py-3 text-xs text-sage-800">{row.departmentName}</td>
-                        <td className="px-4 py-3 text-right font-mono text-xs tabular-nums text-sage-900">{row.metrics.total}</td>
-                        <td className="px-4 py-3 text-right font-mono text-xs tabular-nums text-sage-800">{row.metrics.open}</td>
-                        <td className="px-4 py-3 text-right font-mono text-xs tabular-nums text-sage-800">
-                          {row.metrics.completed} / {row.metrics.verifiedApproved}
-                        </td>
-                        <td
-                          className={`px-4 py-3 text-right font-mono text-xs font-semibold tabular-nums ${
-                            row.metrics.overdue > 0 ? 'text-status-danger' : 'text-sage-700'
-                          }`}
-                        >
-                          {row.metrics.overdue}
-                        </td>
-                        <td className="px-4 py-3 text-right font-mono text-xs font-semibold tabular-nums text-dusad-green-700">
-                          {row.metrics.completionRate}%
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <ul className="divide-y divide-sage-500/45 md:hidden">
-                {employeeRows.map((row) => (
-                  <li key={row.employeeId} className="flex flex-col gap-1 p-4">
-                    <p className="text-sm font-semibold text-sage-900">{row.name}</p>
-                    <p className="text-xs text-sage-700">{row.departmentName} · {row.designation}</p>
-                    <p className="font-mono text-xs tabular-nums text-sage-800">
-                      Total {row.metrics.total} · Done {row.metrics.completed}/{row.metrics.verifiedApproved} · Overdue {row.metrics.overdue} · {row.metrics.completionRate}%
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )
-        )}
-
-        {routeId === 'reports-departments' && (
-          departmentRows.length === 0 ? (
-            <EmptyState
-              title="No departments match"
-              description="Try clearing search or department filter."
-              actionLabel="Reset filters"
-              onAction={handleResetFilters}
-            />
-          ) : (
-            <>
-              <div className="hidden overflow-x-auto md:block">
-                <table className="w-full text-left text-sm">
-                  <thead>
-                    <tr className="border-b border-sage-500/70 bg-sage-100/90 text-[11px] font-semibold uppercase tracking-wide text-sage-800">
-                      <th className="px-4 py-3">Department</th>
-                      <th className="px-4 py-3">Head</th>
-                      <th className="px-4 py-3 text-right">Staff</th>
-                      <th className="px-4 py-3 text-right">Total</th>
-                      <th className="px-4 py-3 text-right">Open</th>
-                      <th className="px-4 py-3 text-right">Completed / Ver.</th>
-                      <th className="px-4 py-3 text-right">Overdue</th>
-                      <th className="px-4 py-3 text-right">Comp. %</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-sage-500/45">
-                    {departmentRows.map((row) => (
-                      <tr key={row.departmentId} className="transition-colors hover:bg-sage-100/70">
-                        <td className="px-4 py-3 font-medium text-sage-900">{row.departmentName}</td>
-                        <td className="px-4 py-3 text-xs text-sage-800">{row.headName}</td>
-                        <td className="px-4 py-3 text-right font-mono text-xs tabular-nums text-sage-800">{row.activeStaff}</td>
-                        <td className="px-4 py-3 text-right font-mono text-xs tabular-nums text-sage-900">{row.metrics.total}</td>
-                        <td className="px-4 py-3 text-right font-mono text-xs tabular-nums text-sage-800">{row.metrics.open}</td>
-                        <td className="px-4 py-3 text-right font-mono text-xs tabular-nums text-sage-800">
-                          {row.metrics.completed} / {row.metrics.verifiedApproved}
-                        </td>
-                        <td
-                          className={`px-4 py-3 text-right font-mono text-xs font-semibold tabular-nums ${
-                            row.metrics.overdue > 0 ? 'text-status-danger' : 'text-sage-700'
-                          }`}
-                        >
-                          {row.metrics.overdue}
-                        </td>
-                        <td className="px-4 py-3 text-right font-mono text-xs font-semibold tabular-nums text-dusad-green-700">
-                          {row.metrics.completionRate}%
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <ul className="divide-y divide-sage-500/45 md:hidden">
-                {departmentRows.map((row) => (
-                  <li key={row.departmentId} className="flex flex-col gap-1 p-4">
-                    <p className="text-sm font-semibold text-sage-900">{row.departmentName}</p>
-                    <p className="text-xs text-sage-700">Head: {row.headName} · {row.activeStaff} active staff</p>
-                    <p className="font-mono text-xs tabular-nums text-sage-800">
-                      Total {row.metrics.total} · Done {row.metrics.completed}/{row.metrics.verifiedApproved} · Overdue {row.metrics.overdue} · {row.metrics.completionRate}%
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )
-        )}
-
-        {routeId === 'reports-overdue' && (
-          overdueRows.length === 0 ? (
-            <EmptyState
-              title="No overdue tasks in this view"
-              description="All matching open tasks are within their due date."
-              actionLabel="Reset filters"
-              onAction={handleResetFilters}
-            />
-          ) : (
-            <>
-              <div className="hidden overflow-x-auto md:block">
-                <table className="w-full text-left text-sm">
-                  <thead>
-                    <tr className="border-b border-sage-500/70 bg-sage-100/90 text-[11px] font-semibold uppercase tracking-wide text-sage-800">
-                      <th className="px-4 py-3">Task</th>
-                      <th className="px-4 py-3">Department</th>
-                      <th className="px-4 py-3">Priority</th>
-                      <th className="px-4 py-3">Assignee</th>
-                      <th className="whitespace-nowrap px-4 py-3">Due Date</th>
-                      <th className="whitespace-nowrap px-4 py-3 text-right">Days Overdue</th>
-                      <th className="whitespace-nowrap px-4 py-3 text-right">Progress</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-sage-500/45">
-                    {overdueRows.map((row) => (
-                      <tr key={row.task.id} className="transition-colors hover:bg-sage-100/70">
-                        <td className="px-4 py-3">
-                          <button
-                            type="button"
-                            onClick={() => onOpenTask(row.task)}
-                            className="group text-left focus:outline-none focus-visible:underline"
-                          >
-                            <span className="font-mono text-[11px] font-semibold text-sage-700 group-hover:text-dusad-green-700">
-                              {row.task.id}
-                            </span>
-                            <span className="block min-w-[200px] max-w-[340px] font-medium leading-snug text-sage-900 group-hover:text-dusad-green-700">
-                              {row.task.title}
-                            </span>
-                          </button>
-                        </td>
-                        <td className="px-4 py-3 text-xs text-sage-800">{row.departmentName}</td>
-                        <td className="whitespace-nowrap px-4 py-3 text-xs font-medium text-sage-800">{row.task.priority}</td>
-                        <td className="px-4 py-3 text-xs text-sage-800">{row.assigneeName}</td>
-                        <td className="whitespace-nowrap px-4 py-3 font-mono text-xs tabular-nums text-sage-700">
-                          {row.task.dueDate}
-                        </td>
-                        <td className="whitespace-nowrap px-4 py-3 text-right font-mono text-xs font-semibold tabular-nums text-status-danger">
-                          {row.daysOverdue}d
-                        </td>
-                        <td className="whitespace-nowrap px-4 py-3 text-right font-mono text-xs tabular-nums text-sage-800">
-                          {row.task.progressPercent}%
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <ul className="divide-y divide-sage-500/45 md:hidden">
-                {overdueRows.map((row) => (
-                  <li key={row.task.id} className="p-4">
-                    <button
-                      type="button"
-                      onClick={() => onOpenTask(row.task)}
-                      className="flex w-full flex-col gap-1 text-left focus:outline-none focus-visible:underline"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-[11px] font-semibold text-sage-700">
-                          {row.task.id} · {row.task.priority}
-                        </span>
-                        <span className="font-mono text-xs font-semibold tabular-nums text-status-danger">
-                          {row.daysOverdue}d overdue
-                        </span>
-                      </div>
-                      <span className="text-sm font-semibold text-sage-900">{row.task.title}</span>
-                      <span className="text-xs text-sage-700">
-                        {row.assigneeName} · {row.departmentName} · Due {row.task.dueDate}
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )
-        )}
-
-        {routeId === 'reports-approvals' && filters.approvalMode === 'queue' && (
-          approvalQueueRows.length === 0 ? (
-            <EmptyState
-              title="No approval items match"
-              description="Try clearing search or filters."
-              actionLabel="Reset filters"
-              onAction={handleResetFilters}
-            />
-          ) : (
-            <>
-              <div className="hidden overflow-x-auto md:block">
-                <table className="w-full text-left text-sm">
-                  <thead>
-                    <tr className="border-b border-sage-500/70 bg-sage-100/90 text-[11px] font-semibold uppercase tracking-wide text-sage-800">
-                      <th className="px-4 py-3">Task</th>
-                      <th className="px-4 py-3">Department</th>
-                      <th className="px-4 py-3">Queue State</th>
-                      <th className="px-4 py-3">Assignee</th>
-                      <th className="px-4 py-3">Reviewer</th>
-                      <th className="px-4 py-3">Due</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-sage-500/45">
-                    {approvalQueueRows.map((row) => (
-                      <tr key={row.task.id} className="transition-colors hover:bg-sage-100/70">
-                        <td className="px-4 py-3">
-                          <button
-                            type="button"
-                            onClick={() => onOpenTask(row.task)}
-                            className="group text-left focus:outline-none focus-visible:underline"
-                          >
-                            <span className="font-mono text-[11px] font-semibold text-sage-700 group-hover:text-dusad-green-700">
-                              {row.task.id}
-                            </span>
-                            <span className="block max-w-[260px] truncate font-medium text-sage-900 group-hover:text-dusad-green-700">
-                              {row.task.title}
-                            </span>
-                          </button>
-                        </td>
-                        <td className="px-4 py-3 text-xs text-sage-800">{row.departmentName}</td>
-                        <td className="px-4 py-3 text-xs font-medium text-sage-900">{row.queueState}</td>
-                        <td className="px-4 py-3 text-xs text-sage-800">{row.assigneeName}</td>
-                        <td className="px-4 py-3 text-xs text-sage-800">{row.reviewerName}</td>
-                        <td className="px-4 py-3 font-mono text-xs tabular-nums text-sage-700">
-                          {row.task.dueDate}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <ul className="divide-y divide-sage-500/45 md:hidden">
-                {approvalQueueRows.map((row) => (
-                  <li key={row.task.id} className="p-4">
-                    <button
-                      type="button"
-                      onClick={() => onOpenTask(row.task)}
-                      className="flex w-full flex-col gap-1 text-left focus:outline-none focus-visible:underline"
-                    >
-                      <span className="font-mono text-[11px] font-semibold text-sage-700">
-                        {row.task.id} · {row.queueState}
-                      </span>
-                      <span className="text-sm font-semibold text-sage-900">{row.task.title}</span>
-                      <span className="text-xs text-sage-700">
-                        Reviewer: {row.reviewerName} · Due {row.task.dueDate}
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )
-        )}
-
-        {routeId === 'reports-approvals' && filters.approvalMode === 'history' && (
-          approvalHistoryRows.length === 0 ? (
-            <EmptyState
-              title="No approval log events match"
-              description="Try widening your date range or clearing search."
-              actionLabel="Reset filters"
-              onAction={handleResetFilters}
-            />
-          ) : (
-            <ul className="divide-y divide-sage-500/45">
-              {approvalHistoryRows.map((act) => {
-                const targetTask = act.taskId ? taskMap.get(act.taskId) : undefined;
-                return (
-                  <li key={act.id} className="flex flex-col gap-1 p-4 sm:flex-row sm:items-start sm:justify-between">
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-x-2 text-xs">
-                        <span className="font-semibold text-sage-900">{act.action}</span>
-                        {act.taskId &&
-                          (targetTask ? (
-                            <button
-                              type="button"
-                              onClick={() => onOpenTask(targetTask)}
-                              className="font-mono font-semibold text-dusad-green-700 hover:underline focus:outline-none focus-visible:underline"
+            {routeId === 'reports-employees' &&
+              (employeeRows.length === 0 ? (
+                <EmptyState
+                  title={t('reports.empty.employeesTitle')}
+                  description={t('reports.empty.employeesDesc')}
+                  actionLabel={t('reports.empty.resetAction')}
+                  onAction={handleResetFilters}
+                />
+              ) : (
+                <>
+                  <div className="hidden overflow-x-auto md:block">
+                    <table className="w-full text-left text-sm">
+                      <thead>
+                        <tr className="border-b border-sage-500/70 bg-sage-100/90 text-[11px] font-semibold uppercase tracking-wide text-sage-800">
+                          <th className="px-4 py-3">{t('reports.cols.employee')}</th>
+                          <th className="px-3 py-3">{t('reports.cols.department')}</th>
+                          <th className="px-2.5 py-3 text-right">{t('reports.cols.total')}</th>
+                          <th className="px-2.5 py-3 text-right">{t('reports.cols.open')}</th>
+                          <th className="px-2.5 py-3 text-right">{t('reports.cols.completedVer')}</th>
+                          <th className="px-2.5 py-3 text-right">{t('reports.cols.early')}</th>
+                          <th className="px-2.5 py-3 text-right">{t('reports.cols.notChecked')}</th>
+                          <th className="px-2.5 py-3 text-right">{t('reports.cols.closedInc')}</th>
+                          <th className="px-2.5 py-3 text-right">{t('reports.cols.overdue')}</th>
+                          <th className="px-4 py-3 text-right">{t('reports.cols.compPct')}</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-sage-500/45">
+                        {employeeRows.map((row) => (
+                          <tr key={row.employeeId} className="transition-colors hover:bg-sage-100/70">
+                            <td className="px-4 py-3">
+                              <p className="font-medium text-sage-900">{row.name}</p>
+                              <p className="text-[11px] text-sage-700">
+                                {row.employeeCode} · {row.designation}
+                              </p>
+                            </td>
+                            <td className="px-3 py-3 text-xs text-sage-800">{row.departmentName}</td>
+                            <td className="px-2.5 py-3 text-right font-mono text-xs tabular-nums text-sage-900">
+                              {row.metrics.total}
+                            </td>
+                            <td className="px-2.5 py-3 text-right font-mono text-xs tabular-nums text-sage-800">
+                              {row.metrics.open}
+                            </td>
+                            <td className="px-2.5 py-3 text-right font-mono text-xs tabular-nums text-sage-800">
+                              {row.metrics.completed} / {row.metrics.verifiedApproved}
+                            </td>
+                            <td className="px-2.5 py-3 text-right font-mono text-xs tabular-nums text-dusad-green-700">
+                              {row.metrics.earlyCompleted}
+                            </td>
+                            <td
+                              className={`px-2.5 py-3 text-right font-mono text-xs tabular-nums ${
+                                row.metrics.notChecked > 0
+                                  ? 'font-semibold text-dusad-warm-700'
+                                  : 'text-sage-700'
+                              }`}
                             >
-                              {act.taskId}
-                            </button>
-                          ) : (
-                            <span className="font-mono font-semibold text-sage-700">
-                              {act.taskId}
+                              {row.metrics.notChecked}
+                            </td>
+                            <td
+                              className={`px-2.5 py-3 text-right font-mono text-xs tabular-nums ${
+                                row.metrics.rejectedIncomplete > 0
+                                  ? 'font-semibold text-status-danger'
+                                  : 'text-sage-700'
+                              }`}
+                            >
+                              {row.metrics.rejectedIncomplete}
+                            </td>
+                            <td
+                              className={`px-2.5 py-3 text-right font-mono text-xs font-semibold tabular-nums ${
+                                row.metrics.overdue > 0 ? 'text-status-danger' : 'text-sage-700'
+                              }`}
+                            >
+                              {row.metrics.overdue}
+                            </td>
+                            <td className="px-4 py-3 text-right font-mono text-xs font-semibold tabular-nums text-dusad-green-700">
+                              {row.metrics.completionRate}%
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <ul className="divide-y divide-sage-500/45 md:hidden">
+                    {employeeRows.map((row) => (
+                      <li key={row.employeeId} className="flex flex-col gap-1 p-4">
+                        <p className="text-sm font-semibold text-sage-900">{row.name}</p>
+                        <p className="text-xs text-sage-700">
+                          {row.departmentName} · {row.designation}
+                        </p>
+                        <p className="font-mono text-xs tabular-nums text-sage-800">
+                          Total {row.metrics.total} · Done {row.metrics.completed}/
+                          {row.metrics.verifiedApproved} · Early {row.metrics.earlyCompleted} · Not
+                          Chk. {row.metrics.notChecked} · Inc. {row.metrics.rejectedIncomplete} ·
+                          Overdue {row.metrics.overdue} · {row.metrics.completionRate}%
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              ))}
+
+            {routeId === 'reports-departments' &&
+              (departmentRows.length === 0 ? (
+                <EmptyState
+                  title={t('reports.empty.departmentsTitle')}
+                  description={t('reports.empty.departmentsDesc')}
+                  actionLabel={t('reports.empty.resetAction')}
+                  onAction={handleResetFilters}
+                />
+              ) : (
+                <>
+                  <div className="hidden overflow-x-auto md:block">
+                    <table className="w-full text-left text-sm">
+                      <thead>
+                        <tr className="border-b border-sage-500/70 bg-sage-100/90 text-[11px] font-semibold uppercase tracking-wide text-sage-800">
+                          <th className="px-4 py-3">{t('reports.cols.department')}</th>
+                          <th className="px-3 py-3">{t('reports.cols.head')}</th>
+                          <th className="px-2.5 py-3 text-right">{t('reports.cols.staff')}</th>
+                          <th className="px-2.5 py-3 text-right">{t('reports.cols.total')}</th>
+                          <th className="px-2.5 py-3 text-right">{t('reports.cols.open')}</th>
+                          <th className="px-2.5 py-3 text-right">{t('reports.cols.completedVer')}</th>
+                          <th className="px-2.5 py-3 text-right">{t('reports.cols.early')}</th>
+                          <th className="px-2.5 py-3 text-right">{t('reports.cols.notChecked')}</th>
+                          <th className="px-2.5 py-3 text-right">{t('reports.cols.closedInc')}</th>
+                          <th className="px-2.5 py-3 text-right">{t('reports.cols.overdue')}</th>
+                          <th className="px-4 py-3 text-right">{t('reports.cols.compPct')}</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-sage-500/45">
+                        {departmentRows.map((row) => (
+                          <tr
+                            key={row.departmentId}
+                            className="transition-colors hover:bg-sage-100/70"
+                          >
+                            <td className="px-4 py-3 font-medium text-sage-900">
+                              {row.departmentName}
+                            </td>
+                            <td className="px-3 py-3 text-xs text-sage-800">{row.headName}</td>
+                            <td className="px-2.5 py-3 text-right font-mono text-xs tabular-nums text-sage-800">
+                              {row.activeStaff}
+                            </td>
+                            <td className="px-2.5 py-3 text-right font-mono text-xs tabular-nums text-sage-900">
+                              {row.metrics.total}
+                            </td>
+                            <td className="px-2.5 py-3 text-right font-mono text-xs tabular-nums text-sage-800">
+                              {row.metrics.open}
+                            </td>
+                            <td className="px-2.5 py-3 text-right font-mono text-xs tabular-nums text-sage-800">
+                              {row.metrics.completed} / {row.metrics.verifiedApproved}
+                            </td>
+                            <td className="px-2.5 py-3 text-right font-mono text-xs tabular-nums text-dusad-green-700">
+                              {row.metrics.earlyCompleted}
+                            </td>
+                            <td
+                              className={`px-2.5 py-3 text-right font-mono text-xs tabular-nums ${
+                                row.metrics.notChecked > 0
+                                  ? 'font-semibold text-dusad-warm-700'
+                                  : 'text-sage-700'
+                              }`}
+                            >
+                              {row.metrics.notChecked}
+                            </td>
+                            <td
+                              className={`px-2.5 py-3 text-right font-mono text-xs tabular-nums ${
+                                row.metrics.rejectedIncomplete > 0
+                                  ? 'font-semibold text-status-danger'
+                                  : 'text-sage-700'
+                              }`}
+                            >
+                              {row.metrics.rejectedIncomplete}
+                            </td>
+                            <td
+                              className={`px-2.5 py-3 text-right font-mono text-xs font-semibold tabular-nums ${
+                                row.metrics.overdue > 0 ? 'text-status-danger' : 'text-sage-700'
+                              }`}
+                            >
+                              {row.metrics.overdue}
+                            </td>
+                            <td className="px-4 py-3 text-right font-mono text-xs font-semibold tabular-nums text-dusad-green-700">
+                              {row.metrics.completionRate}%
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <ul className="divide-y divide-sage-500/45 md:hidden">
+                    {departmentRows.map((row) => (
+                      <li key={row.departmentId} className="flex flex-col gap-1 p-4">
+                        <p className="text-sm font-semibold text-sage-900">{row.departmentName}</p>
+                        <p className="text-xs text-sage-700">
+                          Head: {row.headName} · {row.activeStaff} active staff
+                        </p>
+                        <p className="font-mono text-xs tabular-nums text-sage-800">
+                          Total {row.metrics.total} · Done {row.metrics.completed}/
+                          {row.metrics.verifiedApproved} · Early {row.metrics.earlyCompleted} · Not
+                          Chk. {row.metrics.notChecked} · Inc. {row.metrics.rejectedIncomplete} ·
+                          Overdue {row.metrics.overdue} · {row.metrics.completionRate}%
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              ))}
+
+            {routeId === 'reports-overdue' &&
+              (overdueRows.length === 0 ? (
+                <EmptyState
+                  title={t('reports.empty.overdueTitle')}
+                  description={t('reports.empty.overdueDesc')}
+                  actionLabel={t('reports.empty.resetAction')}
+                  onAction={handleResetFilters}
+                />
+              ) : (
+                <>
+                  <div className="hidden overflow-x-auto md:block">
+                    <table className="w-full text-left text-sm">
+                      <thead>
+                        <tr className="border-b border-sage-500/70 bg-sage-100/90 text-[11px] font-semibold uppercase tracking-wide text-sage-800">
+                          <th className="px-4 py-3">{t('reports.cols.task')}</th>
+                          <th className="px-4 py-3">{t('reports.cols.department')}</th>
+                          <th className="px-4 py-3">{t('reports.cols.priority')}</th>
+                          <th className="px-4 py-3">{t('reports.cols.assignee')}</th>
+                          <th className="whitespace-nowrap px-4 py-3">{t('reports.cols.dueDate')}</th>
+                          <th className="whitespace-nowrap px-4 py-3 text-right">
+                            {t('reports.cols.daysOverdue')}
+                          </th>
+                          <th className="whitespace-nowrap px-4 py-3 text-right">
+                            {t('reports.cols.progress')}
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-sage-500/45">
+                        {overdueRows.map((row) => (
+                          <tr key={row.task.id} className="transition-colors hover:bg-sage-100/70">
+                            <td className="px-4 py-3">
+                              <button
+                                type="button"
+                                onClick={() => onOpenTask(row.task)}
+                                className="group text-left focus:outline-none focus-visible:underline"
+                              >
+                                <span className="font-mono text-[11px] font-semibold text-sage-700 group-hover:text-dusad-green-700">
+                                  {row.task.id}
+                                </span>
+                                <span className="block min-w-[200px] max-w-[340px] font-medium leading-snug text-sage-900 group-hover:text-dusad-green-700">
+                                  {row.task.title}
+                                </span>
+                              </button>
+                            </td>
+                            <td className="px-4 py-3 text-xs text-sage-800">{row.departmentName}</td>
+                            <td className="whitespace-nowrap px-4 py-3 text-xs font-medium text-sage-800">
+                              {row.task.priority}
+                            </td>
+                            <td className="px-4 py-3 text-xs text-sage-800">{row.assigneeName}</td>
+                            <td className="whitespace-nowrap px-4 py-3 font-mono text-xs tabular-nums text-sage-700">
+                              {row.task.dueDate}
+                            </td>
+                            <td className="whitespace-nowrap px-4 py-3 text-right font-mono text-xs font-semibold tabular-nums text-status-danger">
+                              {row.daysOverdue}d
+                            </td>
+                            <td className="whitespace-nowrap px-4 py-3 text-right font-mono text-xs tabular-nums text-sage-800">
+                              {row.task.progressPercent}%
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <ul className="divide-y divide-sage-500/45 md:hidden">
+                    {overdueRows.map((row) => (
+                      <li key={row.task.id} className="p-4">
+                        <button
+                          type="button"
+                          onClick={() => onOpenTask(row.task)}
+                          className="flex w-full flex-col gap-1 text-left focus:outline-none focus-visible:underline"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-mono text-[11px] font-semibold text-sage-700">
+                              {row.task.id} · {row.task.priority}
                             </span>
-                          ))}
-                        <span className="text-sage-700/60">·</span>
-                        <span className="text-sage-800">{act.actorName}</span>
-                      </div>
-                      <p className="mt-1 text-sm text-sage-800">{act.detail}</p>
-                    </div>
-                    <span className="shrink-0 font-mono text-[11px] tabular-nums text-sage-700">
-                      {act.timestamp}
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-          )
-        )}
-      </Surface>
+                            <span className="font-mono text-xs font-semibold tabular-nums text-status-danger">
+                              {row.daysOverdue}d overdue
+                            </span>
+                          </div>
+                          <span className="text-sm font-semibold text-sage-900">
+                            {row.task.title}
+                          </span>
+                          <span className="text-xs text-sage-700">
+                            {row.assigneeName} · {row.departmentName} · Due {row.task.dueDate}
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              ))}
+
+            {routeId === 'reports-approvals' &&
+              filters.approvalMode === 'queue' &&
+              (approvalQueueRows.length === 0 ? (
+                <EmptyState
+                  title={t('reports.empty.approvalsTitle')}
+                  description={t('reports.empty.approvalsDesc')}
+                  actionLabel={t('reports.empty.resetAction')}
+                  onAction={handleResetFilters}
+                />
+              ) : (
+                <>
+                  <div className="hidden overflow-x-auto md:block">
+                    <table className="w-full text-left text-sm">
+                      <thead>
+                        <tr className="border-b border-sage-500/70 bg-sage-100/90 text-[11px] font-semibold uppercase tracking-wide text-sage-800">
+                          <th className="px-4 py-3">{t('reports.cols.task')}</th>
+                          <th className="px-3 py-3">{t('reports.cols.department')}</th>
+                          <th className="px-3 py-3">{t('reports.cols.queueState')}</th>
+                          <th className="px-3 py-3">{t('reports.cols.assignee')}</th>
+                          <th className="px-3 py-3">{t('reports.cols.reviewer')}</th>
+                          <th className="px-3 py-3">{t('reports.cols.closedBy')}</th>
+                          <th className="px-4 py-3 text-right">{t('reports.cols.due')}</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-sage-500/45">
+                        {approvalQueueRows.map((row) => {
+                          const closure = resolveClosureDisplay(row.task);
+                          return (
+                            <tr
+                              key={row.task.id}
+                              className="transition-colors hover:bg-sage-100/70"
+                            >
+                              <td className="px-4 py-3">
+                                <button
+                                  type="button"
+                                  onClick={() => onOpenTask(row.task)}
+                                  className="group text-left focus:outline-none focus-visible:underline"
+                                >
+                                  <span className="font-mono text-[11px] font-semibold text-sage-700 group-hover:text-dusad-green-700">
+                                    {row.task.id}
+                                  </span>
+                                  <span className="block max-w-[240px] truncate font-medium text-sage-900 group-hover:text-dusad-green-700">
+                                    {row.task.title}
+                                  </span>
+                                </button>
+                              </td>
+                              <td className="px-3 py-3 text-xs text-sage-800">
+                                {row.departmentName}
+                              </td>
+                              <td className="whitespace-nowrap px-3 py-3 text-xs font-medium">
+                                <span
+                                  className={
+                                    row.queueState === 'Closed But Incomplete'
+                                      ? 'font-semibold text-status-danger'
+                                      : row.queueState === 'Unverified Completed'
+                                        ? 'font-semibold text-dusad-warm-700'
+                                        : 'text-sage-900'
+                                  }
+                                >
+                                  {row.queueState === 'Unverified Completed'
+                                    ? t('reports.notCheckedTag')
+                                    : row.queueState}
+                                </span>
+                              </td>
+                              <td className="px-3 py-3 text-xs text-sage-800">
+                                {row.assigneeName}
+                              </td>
+                              <td className="px-3 py-3 text-xs text-sage-800">
+                                {row.reviewerName}
+                              </td>
+                              <td className="px-3 py-3 text-xs">
+                                {closure ? (
+                                  <div>
+                                    <span
+                                      className={
+                                        closure.isHistoricalUnknown
+                                          ? 'italic text-sage-700'
+                                          : 'font-medium text-sage-900'
+                                      }
+                                    >
+                                      {closure.closedByName}
+                                    </span>
+                                    <span className="block font-mono text-[10px] text-sage-700">
+                                      {closure.closedDate}
+                                    </span>
+                                  </div>
+                                ) : (
+                                  <span className="text-sage-700/60">—</span>
+                                )}
+                              </td>
+                              <td className="whitespace-nowrap px-4 py-3 text-right font-mono text-xs tabular-nums text-sage-700">
+                                {row.task.dueDate}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                  <ul className="divide-y divide-sage-500/45 md:hidden">
+                    {approvalQueueRows.map((row) => {
+                      const closure = resolveClosureDisplay(row.task);
+                      return (
+                        <li key={row.task.id} className="p-4">
+                          <button
+                            type="button"
+                            onClick={() => onOpenTask(row.task)}
+                            className="flex w-full flex-col gap-1 text-left focus:outline-none focus-visible:underline"
+                          >
+                            <span className="font-mono text-[11px] font-semibold text-sage-700">
+                              {row.task.id} ·{' '}
+                              {row.queueState === 'Unverified Completed'
+                                ? t('reports.notCheckedTag')
+                                : row.queueState}
+                            </span>
+                            <span className="text-sm font-semibold text-sage-900">
+                              {row.task.title}
+                            </span>
+                            <span className="text-xs text-sage-700">
+                              Reviewer: {row.reviewerName} · Due {row.task.dueDate}
+                            </span>
+                            {closure && (
+                              <span className="text-[11px] text-sage-700">
+                                {t('reports.cols.closedBy')}: {closure.closedByName} (
+                                {closure.closedDate})
+                              </span>
+                            )}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </>
+              ))}
+
+            {routeId === 'reports-approvals' &&
+              filters.approvalMode === 'history' &&
+              (approvalHistoryRows.length === 0 ? (
+                <EmptyState
+                  title={t('reports.empty.historyTitle')}
+                  description={t('reports.empty.historyDesc')}
+                  actionLabel={t('reports.empty.resetAction')}
+                  onAction={handleResetFilters}
+                />
+              ) : (
+                <ul className="divide-y divide-sage-500/45">
+                  {approvalHistoryRows.map((act) => {
+                    const targetTask = act.taskId ? taskMap.get(act.taskId) : undefined;
+                    return (
+                      <li
+                        key={act.id}
+                        className="flex flex-col gap-1 p-4 sm:flex-row sm:items-start sm:justify-between"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-x-2 text-xs">
+                            <span className="font-semibold text-sage-900">{act.action}</span>
+                            {act.taskId &&
+                              (targetTask ? (
+                                <button
+                                  type="button"
+                                  onClick={() => onOpenTask(targetTask)}
+                                  className="font-mono font-semibold text-dusad-green-700 hover:underline focus:outline-none focus-visible:underline"
+                                >
+                                  {act.taskId}
+                                </button>
+                              ) : (
+                                <span className="font-mono font-semibold text-sage-700">
+                                  {act.taskId}
+                                </span>
+                              ))}
+                            <span className="text-sage-700/60">·</span>
+                            <span className="text-sage-800">{act.actorName}</span>
+                          </div>
+                          <p className="mt-1 text-sm text-sage-800">{act.detail}</p>
+                        </div>
+                        <span className="shrink-0 font-mono text-[11px] tabular-nums text-sage-700">
+                          {act.timestamp}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ))}
+          </Surface>
+        </>
+      )}
     </div>
   );
 }

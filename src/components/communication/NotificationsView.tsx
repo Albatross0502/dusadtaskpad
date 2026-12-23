@@ -6,12 +6,20 @@ import {
   ChevronDown,
   ExternalLink,
   Info,
+  Mail,
+  MessageCircle,
   RefreshCw,
   Search,
   SlidersHorizontal,
   Trash2,
 } from 'lucide-react';
-import type { DemoDataset, NotificationRecord, TaskRecord, UserRole } from '../../types/domain';
+import type {
+  DemoDataset,
+  NotificationChannel,
+  NotificationRecord,
+  TaskRecord,
+  UserRole,
+} from '../../types/domain';
 import {
   NOTIFICATION_EVENT_TYPES,
   canViewAllDemoNotifications,
@@ -24,9 +32,23 @@ import {
   type NotificationReadFilter,
   type NotificationScope,
 } from '../../utils/communication';
+import type {
+  EscalationRuleRecord,
+  GmailChannelConfig,
+  NotificationChannelState,
+  WhatsAppChannelConfig,
+  WhatsAppConsentStatus,
+} from '../../utils/notificationChannels';
+import { useLanguage } from '../../contexts/LanguageContext';
 import { Button } from '../ui/Button';
 import { EmptyState, Surface } from '../ui/StateDisplay';
 import { CommunicationSubNav } from './CommunicationSubNav';
+import { GmailChannelPanel } from './GmailChannelPanel';
+import { WhatsAppChannelPanel } from './WhatsAppChannelPanel';
+import { ChannelPrefsMatrix } from './ChannelPrefsMatrix';
+import { DeliveryAndEscalationPanel } from './DeliveryAndEscalationPanel';
+
+type NotificationsTabId = 'feed' | 'gmail' | 'whatsapp' | 'matrix' | 'delivery';
 
 interface NotificationsViewProps {
   dataset: DemoDataset;
@@ -34,7 +56,29 @@ interface NotificationsViewProps {
   currentRole: UserRole;
   actorId: string;
   prefs: NotificationPrefs;
+  channelState: NotificationChannelState;
   onUpdatePref: (type: NotificationEventType, enabled: boolean) => void;
+  onUpdateGmailConfig: (patch: Partial<GmailChannelConfig>) => void;
+  onUpdateWhatsAppConfig: (patch: Partial<WhatsAppChannelConfig>) => void;
+  onToggleTemplateStatus: (templateId: string) => void;
+  onUpdateConsent: (employeeId: string, consent: WhatsAppConsentStatus) => void;
+  onToggleEventChannel: (
+    eventType: NotificationEventType,
+    channel: NotificationChannel,
+    enabled: boolean
+  ) => void;
+  onSimulateSend: (params: {
+    eventType: NotificationEventType;
+    recipientId: string;
+    task?: TaskRecord;
+    subjectOrTemplate?: string;
+    channels: NotificationChannel[];
+  }) => void;
+  onRetryDelivery: (deliveryId: string) => void;
+  onRetryAllFailed: (channel?: NotificationChannel) => void;
+  onToggleEscalation: (ruleId: string, active: boolean) => void;
+  onAddEscalation: (rule: Omit<EscalationRuleRecord, 'id'>) => void;
+  onRemoveEscalation: (ruleId: string) => void;
   onNavigate: (routeId: CommunicationRouteId) => void;
   onOpenTask: (task: TaskRecord) => void;
   onToggleRead: (notificationId: string, read: boolean) => void;
@@ -63,7 +107,19 @@ export function NotificationsView({
   currentRole,
   actorId,
   prefs,
+  channelState,
   onUpdatePref,
+  onUpdateGmailConfig,
+  onUpdateWhatsAppConfig,
+  onToggleTemplateStatus,
+  onUpdateConsent,
+  onToggleEventChannel,
+  onSimulateSend,
+  onRetryDelivery,
+  onRetryAllFailed,
+  onToggleEscalation,
+  onAddEscalation,
+  onRemoveEscalation,
   onNavigate,
   onOpenTask,
   onToggleRead,
@@ -71,12 +127,22 @@ export function NotificationsView({
   onDismiss,
   onScanDueAlerts,
 }: NotificationsViewProps) {
+  const { t } = useLanguage();
   const allowAllScope = canViewAllDemoNotifications(currentRole);
+  const [activeTab, setActiveTab] = useState<NotificationsTabId>('feed');
   const [scope, setScope] = useState<NotificationScope>(allowAllScope ? 'all' : 'mine');
   const [query, setQuery] = useState('');
   const [eventType, setEventType] = useState<string>('All');
   const [readFilter, setReadFilter] = useState<NotificationReadFilter>('all');
   const [prefsOpen, setPrefsOpen] = useState(false);
+
+  const failedDeliveryCount = useMemo(
+    () =>
+      channelState.deliveryHistory.filter(
+        (d) => d.status === 'failed' || d.status === 'blocked_consent'
+      ).length,
+    [channelState.deliveryHistory]
+  );
 
   const empMap = useMemo(
     () => new Map(dataset.employees.map((e) => [e.id, e.name])),
@@ -120,7 +186,11 @@ export function NotificationsView({
   );
 
   const overdueOrDueSoonCount = scopeAll.filter(
-    (n) => n.category === 'Task overdue' || n.category === 'Due soon'
+    (n) =>
+      n.category === 'Task overdue' ||
+      n.category === 'Due soon' ||
+      n.category === 'Due today' ||
+      n.category === 'Deadline approaching'
   ).length;
   const approvalPendingCount = scopeAll.filter(
     (n) => n.category === 'Approval pending'
@@ -144,26 +214,26 @@ export function NotificationsView({
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
+        <div className="min-w-0">
           <p className="text-xs font-semibold uppercase tracking-wide text-dusad-green-700">
-            Communication
+            {t('comm.notifications.eyebrow')}
           </p>
           <h2 className="mt-0.5 font-display text-xl font-semibold text-sage-900">
-            Notifications Centre
+            {t('comm.notifications.title')}
           </h2>
           <p className="mt-1 text-sm text-sage-700">
-            Track task, review, overdue, and discussion alerts across 11 demonstration event types.
+            {t('comm.notifications.subtitle')}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2 sm:flex-nowrap">
           <Button
             variant="secondary"
             size="sm"
             icon={<RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />}
             onClick={onScanDueAlerts}
           >
-            Scan Due &amp; Overdue Alerts
+            {t('comm.notifications.scanBtn')}
           </Button>
           <Button
             variant="primary"
@@ -172,7 +242,7 @@ export function NotificationsView({
             icon={<CheckCheck className="h-3.5 w-3.5" aria-hidden="true" />}
             onClick={() => onMarkAllRead(effectiveScope)}
           >
-            Mark All Read
+            {t('comm.notifications.markAllRead')}
           </Button>
         </div>
       </div>
@@ -181,9 +251,8 @@ export function NotificationsView({
       <div className="flex items-start gap-2.5 rounded-lg border border-sage-500/80 bg-sage-100 px-3.5 py-2.5 text-xs text-sage-800">
         <Info className="mt-0.5 h-4 w-4 shrink-0 text-dusad-green-700" aria-hidden="true" />
         <p>
-          <strong className="font-semibold text-sage-900">In-session demonstration only:</strong>{' '}
-          Alerts are saved in browser LocalStorage and update only while this tab is open. No email,
-          SMS, push notification, or closed-browser background reminder is sent.
+          <strong className="font-semibold text-sage-900">{t('comm.notifications.bannerStrong')}</strong>{' '}
+          {t('comm.notifications.bannerBody')}
         </p>
       </div>
 
@@ -198,40 +267,151 @@ export function NotificationsView({
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Surface className="relative overflow-hidden p-4">
           <span aria-hidden="true" className="absolute inset-x-0 top-0 h-[3px] bg-brand-green" />
-          <p className="text-xs font-medium text-sage-700">Unread for You</p>
+          <p className="text-xs font-medium text-sage-700">{t('comm.notifications.kpiUnread')}</p>
           <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-dusad-green-700">
             {myUnreadCount}
           </p>
-          <p className="mt-0.5 text-[11px] text-sage-700">Synced with header bell</p>
+          <p className="mt-0.5 text-[11px] text-sage-700">{t('comm.notifications.kpiUnreadSub')}</p>
         </Surface>
         <Surface className="relative overflow-hidden p-4">
           <span aria-hidden="true" className="absolute inset-x-0 top-0 h-[3px] bg-sage-700" />
-          <p className="text-xs font-medium text-sage-700">Visible Alerts</p>
+          <p className="text-xs font-medium text-sage-700">{t('comm.notifications.kpiVisible')}</p>
           <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-sage-900">
             {scopeAll.length}
           </p>
           <p className="mt-0.5 text-[11px] text-sage-700">
-            {effectiveScope === 'all' ? 'All demo users' : 'My account only'}
+            {effectiveScope === 'all' ? t('comm.notifications.kpiVisibleAll') : t('comm.notifications.kpiVisibleMine')}
           </p>
         </Surface>
         <Surface className="relative overflow-hidden p-4">
           <span aria-hidden="true" className="absolute inset-x-0 top-0 h-[3px] bg-status-danger" />
-          <p className="text-xs font-medium text-sage-700">Overdue / Due Soon</p>
+          <p className="text-xs font-medium text-sage-700">{t('comm.notifications.kpiOverdue')}</p>
           <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-status-danger">
             {overdueOrDueSoonCount}
           </p>
-          <p className="mt-0.5 text-[11px] text-sage-700">Updated on manual scan</p>
+          <p className="mt-0.5 text-[11px] text-sage-700">{t('comm.notifications.kpiOverdueSub')}</p>
         </Surface>
         <Surface className="relative overflow-hidden p-4">
           <span aria-hidden="true" className="absolute inset-x-0 top-0 h-[3px] bg-dusad-warm-500" />
-          <p className="text-xs font-medium text-sage-700">Approval Pending</p>
+          <p className="text-xs font-medium text-sage-700">{t('comm.notifications.kpiPending')}</p>
           <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-dusad-warm-700">
             {approvalPendingCount}
           </p>
-          <p className="mt-0.5 text-[11px] text-sage-700">Awaiting review action</p>
+          <p className="mt-0.5 text-[11px] text-sage-700">{t('comm.notifications.kpiPendingSub')}</p>
         </Surface>
       </div>
 
+      {/* Phase 11 Workspace Tabs */}
+      <div
+        role="tablist"
+        aria-label="Notification channels"
+        className="flex flex-wrap items-center gap-1.5 border-b border-sage-400/80 pb-2.5"
+      >
+        {(
+          [
+            { id: 'feed', label: t('comm.channels.tabFeed'), icon: Bell, count: scopeAll.length },
+            {
+              id: 'gmail',
+              label: t('comm.channels.tabGmail'),
+              icon: Mail,
+              alert: channelState.gmail.simulatedHealth === 'simulated_failure',
+            },
+            {
+              id: 'whatsapp',
+              label: t('comm.channels.tabWhatsApp'),
+              icon: MessageCircle,
+              alert: channelState.whatsapp.simulatedHealth === 'simulated_failure',
+            },
+            { id: 'matrix', label: t('comm.channels.tabMatrix'), icon: SlidersHorizontal },
+            {
+              id: 'delivery',
+              label: t('comm.channels.tabDelivery'),
+              icon: RefreshCw,
+              count: failedDeliveryCount > 0 ? failedDeliveryCount : undefined,
+              alert: failedDeliveryCount > 0,
+            },
+          ] as {
+            id: NotificationsTabId;
+            label: string;
+            icon: typeof Bell;
+            count?: number;
+            alert?: boolean;
+          }[]
+        ).map((tab) => {
+          const Icon = tab.icon;
+          const active = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setActiveTab(tab.id)}
+              className={`inline-flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-xs font-medium transition-colors ${
+                active
+                  ? 'border-brand-green bg-dusad-green-100/80 text-dusad-green-700 shadow-xs'
+                  : 'border-sage-500/70 bg-white text-sage-800 hover:bg-sage-100'
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{tab.label}</span>
+              {typeof tab.count === 'number' && (
+                <span
+                  className={`font-mono text-[11px] tabular-nums ${
+                    tab.alert
+                      ? 'rounded bg-status-danger/10 px-1.5 py-0.5 font-semibold text-status-danger'
+                      : 'text-sage-600'
+                  }`}
+                >
+                  {tab.count}
+                </span>
+              )}
+              {tab.alert && typeof tab.count !== 'number' && (
+                <span
+                  aria-label="Simulated failure active"
+                  className="h-2 w-2 rounded-full bg-status-danger"
+                />
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      {activeTab === 'gmail' ? (
+        <GmailChannelPanel
+          dataset={dataset}
+          authorisedTasks={authorisedTasks}
+          channelState={channelState}
+          onUpdateGmailConfig={onUpdateGmailConfig}
+          onSimulateSend={onSimulateSend}
+        />
+      ) : activeTab === 'whatsapp' ? (
+        <WhatsAppChannelPanel
+          dataset={dataset}
+          authorisedTasks={authorisedTasks}
+          channelState={channelState}
+          onUpdateWhatsAppConfig={onUpdateWhatsAppConfig}
+          onToggleTemplateStatus={onToggleTemplateStatus}
+          onUpdateConsent={onUpdateConsent}
+          onSimulateSend={onSimulateSend}
+        />
+      ) : activeTab === 'matrix' ? (
+        <ChannelPrefsMatrix
+          channelState={channelState}
+          onToggleEventChannel={onToggleEventChannel}
+        />
+      ) : activeTab === 'delivery' ? (
+        <DeliveryAndEscalationPanel
+          currentRole={currentRole}
+          channelState={channelState}
+          onRetryDelivery={onRetryDelivery}
+          onRetryAllFailed={onRetryAllFailed}
+          onToggleEscalation={onToggleEscalation}
+          onAddEscalation={onAddEscalation}
+          onRemoveEscalation={onRemoveEscalation}
+        />
+      ) : (
+      <>
       {/* Filters Toolbar */}
       <Surface className="p-4">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -248,7 +428,7 @@ export function NotificationsView({
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search task ID, message, or event..."
+              placeholder={t('comm.notifications.searchPlaceholder')}
               className="h-9 w-full rounded-lg border border-sage-500 bg-white pl-9 pr-3 text-xs text-sage-900 placeholder:text-sage-700/70 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
             />
           </div>
@@ -265,7 +445,7 @@ export function NotificationsView({
                       : 'text-sage-800 hover:text-sage-900'
                   }`}
                 >
-                  My Alerts
+                  {t('comm.notifications.scopeMine')}
                 </button>
                 <button
                   type="button"
@@ -276,7 +456,7 @@ export function NotificationsView({
                       : 'text-sage-800 hover:text-sage-900'
                   }`}
                 >
-                  All Demo Users
+                  {t('comm.notifications.scopeAll')}
                 </button>
               </div>
             )}
@@ -290,7 +470,7 @@ export function NotificationsView({
               onChange={(e) => setEventType(e.target.value)}
               className="h-9 rounded-lg border border-sage-500 bg-white px-2.5 text-xs text-sage-800 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
             >
-              <option value="All">All 11 Event Types</option>
+              <option value="All">{t('comm.notifications.allEvents')}</option>
               {NOTIFICATION_EVENT_TYPES.map((ev) => (
                 <option key={ev.type} value={ev.type}>
                   {ev.type}
@@ -307,9 +487,9 @@ export function NotificationsView({
               onChange={(e) => setReadFilter(e.target.value as NotificationReadFilter)}
               className="h-9 rounded-lg border border-sage-500 bg-white px-2.5 text-xs text-sage-800 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
             >
-              <option value="all">All Status</option>
-              <option value="unread">Unread Only</option>
-              <option value="read">Read Only</option>
+              <option value="all">{t('comm.notifications.statusAll')}</option>
+              <option value="unread">{t('comm.notifications.statusUnread')}</option>
+              <option value="read">{t('comm.notifications.statusRead')}</option>
             </select>
           </div>
         </div>
@@ -319,9 +499,9 @@ export function NotificationsView({
       <Surface className="overflow-hidden">
         {filtered.length === 0 ? (
           <EmptyState
-            title="No matching notifications"
-            description="Run 'Scan Due & Overdue Alerts' above to check authorised tasks for deadlines, or adjust your active filters."
-            actionLabel="Clear filters"
+            title={t('comm.notifications.emptyTitle')}
+            description={t('comm.notifications.emptyDesc')}
+            actionLabel={t('comm.notifications.clearFilters')}
             onAction={() => {
               setQuery('');
               setEventType('All');
@@ -356,7 +536,7 @@ export function NotificationsView({
                         </span>
                         {!item.read && (
                           <span className="rounded bg-dusad-green-100/80 px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wide text-dusad-green-700">
-                            Unread
+                            {t('comm.notifications.unreadBadge')}
                           </span>
                         )}
                         <span aria-hidden="true" className="text-sage-500">
@@ -370,7 +550,7 @@ export function NotificationsView({
                             <span aria-hidden="true" className="text-sage-500">
                               ·
                             </span>
-                            <span className="text-sage-700">For: {recipientName}</span>
+                            <span className="text-sage-700">{t('comm.notifications.forPrefix')} {recipientName}</span>
                           </>
                         )}
                       </div>
@@ -392,7 +572,7 @@ export function NotificationsView({
                         icon={<ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />}
                         onClick={() => handleOpenNotificationTask(item)}
                       >
-                        Open {targetTask.id}
+                        {t('shell.openTask', { taskId: targetTask.id })}
                       </Button>
                     )}
                     <button
@@ -402,7 +582,7 @@ export function NotificationsView({
                       aria-label={item.read ? `Mark ${item.id} unread` : `Mark ${item.id} read`}
                     >
                       <Check className="h-3.5 w-3.5 text-brand-green" aria-hidden="true" />
-                      <span>{item.read ? 'Mark Unread' : 'Mark Read'}</span>
+                      <span>{item.read ? t('comm.notifications.markUnread') : t('comm.notifications.markRead')}</span>
                     </button>
                     <button
                       type="button"
@@ -430,7 +610,7 @@ export function NotificationsView({
         >
           <span className="flex items-center gap-2 text-sm font-semibold text-sage-900">
             <SlidersHorizontal className="h-4 w-4 text-brand-green" aria-hidden="true" />
-            <span>11 Notification Event Types &amp; Demo Preferences</span>
+            <span>{t('comm.notifications.prefsTitle')}</span>
           </span>
           <ChevronDown
             className={`h-4 w-4 text-sage-700 transition-transform duration-150 ${
@@ -443,7 +623,7 @@ export function NotificationsView({
         {prefsOpen && (
           <div className="anim-collapse-enter border-t border-sage-500/60 p-4">
             <p className="mb-3 text-xs text-sage-700">
-              Toggle which alert types are enabled for local due/overdue scans in this browser.
+              {t('comm.notifications.prefsDesc')}
             </p>
             <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
               {NOTIFICATION_EVENT_TYPES.map((ev) => {
@@ -480,6 +660,8 @@ export function NotificationsView({
           </div>
         )}
       </Surface>
+      </>
+      )}
     </div>
   );
 }

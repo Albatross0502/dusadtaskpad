@@ -1,5 +1,6 @@
 import type { DemoDataset } from '../types/domain';
 import { createMasterDepartmentSeed } from '../constants/departmentsMaster';
+import { createDefaultTaskTemplates } from '../utils/planning';
 
 function formatOffsetDate(baseDate: Date, offsetDays: number): string {
   const d = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate() + offsetDays);
@@ -178,6 +179,7 @@ export function createDemoDataset(referenceDate: Date = new Date()): DemoDataset
         assigneeId: 'emp-007',
         additionalAssigneeIds: [],
         reviewerId: 'emp-003',
+        approvalChain: ['Department Manager', 'Director'],
         startDate: d(-5),
         dueDate: d(2),
         dueTime: '17:00',
@@ -462,6 +464,7 @@ export function createDemoDataset(referenceDate: Date = new Date()): DemoDataset
         assigneeId: 'emp-006',
         additionalAssigneeIds: [],
         reviewerId: 'emp-001',
+        approvalChain: ['Compliance Reviewer', 'Director'],
         startDate: d(-7),
         dueDate: d(2),
         dueTime: '16:00',
@@ -621,6 +624,8 @@ export function createDemoDataset(referenceDate: Date = new Date()): DemoDataset
       },
     ],
 
+    taskTemplates: createDefaultTaskTemplates(`${today} 09:00`),
+
     comments: [
       {
         id: 'CMT-1',
@@ -645,6 +650,16 @@ export function createDemoDataset(referenceDate: Date = new Date()): DemoDataset
         authorName: 'Vikas Gupta (Demo)',
         body: 'Reconciliation sheet uploaded for Accounts Manager verification.',
         createdAt: `${d(-1)} 17:10`,
+      },
+      {
+        id: 'CMT-4',
+        taskId: 'TSK-106',
+        authorId: 'emp-005',
+        authorName: 'Suresh Yadav (Demo)',
+        body: '@kavita.joshi Updating rows 14–18 now; revised sheet will be attached shortly. / पंक्ति 14–18 अपडेट कर रहा हूँ, संशोधित शीट जल्द संलग्न होगी।',
+        createdAt: `${d(-1)} 17:05`,
+        parentCommentId: 'CMT-1',
+        mentionedEmployeeIds: ['emp-006'],
       },
     ],
 

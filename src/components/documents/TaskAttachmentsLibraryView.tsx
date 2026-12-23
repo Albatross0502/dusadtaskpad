@@ -35,6 +35,7 @@ import {
   type DocumentsRouteId,
   type FlattenedAttachmentItem,
 } from '../../utils/documents';
+import { useLanguage } from '../../contexts/LanguageContext';
 import { Button } from '../ui/Button';
 import { useEscapeKey } from '../ui/Modal';
 import { EmptyState, Surface } from '../ui/StateDisplay';
@@ -83,6 +84,7 @@ export function TaskAttachmentsLibraryView({
   onAddAttachment,
   onRemoveAttachment,
 }: TaskAttachmentsLibraryViewProps) {
+  const { t } = useLanguage();
   const [query, setQuery] = useState('');
   const [departmentId, setDepartmentId] = useState('All');
   const [fileGroup, setFileGroup] = useState<AttachmentFileGroup>('All');
@@ -355,13 +357,13 @@ export function TaskAttachmentsLibraryView({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wide text-dusad-green-700">
-            Documents
+            {t('docs.attachments.eyebrow')}
           </p>
           <h2 className="mt-0.5 font-display text-xl font-semibold text-sage-900">
-            Task Attachments
+            {t('docs.attachments.title')}
           </h2>
           <p className="mt-1 text-sm text-sage-700">
-            Browse, preview, upload, and download task evidence files stored inside this browser.
+            {t('docs.attachments.subtitle')}
           </p>
         </div>
         <Button
@@ -377,7 +379,7 @@ export function TaskAttachmentsLibraryView({
           }}
           disabled={authorisedTasks.length === 0}
         >
-          Attach File to Task
+          {t('docs.attachments.attachBtn')}
         </Button>
       </div>
 
@@ -385,10 +387,8 @@ export function TaskAttachmentsLibraryView({
       <div className="flex items-start gap-2.5 rounded-lg border border-sage-500/80 bg-sage-100 px-3.5 py-2.5 text-xs text-sage-800">
         <Info className="mt-0.5 h-4 w-4 shrink-0 text-dusad-green-700" aria-hidden="true" />
         <p>
-          <strong className="font-semibold text-sage-900">Local browser storage only:</strong>{' '}
-          Files ≤ 350 KB are saved in <span className="font-medium">LocalStorage</span>; larger
-          files up to 5 MB use browser <span className="font-medium">IndexedDB</span>. Files are
-          never uploaded to a server and are not guaranteed long-term company storage.
+          <strong className="font-semibold text-sage-900">{t('docs.attachments.noticeStrong')}</strong>{' '}
+          {t('docs.attachments.noticeBody')}
         </p>
       </div>
 
@@ -403,25 +403,27 @@ export function TaskAttachmentsLibraryView({
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Surface className="relative overflow-hidden p-4">
           <span aria-hidden="true" className="absolute inset-x-0 top-0 h-[3px] bg-sage-700" />
-          <p className="text-xs font-medium text-sage-700">Total Attachments</p>
+          <p className="text-xs font-medium text-sage-700">{t('docs.attachments.kpiTotal')}</p>
           <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-sage-900">
             {summary.totalFiles}
           </p>
           <p className="mt-0.5 text-[11px] text-sage-700">
-            Across {summary.tasksWithFiles} task{summary.tasksWithFiles === 1 ? '' : 's'}
+            {summary.tasksWithFiles === 1
+              ? t('docs.attachments.kpiAcrossOne')
+              : t('docs.attachments.kpiAcross', { count: summary.tasksWithFiles })}
           </p>
         </Surface>
         <Surface className="relative overflow-hidden p-4">
           <span aria-hidden="true" className="absolute inset-x-0 top-0 h-[3px] bg-brand-lime" />
-          <p className="text-xs font-medium text-sage-700">Total File Size</p>
+          <p className="text-xs font-medium text-sage-700">{t('docs.attachments.kpiSize')}</p>
           <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-sage-900">
             {formatFileSize(summary.totalBytes)}
           </p>
-          <p className="mt-0.5 text-[11px] text-sage-700">Combined metadata size</p>
+          <p className="mt-0.5 text-[11px] text-sage-700">{t('docs.attachments.kpiSizeSub')}</p>
         </Surface>
         <Surface className="relative overflow-hidden p-4">
           <span aria-hidden="true" className="absolute inset-x-0 top-0 h-[3px] bg-brand-green" />
-          <p className="text-xs font-medium text-sage-700">LocalStorage / IndexedDB</p>
+          <p className="text-xs font-medium text-sage-700">{t('docs.attachments.kpiStorage')}</p>
           <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-dusad-green-700">
             {summary.localStorageCount} / {summary.indexedDbCount}
           </p>
@@ -431,12 +433,12 @@ export function TaskAttachmentsLibraryView({
         </Surface>
         <Surface className="relative overflow-hidden p-4">
           <span aria-hidden="true" className="absolute inset-x-0 top-0 h-[3px] bg-dusad-warm-500" />
-          <p className="text-xs font-medium text-sage-700">Metadata Only</p>
+          <p className="text-xs font-medium text-sage-700">{t('docs.attachments.kpiMetadata')}</p>
           <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-dusad-warm-700">
             {summary.metadataCount}
           </p>
           <p className="mt-0.5 text-[11px] text-sage-700">
-            {idbStats.supported ? 'Files > 5 MB cap' : 'IndexedDB unavailable'}
+            {idbStats.supported ? t('docs.attachments.kpiMetaCap') : t('docs.attachments.kpiIdbUnavailable')}
           </p>
         </Surface>
       </div>
@@ -457,7 +459,7 @@ export function TaskAttachmentsLibraryView({
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search filename, task ID, or uploader..."
+              placeholder={t('docs.attachments.searchPlaceholder')}
               className="h-9 w-full rounded-lg border border-sage-500 bg-white pl-9 pr-3 text-xs text-sage-900 placeholder:text-sage-700/70 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
             />
           </div>
@@ -472,7 +474,7 @@ export function TaskAttachmentsLibraryView({
               onChange={(e) => setFileGroup(e.target.value as AttachmentFileGroup)}
               className="h-9 rounded-lg border border-sage-500 bg-white px-2.5 text-xs text-sage-800 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
             >
-              <option value="All">All File Types</option>
+              <option value="All">{t('docs.attachments.allTypes')}</option>
               <option value="Image">Images</option>
               <option value="PDF">PDF</option>
               <option value="Spreadsheet">Spreadsheets / CSV</option>
@@ -489,7 +491,7 @@ export function TaskAttachmentsLibraryView({
               onChange={(e) => setDepartmentId(e.target.value)}
               className="h-9 rounded-lg border border-sage-500 bg-white px-2.5 text-xs text-sage-800 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
             >
-              <option value="All">All Departments</option>
+              <option value="All">{t('docs.attachments.allDepartments')}</option>
               {dataset.departments.map((dept) => (
                 <option key={dept.id} value={dept.id}>
                   {dept.name}
@@ -506,7 +508,7 @@ export function TaskAttachmentsLibraryView({
               onChange={(e) => setStorageKind(e.target.value as AttachmentStorageFilter)}
               className="h-9 rounded-lg border border-sage-500 bg-white px-2.5 text-xs text-sage-800 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
             >
-              <option value="All">All Storage</option>
+              <option value="All">{t('docs.attachments.allStorage')}</option>
               <option value="localstorage">LocalStorage</option>
               <option value="indexeddb">IndexedDB</option>
               <option value="metadata">Metadata only</option>

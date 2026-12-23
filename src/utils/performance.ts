@@ -1,10 +1,12 @@
 import type {
+  CustomDateSelection,
   DemoDataset,
   TaskCategory,
   TaskPriority,
   TaskRecord,
   TaskStatus,
 } from '../types/domain';
+import { matchesCustomDateSelection } from './customDates';
 import { isTaskOverdue, isValidIsoDate } from './dashboard';
 import { isClosedIncompleteTask } from './foundationSchema';
 
@@ -14,7 +16,7 @@ export type PerformanceRouteId =
   | 'perf-department'
   | 'perf-company';
 
-export type PerformanceDateWindow = 'all' | 'this_month' | 'last_30_days';
+export type PerformanceDateWindow = 'all' | 'this_month' | 'last_30_days' | 'custom';
 
 export interface EntityPerformanceMetrics {
   total: number;
@@ -22,6 +24,8 @@ export interface EntityPerformanceMetrics {
   completed: number;
   verifiedApproved: number;
   unverifiedCompleted: number;
+  notChecked: number;
+  earlyCompleted: number;
   onTimeCompleted: number;
   lateCompleted: number;
   overdue: number;
@@ -30,6 +34,7 @@ export interface EntityPerformanceMetrics {
   rejectedIncomplete: number;
   completionRate: number;
   verificationRate: number;
+  earlyRate: number;
   onTimeRate: number;
 }
 
@@ -84,10 +89,14 @@ export function subtractDaysIso(isoDate: string, days: number): string {
 export function filterTasksByPerformanceWindow(
   tasks: TaskRecord[],
   window: PerformanceDateWindow,
-  todayIso: string
+  todayIso: string,
+  customDates?: CustomDateSelection
 ): TaskRecord[] {
   if (window === 'all') {
     return tasks;
+  }
+  if (window === 'custom') {
+    return tasks.filter((t) => matchesCustomDateSelection(t.dueDate, customDates));
   }
   if (window === 'this_month') {
     const prefix = todayIso.slice(0, 7);
@@ -112,6 +121,7 @@ export function computeEntityPerformance(
 ): EntityPerformanceMetrics {
   let completed = 0;
   let verifiedApproved = 0;
+  let earlyCompleted = 0;
   let onTimeCompleted = 0;
   let lateCompleted = 0;
   let completedWithDate = 0;
@@ -133,6 +143,9 @@ export function computeEntityPerformance(
       }
       if (task.completedAt && isValidIsoDate(task.completedAt) && isValidIsoDate(task.dueDate)) {
         completedWithDate += 1;
+        if (task.completedAt < task.dueDate) {
+          earlyCompleted += 1;
+        }
         if (task.completedAt <= task.dueDate) {
           onTimeCompleted += 1;
         } else {
@@ -162,6 +175,8 @@ export function computeEntityPerformance(
     completed,
     verifiedApproved,
     unverifiedCompleted,
+    notChecked: unverifiedCompleted,
+    earlyCompleted,
     onTimeCompleted,
     lateCompleted,
     overdue,
@@ -170,6 +185,8 @@ export function computeEntityPerformance(
     rejectedIncomplete,
     completionRate: total > 0 ? Math.round((completed / total) * 100) : 0,
     verificationRate: completed > 0 ? Math.round((verifiedApproved / completed) * 100) : 0,
+    earlyRate:
+      completedWithDate > 0 ? Math.round((earlyCompleted / completedWithDate) * 100) : 0,
     onTimeRate:
       completedWithDate > 0 ? Math.round((onTimeCompleted / completedWithDate) * 100) : 0,
   };
@@ -189,12 +206,18 @@ export function computeEmployeePerformanceRows(
   todayIso: string,
   options: {
     dateWindow: PerformanceDateWindow;
+    customDates?: CustomDateSelection;
     departmentId?: string;
     query?: string;
     sortBy?: 'completion_desc' | 'overdue_desc' | 'on_time_desc' | 'assigned_desc';
   }
 ): EmployeePerformanceRow[] {
-  const windowedTasks = filterTasksByPerformanceWindow(dataset.tasks, options.dateWindow, todayIso);
+  const windowedTasks = filterTasksByPerformanceWindow(
+    dataset.tasks,
+    options.dateWindow,
+    todayIso,
+    options.customDates
+  );
   const deptById = new Map(dataset.departments.map((d) => [d.id, d.name]));
   const needle = (options.query ?? '').trim().toLowerCase();
 
@@ -259,10 +282,16 @@ export function computeDepartmentPerformanceRows(
   todayIso: string,
   options: {
     dateWindow: PerformanceDateWindow;
+    customDates?: CustomDateSelection;
     sortBy?: 'completion_desc' | 'overdue_desc' | 'open_desc';
   }
 ): DepartmentPerformanceRow[] {
-  const windowedTasks = filterTasksByPerformanceWindow(dataset.tasks, options.dateWindow, todayIso);
+  const windowedTasks = filterTasksByPerformanceWindow(
+    dataset.tasks,
+    options.dateWindow,
+    todayIso,
+    options.customDates
+  );
   const empById = new Map(dataset.employees.map((e) => [e.id, e.name]));
 
   const rows: DepartmentPerformanceRow[] = dataset.departments.map((dept) => {
@@ -315,12 +344,19 @@ function toDistribution<T extends string>(
 export function computeCompanyPerformanceBreakdown(
   dataset: DemoDataset,
   todayIso: string,
-  dateWindow: PerformanceDateWindow
+  dateWindow: PerformanceDateWindow,
+  customDates?: CustomDateSelection
 ): CompanyPerformanceBreakdown {
-  const windowedTasks = filterTasksByPerformanceWindow(dataset.tasks, dateWindow, todayIso);
+  const windowedTasks = filterTasksByPerformanceWindow(
+    dataset.tasks,
+    dateWindow,
+    todayIso,
+    customDates
+  );
   const totals = computeEntityPerformance(windowedTasks, todayIso);
   const departments = computeDepartmentPerformanceRows(dataset, todayIso, {
     dateWindow,
+    customDates,
     sortBy: 'completion_desc',
   });
 
@@ -360,6 +396,7 @@ export function computeCompanyPerformanceBreakdown(
 
   const attentionEmployees = computeEmployeePerformanceRows(dataset, todayIso, {
     dateWindow,
+    customDates,
     sortBy: 'overdue_desc',
   }).filter((row) => row.metrics.overdue > 0 || row.metrics.returned > 0);
 

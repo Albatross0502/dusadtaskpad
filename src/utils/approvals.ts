@@ -1,5 +1,7 @@
 import type {
   ActivityLogRecord,
+  ApprovalStageHistoryEntry,
+  CustomDateSelection,
   DemoDataset,
   EmployeeRecord,
   NotificationRecord,
@@ -8,13 +10,19 @@ import type {
   TaskRecord,
   UserRole,
 } from '../types/domain';
+import type { PermissionMatrix } from './admin';
+import { matchesCustomDateSelection } from './customDates';
 import {
   createClosureEvent,
   extractTimeFromTimestamp,
   isClosedIncompleteTask,
 } from './foundationSchema';
 import { getAuthorisedTasksForRole } from './tasks';
-import { isReviewerForTask } from './taskWorkspace';
+import {
+  getNormalizedApprovalStageIndex,
+  getTaskApprovalChain,
+  isReviewerForTask,
+} from './taskWorkspace';
 
 export type ApprovalRouteId =
   | 'approvals-my-reviews'
@@ -31,6 +39,7 @@ export interface ApprovalQueueFilters {
   departmentId: string;
   priority: 'All' | TaskPriority;
   sortBy: ApprovalSortKey;
+  customDates?: CustomDateSelection;
 }
 
 export interface ApprovalCounts {
@@ -45,12 +54,27 @@ export interface ApprovalCounts {
 export const APPROVAL_ACTION_LABELS = new Set<string>([
   'Submitted for Review',
   'Resubmitted for Review',
+  'Approval Stage Advanced',
   'Approved',
   'Approved & Verified',
   'Returned for Correction',
   'Closed But Incomplete',
   'Rejected / Marked Incomplete',
   'Task Reopened',
+]);
+
+const DECISION_ACTION_LABELS = new Set<string>([
+  'Approval Stage Advanced',
+  'Approved',
+  'Approved & Verified',
+  'Returned for Correction',
+  'Closed But Incomplete',
+  'Rejected / Marked Incomplete',
+]);
+
+const SUBMISSION_ACTION_LABELS = new Set<string>([
+  'Submitted for Review',
+  'Resubmitted for Review',
 ]);
 
 const PRIORITY_RANK: Record<TaskPriority, number> = {
@@ -73,12 +97,16 @@ export function isRejectedIncomplete(task: TaskRecord): boolean {
 export function canRejectOrCloseIncomplete(
   task: TaskRecord,
   role: UserRole,
-  employeeId?: string
+  employeeId?: string,
+  permissionMatrix?: PermissionMatrix
 ): boolean {
   if (isClosedIncompleteTask(task)) {
     return false;
   }
-  if (!isReviewerForTask(task, role, employeeId)) {
+  const allowed = permissionMatrix
+    ? Boolean(permissionMatrix[role]?.reject_incomplete)
+    : isReviewerForTask(task, role, employeeId);
+  if (!allowed) {
     return false;
   }
   return (
@@ -151,6 +179,9 @@ export function filterAndSortApprovalTasks(
     if (filters.priority !== 'All' && task.priority !== filters.priority) {
       return false;
     }
+    if (!matchesCustomDateSelection(task.dueDate, filters.customDates)) {
+      return false;
+    }
     if (needle) {
       const assigneeName = empById.get(task.assigneeId) ?? '';
       const reviewerName = empById.get(task.reviewerId) ?? '';
@@ -178,7 +209,12 @@ export function filterAndSortApprovalTasks(
 
 export function getApprovalHistoryEntries(
   activities: ActivityLogRecord[],
-  filters: { query: string; action: string; departmentId: string }
+  filters: {
+    query: string;
+    action: string;
+    departmentId: string;
+    customDates?: CustomDateSelection;
+  }
 ): ActivityLogRecord[] {
   const needle = filters.query.trim().toLowerCase();
   return activities.filter((entry) => {
@@ -189,6 +225,9 @@ export function getApprovalHistoryEntries(
       return false;
     }
     if (filters.departmentId !== 'all' && entry.departmentId !== filters.departmentId) {
+      return false;
+    }
+    if (!matchesCustomDateSelection(entry.timestamp, filters.customDates)) {
       return false;
     }
     if (needle) {
@@ -211,13 +250,21 @@ export function applyRejectIncompleteTransition(
     reason: string;
     todayIso: string;
     timestamp: string;
+    permissionMatrix?: PermissionMatrix;
   }
 ): { ok: boolean; error?: string; message?: string; dataset: DemoDataset } {
   const existing = dataset.tasks.find((t) => t.id === params.taskId);
   if (!existing) {
     return { ok: false, error: 'Task record not found.', dataset };
   }
-  if (!canRejectOrCloseIncomplete(existing, params.actorRole, params.actorId)) {
+  if (
+    !canRejectOrCloseIncomplete(
+      existing,
+      params.actorRole,
+      params.actorId,
+      params.permissionMatrix
+    )
+  ) {
     return {
       ok: false,
       error: 'Your simulated role cannot reject or close this task as incomplete.',
@@ -235,7 +282,10 @@ export function applyRejectIncompleteTransition(
 
   const stampId = Date.now();
   const closingTime = extractTimeFromTimestamp(params.timestamp);
+  const chain = getTaskApprovalChain(existing);
+  const currentIdx = getNormalizedApprovalStageIndex(existing);
   const priorHistory = existing.closureHistory ?? [];
+  const priorStageHistory = existing.approvalStageHistory ?? [];
   const closureEvent = createClosureEvent({
     id: `CLS-${stampId}-${priorHistory.length + 1}`,
     closedById: params.actorId,
@@ -245,6 +295,16 @@ export function applyRejectIncompleteTransition(
     closureStatus: 'Closed But Incomplete',
     closureReason: cleanReason,
   });
+  const stageEntry: ApprovalStageHistoryEntry = {
+    id: `STG-${stampId}-${priorStageHistory.length + 1}`,
+    stageIndex: currentIdx,
+    stageLabel: chain[currentIdx] ?? 'Reviewer',
+    decision: 'closed_incomplete',
+    actorId: params.actorId,
+    actorName: params.actorName,
+    decidedAt: params.timestamp,
+    note: cleanReason,
+  };
 
   const updated: TaskRecord = {
     ...existing,
@@ -261,6 +321,8 @@ export function applyRejectIncompleteTransition(
     closureStatus: 'Closed But Incomplete',
     closureReason: cleanReason,
     closureHistory: [...priorHistory, closureEvent],
+    currentApprovalStage: currentIdx,
+    approvalStageHistory: [...priorStageHistory, stageEntry],
   };
 
   const nextActivities: ActivityLogRecord[] = [
@@ -327,6 +389,7 @@ export function applyReopenRejectedTransition(
     actorRole: UserRole;
     note?: string;
     timestamp: string;
+    permissionMatrix?: PermissionMatrix;
   }
 ): { ok: boolean; error?: string; message?: string; dataset: DemoDataset } {
   const existing = dataset.tasks.find((t) => t.id === params.taskId);
@@ -336,7 +399,13 @@ export function applyReopenRejectedTransition(
   if (!isClosedIncompleteTask(existing)) {
     return { ok: false, error: 'This task is not marked Closed But Incomplete.', dataset };
   }
-  if (!isReviewerForTask(existing, params.actorRole, params.actorId)) {
+  const canReopen = params.permissionMatrix
+    ? Boolean(
+        params.permissionMatrix[params.actorRole]?.approve_tasks ||
+          params.permissionMatrix[params.actorRole]?.reject_incomplete
+      )
+    : isReviewerForTask(existing, params.actorRole, params.actorId);
+  if (!canReopen) {
     return {
       ok: false,
       error: 'Only an authorised reviewer role can reopen an incomplete closed task.',
@@ -346,6 +415,19 @@ export function applyReopenRejectedTransition(
 
   const cleanNote = (params.note ?? '').trim();
   const stampId = Date.now();
+  const chain = getTaskApprovalChain(existing);
+  const currentIdx = getNormalizedApprovalStageIndex(existing);
+  const priorStageHistory = existing.approvalStageHistory ?? [];
+  const stageEntry: ApprovalStageHistoryEntry = {
+    id: `STG-${stampId}-${priorStageHistory.length + 1}`,
+    stageIndex: currentIdx,
+    stageLabel: chain[currentIdx] ?? 'Reviewer',
+    decision: 'reopened',
+    actorId: params.actorId,
+    actorName: params.actorName,
+    decidedAt: params.timestamp,
+    note: cleanNote || undefined,
+  };
   const updated: TaskRecord = {
     ...existing,
     status: 'In Progress',
@@ -361,6 +443,8 @@ export function applyReopenRejectedTransition(
     closureStatus: undefined,
     closureReason: undefined,
     closureHistory: existing.closureHistory ?? [],
+    currentApprovalStage: 0,
+    approvalStageHistory: [...priorStageHistory, stageEntry],
   };
 
   return {
@@ -398,5 +482,222 @@ export function applyReopenRejectedTransition(
             ]
           : dataset.notifications,
     },
+  };
+}
+
+/* Phase 8 — Multi-Stage Summary, Pending Aging & Reviewer Response-Time Metrics */
+
+export interface StageProgressSummary {
+  current: number; // 1-based active stage
+  total: number;
+  isMultiStage: boolean;
+  activeLabel: string;
+  chain: string[];
+}
+
+export function getStageProgressSummary(task: TaskRecord): StageProgressSummary {
+  const chain = getTaskApprovalChain(task);
+  const idx = getNormalizedApprovalStageIndex(task);
+  return {
+    current: task.verifiedApproved ? chain.length : idx + 1,
+    total: chain.length,
+    isMultiStage: chain.length > 1,
+    activeLabel: chain[idx] ?? chain[0],
+    chain,
+  };
+}
+
+export function parseApprovalTimestampMs(raw: string | undefined): number | null {
+  if (!raw) {
+    return null;
+  }
+  const clean = raw.trim();
+  const fullMatch = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/.exec(clean);
+  if (fullMatch) {
+    const [, y, m, d, hh, mm] = fullMatch;
+    return Date.UTC(Number(y), Number(m) - 1, Number(d), Number(hh), Number(mm));
+  }
+  const dateOnlyMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(clean);
+  if (dateOnlyMatch) {
+    const [, y, m, d] = dateOnlyMatch;
+    return Date.UTC(Number(y), Number(m) - 1, Number(d), 9, 0);
+  }
+  return null;
+}
+
+export function formatTurnaroundHours(hours: number | null): string {
+  if (hours === null || !Number.isFinite(hours) || hours < 0) {
+    return 'Not Available';
+  }
+  if (hours < 1) {
+    return `${Math.max(1, Math.round(hours * 60))}m`;
+  }
+  if (hours < 48) {
+    return `${hours.toFixed(1)}h`;
+  }
+  return `${(hours / 24).toFixed(1)}d`;
+}
+
+export interface PendingWaitInfo {
+  daysWaiting: number;
+  bucket: 'today' | 'normal' | 'aging' | 'unknown';
+}
+
+export function getPendingWaitInfo(task: TaskRecord, todayIso: string): PendingWaitInfo {
+  if (!task.submittedAt) {
+    return { daysWaiting: 0, bucket: 'unknown' };
+  }
+  const subMs = parseApprovalTimestampMs(task.submittedAt);
+  const todayMs = parseApprovalTimestampMs(todayIso);
+  if (subMs === null || todayMs === null) {
+    return { daysWaiting: 0, bucket: 'unknown' };
+  }
+  const diffDays = Math.max(0, Math.round((todayMs - subMs) / (1000 * 60 * 60 * 24)));
+  if (diffDays === 0) {
+    return { daysWaiting: 0, bucket: 'today' };
+  }
+  if (diffDays >= 3) {
+    return { daysWaiting: diffDays, bucket: 'aging' };
+  }
+  return { daysWaiting: diffDays, bucket: 'normal' };
+}
+
+export interface ReviewerMetricRow {
+  reviewerId: string;
+  reviewerName: string;
+  pendingCount: number;
+  overduePendingCount: number;
+  decisionsCount: number;
+  measuredDecisionsCount: number;
+  avgResponseHours: number | null;
+}
+
+export interface ReviewerMetricsSummary {
+  overallAvgHours: number | null;
+  measuredDecisions: number;
+  totalDecisions: number;
+  totalPending: number;
+  overduePending: number;
+  closedIncompleteCount: number;
+  rows: ReviewerMetricRow[];
+}
+
+export function computeReviewerMetrics(
+  dataset: DemoDataset,
+  todayIso: string
+): ReviewerMetricsSummary {
+  const empById = new Map(dataset.employees.map((e) => [e.id, e]));
+  const taskById = new Map(dataset.tasks.map((t) => [t.id, t]));
+
+  // Sort activities chronologically ascending so submissions precede decisions
+  const sortedActivities = [...dataset.activities].sort((a, b) => {
+    const am = parseApprovalTimestampMs(a.timestamp) ?? 0;
+    const bm = parseApprovalTimestampMs(b.timestamp) ?? 0;
+    return am - bm;
+  });
+
+  const lastSubmissionByTask = new Map<string, number>();
+  const durationsByReviewer = new Map<string, number[]>();
+  const decisionCountByReviewer = new Map<string, number>();
+  const allDurations: number[] = [];
+  let totalDecisions = 0;
+
+  for (const entry of sortedActivities) {
+    if (!entry.taskId) {
+      continue;
+    }
+    const ts = parseApprovalTimestampMs(entry.timestamp);
+    if (SUBMISSION_ACTION_LABELS.has(entry.action) && ts !== null) {
+      lastSubmissionByTask.set(entry.taskId, ts);
+      continue;
+    }
+    if (!DECISION_ACTION_LABELS.has(entry.action)) {
+      continue;
+    }
+
+    totalDecisions += 1;
+    decisionCountByReviewer.set(
+      entry.actorId,
+      (decisionCountByReviewer.get(entry.actorId) ?? 0) + 1
+    );
+
+    const task = taskById.get(entry.taskId);
+    const subTs =
+      lastSubmissionByTask.get(entry.taskId) ??
+      parseApprovalTimestampMs(task?.submittedAt);
+
+    if (ts !== null && subTs !== null && ts >= subTs) {
+      const hours = (ts - subTs) / (1000 * 60 * 60);
+      allDurations.push(hours);
+      const list = durationsByReviewer.get(entry.actorId) ?? [];
+      list.push(hours);
+      durationsByReviewer.set(entry.actorId, list);
+    }
+  }
+
+  const pendingByReviewer = new Map<string, number>();
+  const overduePendingByReviewer = new Map<string, number>();
+  let totalPending = 0;
+  let overduePending = 0;
+  let closedIncompleteCount = 0;
+
+  for (const task of dataset.tasks) {
+    if (isClosedIncompleteTask(task)) {
+      closedIncompleteCount += 1;
+      continue;
+    }
+    if (isAwaitingApproval(task)) {
+      totalPending += 1;
+      pendingByReviewer.set(
+        task.reviewerId,
+        (pendingByReviewer.get(task.reviewerId) ?? 0) + 1
+      );
+      if (task.dueDate < todayIso) {
+        overduePending += 1;
+        overduePendingByReviewer.set(
+          task.reviewerId,
+          (overduePendingByReviewer.get(task.reviewerId) ?? 0) + 1
+        );
+      }
+    }
+  }
+
+  const reviewerIds = new Set<string>([
+    ...pendingByReviewer.keys(),
+    ...decisionCountByReviewer.keys(),
+  ]);
+
+  const rows: ReviewerMetricRow[] = Array.from(reviewerIds)
+    .map((reviewerId) => {
+      const durations = durationsByReviewer.get(reviewerId) ?? [];
+      const avg =
+        durations.length > 0
+          ? durations.reduce((sum, h) => sum + h, 0) / durations.length
+          : null;
+      return {
+        reviewerId,
+        reviewerName: empById.get(reviewerId)?.name ?? 'Reviewer',
+        pendingCount: pendingByReviewer.get(reviewerId) ?? 0,
+        overduePendingCount: overduePendingByReviewer.get(reviewerId) ?? 0,
+        decisionsCount: decisionCountByReviewer.get(reviewerId) ?? 0,
+        measuredDecisionsCount: durations.length,
+        avgResponseHours: avg,
+      };
+    })
+    .sort((a, b) => b.pendingCount - a.pendingCount || b.decisionsCount - a.decisionsCount);
+
+  const overallAvgHours =
+    allDurations.length > 0
+      ? allDurations.reduce((sum, h) => sum + h, 0) / allDurations.length
+      : null;
+
+  return {
+    overallAvgHours,
+    measuredDecisions: allDurations.length,
+    totalDecisions,
+    totalPending,
+    overduePending,
+    closedIncompleteCount,
+    rows,
   };
 }

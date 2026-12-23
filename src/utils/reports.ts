@@ -1,5 +1,6 @@
 import type {
   ActivityLogRecord,
+  CustomDateSelection,
   DemoDataset,
   TaskCategory,
   TaskPriority,
@@ -7,6 +8,7 @@ import type {
   TaskStatus,
 } from '../types/domain';
 import { APPROVAL_ACTION_LABELS } from './approvals';
+import { isCustomDateSelectionActive, matchesCustomDateSelection } from './customDates';
 import { isTaskOverdue, isValidIsoDate } from './dashboard';
 import { isClosedIncompleteTask, resolveClosureDisplay } from './foundationSchema';
 import { buildPerformanceCsv } from './performance';
@@ -18,7 +20,14 @@ export type ReportsRouteId =
   | 'reports-overdue'
   | 'reports-approvals';
 
-export type TaskReportPreset = 'all' | 'completed_verified' | 'high_open' | 'submitted';
+export type TaskReportPreset =
+  | 'all'
+  | 'completed_verified'
+  | 'not_checked'
+  | 'closed_incomplete'
+  | 'early_completed'
+  | 'high_open'
+  | 'submitted';
 export type ApprovalReportMode = 'queue' | 'history';
 
 export interface ReportFilters {
@@ -30,6 +39,7 @@ export interface ReportFilters {
   status: 'All' | TaskStatus;
   dateFrom: string;
   dateTo: string;
+  customDates?: CustomDateSelection;
   preset: TaskReportPreset;
   approvalMode: ApprovalReportMode;
 }
@@ -97,8 +107,35 @@ export function filterTasksForReport(
       if (filters.dateTo && task.dueDate > filters.dateTo) {
         return false;
       }
+      if (
+        isCustomDateSelectionActive(filters.customDates) &&
+        !matchesCustomDateSelection(task.dueDate, filters.customDates)
+      ) {
+        return false;
+      }
       if (filters.preset === 'completed_verified') {
-        if (!(task.status === 'Completed' && task.verifiedApproved)) {
+        if (!(task.status === 'Completed' && task.verifiedApproved && !isClosedIncompleteTask(task))) {
+          return false;
+        }
+      } else if (filters.preset === 'not_checked') {
+        if (!(task.status === 'Completed' && !task.verifiedApproved && !isClosedIncompleteTask(task))) {
+          return false;
+        }
+      } else if (filters.preset === 'closed_incomplete') {
+        if (!isClosedIncompleteTask(task)) {
+          return false;
+        }
+      } else if (filters.preset === 'early_completed') {
+        if (
+          !(
+            task.status === 'Completed' &&
+            !isClosedIncompleteTask(task) &&
+            task.completedAt &&
+            isValidIsoDate(task.completedAt) &&
+            isValidIsoDate(task.dueDate) &&
+            task.completedAt < task.dueDate
+          )
+        ) {
           return false;
         }
       } else if (filters.preset === 'high_open') {
@@ -222,6 +259,12 @@ export function getApprovalLogReportRows(
       if (filters.dateTo && dateOnly > filters.dateTo) {
         return false;
       }
+      if (
+        isCustomDateSelectionActive(filters.customDates) &&
+        !matchesCustomDateSelection(dateOnly, filters.customDates)
+      ) {
+        return false;
+      }
       if (q) {
         const hay = `${act.taskId ?? ''} ${act.actorName} ${act.action} ${act.detail}`.toLowerCase();
         if (!hay.includes(q)) {
@@ -234,11 +277,15 @@ export function getApprovalLogReportRows(
     .sort((a, b) => b.timestamp.localeCompare(a.timestamp));
 }
 
-export function buildTasksCsv(dataset: DemoDataset, tasks: TaskRecord[]): string {
+export function buildTasksTableMatrix(
+  dataset: DemoDataset,
+  tasks: TaskRecord[],
+  customHeaders?: string[]
+): { headers: string[]; rows: (string | number)[][] } {
   const deptMap = new Map(dataset.departments.map((d) => [d.id, d.name]));
   const empMap = new Map(dataset.employees.map((e) => [e.id, e.name]));
 
-  const headers = [
+  const defaultHeaders = [
     'Task ID',
     'Title',
     'Department',
@@ -247,6 +294,7 @@ export function buildTasksCsv(dataset: DemoDataset, tasks: TaskRecord[]): string
     'Priority',
     'Status',
     'Verified Approved',
+    'Timeliness',
     'Assignee',
     'Reviewer',
     'Start Date',
@@ -260,8 +308,16 @@ export function buildTasksCsv(dataset: DemoDataset, tasks: TaskRecord[]): string
     'Closure Reason',
   ];
 
-  const rows = tasks.map((t) => {
+  const rows: (string | number)[][] = tasks.map((t) => {
     const closure = resolveClosureDisplay(t);
+    let timeliness = '';
+    if (isClosedIncompleteTask(t)) {
+      timeliness = 'Closed But Incomplete';
+    } else if (t.status === 'Completed' && t.completedAt && isValidIsoDate(t.completedAt) && isValidIsoDate(t.dueDate)) {
+      if (t.completedAt < t.dueDate) timeliness = 'Early';
+      else if (t.completedAt === t.dueDate) timeliness = 'On Time';
+      else timeliness = 'Late';
+    }
     return [
       t.id,
       t.title,
@@ -270,7 +326,8 @@ export function buildTasksCsv(dataset: DemoDataset, tasks: TaskRecord[]): string
       t.category,
       t.priority,
       t.status,
-      t.verifiedApproved ? 'Yes' : 'No',
+      t.status === 'Completed' ? (t.verifiedApproved ? 'Yes' : 'Not Checked') : 'No',
+      timeliness,
       empMap.get(t.assigneeId) ?? t.assigneeId,
       empMap.get(t.reviewerId) ?? t.reviewerId,
       t.startDate,
@@ -285,11 +342,23 @@ export function buildTasksCsv(dataset: DemoDataset, tasks: TaskRecord[]): string
     ];
   });
 
+  return { headers: customHeaders ?? defaultHeaders, rows };
+}
+
+export function buildTasksCsv(
+  dataset: DemoDataset,
+  tasks: TaskRecord[],
+  customHeaders?: string[]
+): string {
+  const { headers, rows } = buildTasksTableMatrix(dataset, tasks, customHeaders);
   return buildPerformanceCsv(headers, rows);
 }
 
-export function buildOverdueCsv(rows: OverdueReportRow[]): string {
-  const headers = [
+export function buildOverdueMatrix(
+  rows: OverdueReportRow[],
+  customHeaders?: string[]
+): { headers: string[]; rows: (string | number)[][] } {
+  const headers = customHeaders ?? [
     'Task ID',
     'Title',
     'Department',
@@ -301,10 +370,9 @@ export function buildOverdueCsv(rows: OverdueReportRow[]): string {
     'Days Overdue',
     'Progress %',
   ];
-
-  return buildPerformanceCsv(
+  return {
     headers,
-    rows.map((r) => [
+    rows: rows.map((r) => [
       r.task.id,
       r.task.title,
       r.departmentName,
@@ -315,12 +383,20 @@ export function buildOverdueCsv(rows: OverdueReportRow[]): string {
       r.task.dueDate,
       r.daysOverdue,
       r.task.progressPercent,
-    ])
-  );
+    ]),
+  };
 }
 
-export function buildApprovalQueueCsv(rows: ApprovalQueueReportRow[]): string {
-  const headers = [
+export function buildOverdueCsv(rows: OverdueReportRow[], customHeaders?: string[]): string {
+  const matrix = buildOverdueMatrix(rows, customHeaders);
+  return buildPerformanceCsv(matrix.headers, matrix.rows);
+}
+
+export function buildApprovalQueueMatrix(
+  rows: ApprovalQueueReportRow[],
+  customHeaders?: string[]
+): { headers: string[]; rows: (string | number)[][] } {
+  const headers = customHeaders ?? [
     'Task ID',
     'Title',
     'Department',
@@ -339,9 +415,9 @@ export function buildApprovalQueueCsv(rows: ApprovalQueueReportRow[]): string {
     'Return / Closure Reason',
   ];
 
-  return buildPerformanceCsv(
+  return {
     headers,
-    rows.map((r) => {
+    rows: rows.map((r) => {
       const closure = resolveClosureDisplay(r.task);
       return [
         r.task.id,
@@ -361,16 +437,35 @@ export function buildApprovalQueueCsv(rows: ApprovalQueueReportRow[]): string {
         closure?.status ?? '',
         closure?.closureReason || r.task.rejectedReason || r.task.returnReason || '',
       ];
-    })
-  );
+    }),
+  };
 }
 
-export function buildApprovalHistoryCsv(activities: ActivityLogRecord[]): string {
-  const headers = ['Timestamp', 'Task ID', 'Action', 'Actor', 'Detail'];
-  return buildPerformanceCsv(
+export function buildApprovalQueueCsv(
+  rows: ApprovalQueueReportRow[],
+  customHeaders?: string[]
+): string {
+  const matrix = buildApprovalQueueMatrix(rows, customHeaders);
+  return buildPerformanceCsv(matrix.headers, matrix.rows);
+}
+
+export function buildApprovalHistoryMatrix(
+  activities: ActivityLogRecord[],
+  customHeaders?: string[]
+): { headers: string[]; rows: (string | number)[][] } {
+  const headers = customHeaders ?? ['Timestamp', 'Task ID', 'Action', 'Actor', 'Detail'];
+  return {
     headers,
-    activities.map((a) => [a.timestamp, a.taskId ?? '', a.action, a.actorName, a.detail])
-  );
+    rows: activities.map((a) => [a.timestamp, a.taskId ?? '', a.action, a.actorName, a.detail]),
+  };
+}
+
+export function buildApprovalHistoryCsv(
+  activities: ActivityLogRecord[],
+  customHeaders?: string[]
+): string {
+  const matrix = buildApprovalHistoryMatrix(activities, customHeaders);
+  return buildPerformanceCsv(matrix.headers, matrix.rows);
 }
 
 export function downloadUtf8Csv(filename: string, csv: string): void {

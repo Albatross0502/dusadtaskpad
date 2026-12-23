@@ -3,11 +3,13 @@ import type {
   RecurrenceFrequency,
   RecurringTemplateRecord,
   TaskCategory,
+  TaskPriority,
   TaskRecord,
   TaskStatus,
+  TaskTemplateRecord,
 } from '../types/domain';
 import { isValidIsoDate } from './dashboard';
-import { generateNextTaskNumber } from './tasks';
+import { generateNextTaskNumber, type TaskFormInput } from './tasks';
 import type { TaskWorkflowAction } from './taskWorkspace';
 
 export const TASK_BOARD_COLUMNS: TaskStatus[] = [
@@ -23,6 +25,7 @@ export const TASK_BOARD_COLUMNS: TaskStatus[] = [
 
 export interface RecurringTemplateInput {
   title: string;
+  description?: string;
   departmentId: string;
   subDepartment: string;
   assigneeId: string;
@@ -179,10 +182,13 @@ export function generateTaskFromTemplate(
   const assignee = dataset.employees.find((e) => e.id === template.assigneeId);
   const reviewerId = assignee?.managerId ?? params.actorId;
 
+  const customNote = template.description?.trim();
   const newTask: TaskRecord = {
     id: newTaskId,
     title: template.title,
-    instructions: `Generated from recurring template ${template.id} (${template.frequency}). Complete deliverables and submit before ${template.nextOccurrence} at ${template.dueTime}.`,
+    instructions: customNote
+      ? `${customNote}\n\nGenerated from recurring template ${template.id} (${template.frequency}).`
+      : `Generated from recurring template ${template.id} (${template.frequency}). Complete deliverables and submit before ${template.nextOccurrence} at ${template.dueTime}.`,
     departmentId: template.departmentId,
     subDepartment: template.subDepartment,
     category: template.category,
@@ -365,4 +371,432 @@ export function getValidBoardDestinations(fromStatus: TaskStatus): TaskStatus[] 
   return TASK_BOARD_COLUMNS.filter(
     (col) => col !== fromStatus && getBoardTransitionAction(fromStatus, col) !== null
   );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Phase 7 — Schedule Previews & Reusable Task Template Library (B-05)        */
+/* -------------------------------------------------------------------------- */
+
+export interface OccurrencePreviewItem {
+  index: number;
+  isoDate: string;
+  alreadyExists: boolean;
+  existingTaskId?: string;
+}
+
+/**
+ * Projects the next `count` occurrence dates starting at `startIso` using
+ * month-end and leap-year clamping, flagging dates where a task already exists
+ * for the given recurring template.
+ */
+export function previewNextOccurrences(
+  startIso: string,
+  frequency: RecurrenceFrequency,
+  count = 5,
+  existingTasks: TaskRecord[] = [],
+  templateId?: string
+): OccurrencePreviewItem[] {
+  if (!isValidIsoDate(startIso) || count <= 0) {
+    return [];
+  }
+  const safeCount = Math.min(Math.max(Math.floor(count), 1), 12);
+  const items: OccurrencePreviewItem[] = [];
+  let cursor = startIso;
+
+  for (let i = 0; i < safeCount; i++) {
+    const match = templateId
+      ? existingTasks.find(
+          (t) => t.recurringTemplateId === templateId && t.dueDate === cursor
+        )
+      : undefined;
+    items.push({
+      index: i + 1,
+      isoDate: cursor,
+      alreadyExists: Boolean(match),
+      existingTaskId: match?.id,
+    });
+    cursor = advanceOccurrenceDate(cursor, frequency);
+  }
+  return items;
+}
+
+export function getGeneratedTasksForTemplate(
+  tasks: TaskRecord[],
+  templateId: string
+): TaskRecord[] {
+  return tasks
+    .filter((t) => t.recurringTemplateId === templateId)
+    .sort((a, b) => b.dueDate.localeCompare(a.dueDate));
+}
+
+export function addDaysIso(isoDate: string, days: number): string {
+  if (!isValidIsoDate(isoDate)) {
+    return isoDate;
+  }
+  const [year, monthIndex, day] = parseIsoParts(isoDate);
+  const safeDays = Number.isFinite(days) ? Math.trunc(days) : 0;
+  return formatIsoParts(year, monthIndex, day + safeDays);
+}
+
+export interface TaskTemplateInput {
+  title: string;
+  instructions: string;
+  departmentId: string;
+  subDepartment: string;
+  category: TaskCategory;
+  taskType: string;
+  priority: TaskPriority;
+  defaultAssigneeId: string;
+  defaultReviewerId: string;
+  defaultDueTime: string;
+  defaultOffsetDays: number;
+  approvalChain: string[];
+  requiredEvidence: string;
+  checklistNote: string;
+  active: boolean;
+}
+
+export interface TaskTemplateErrors {
+  title?: string;
+  instructions?: string;
+  departmentId?: string;
+  defaultAssigneeId?: string;
+  defaultReviewerId?: string;
+  defaultDueTime?: string;
+  defaultOffsetDays?: string;
+}
+
+export function validateTaskTemplateForm(input: TaskTemplateInput): TaskTemplateErrors {
+  const errors: TaskTemplateErrors = {};
+  const title = input.title.trim();
+  if (!title) {
+    errors.title = 'Template title is required.';
+  } else if (title.length < 4) {
+    errors.title = 'Template title must be at least 4 characters.';
+  } else if (title.length > 120) {
+    errors.title = 'Template title must not exceed 120 characters.';
+  }
+  if (!input.instructions.trim()) {
+    errors.instructions = 'Default instructions are required.';
+  }
+  if (!input.departmentId) {
+    errors.departmentId = 'Select a department.';
+  }
+  if (!input.defaultAssigneeId) {
+    errors.defaultAssigneeId = 'Select a default assignee.';
+  }
+  if (!input.defaultReviewerId) {
+    errors.defaultReviewerId = 'Select a default reviewer.';
+  }
+  if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(input.defaultDueTime)) {
+    errors.defaultDueTime = 'Enter a valid time (HH:MM).';
+  }
+  if (
+    !Number.isFinite(input.defaultOffsetDays) ||
+    input.defaultOffsetDays < 0 ||
+    input.defaultOffsetDays > 365
+  ) {
+    errors.defaultOffsetDays = 'Offset days must be between 0 and 365.';
+  }
+  return errors;
+}
+
+export function generateNextTaskTemplateId(existing: TaskTemplateRecord[]): string {
+  let maxNum = 0;
+  for (const tpl of existing) {
+    const match = /^TPL-(\d+)$/.exec(tpl.id);
+    if (match) {
+      const n = Number(match[1]);
+      if (n > maxNum) {
+        maxNum = n;
+      }
+    }
+  }
+  return `TPL-${String(maxNum + 1).padStart(3, '0')}`;
+}
+
+export function createDefaultTaskTemplates(updatedAt = '2026-12-21 09:00'): TaskTemplateRecord[] {
+  return [
+    {
+      id: 'TPL-001',
+      title: 'Supplier Invoice 3-Way Match Verification',
+      instructions:
+        'Cross-check Purchase Order (PO), Goods Receipt Note (GRN), and vendor tax invoice before approving payout batch.',
+      departmentId: 'dept-acc',
+      subDepartment: 'Purchase',
+      category: 'Other',
+      taskType: 'Audit',
+      priority: 'High',
+      defaultAssigneeId: 'emp-008',
+      defaultReviewerId: 'emp-003',
+      defaultDueTime: '17:00',
+      defaultOffsetDays: 2,
+      approvalChain: ['Department Manager'],
+      requiredEvidence: 'File / Report Upload',
+      checklistNote: '1. Verify PO rate vs invoice  2. Match GRN qty  3. Check GSTIN & HSN code',
+      active: true,
+      usageCount: 2,
+      createdById: 'emp-003',
+      updatedAt,
+    },
+    {
+      id: 'TPL-002',
+      title: 'Packaging Line Sanitation & Hygiene Sign-Off',
+      instructions:
+        'Inspect packaging floor cleanliness, SS contact surfaces, and cold-room temperature sheet before batch start.',
+      departmentId: 'dept-qty',
+      category: 'Daily',
+      taskType: 'Compliance',
+      priority: 'Medium',
+      defaultAssigneeId: 'emp-005',
+      defaultReviewerId: 'emp-006',
+      defaultDueTime: '14:00',
+      defaultOffsetDays: 0,
+      approvalChain: ['Team Leader', 'Authorised Reviewer'],
+      requiredEvidence: 'Checklist Confirmation',
+      checklistNote: '1. Floor & drain clean  2. Operator PPE check  3. Temp log signed',
+      active: true,
+      usageCount: 1,
+      createdById: 'emp-006',
+      updatedAt,
+    },
+    {
+      id: 'TPL-003',
+      title: 'New Machine Preventive Maintenance Request',
+      instructions:
+        'Record machine downtime symptom, spare parts needed, safety lockout confirmation, and post-repair trial check.',
+      departmentId: 'dept-prd',
+      category: 'Other',
+      taskType: 'Maintenance',
+      priority: 'High',
+      defaultAssigneeId: 'emp-009',
+      defaultReviewerId: 'emp-004',
+      defaultDueTime: '18:00',
+      defaultOffsetDays: 1,
+      approvalChain: ['Team Leader', 'Department Manager'],
+      requiredEvidence: 'Photo Evidence',
+      checklistNote: '1. Power lockout verified  2. Spare part issued  3. 15-min trial run OK',
+      active: true,
+      usageCount: 0,
+      createdById: 'emp-004',
+      updatedAt,
+    },
+    {
+      id: 'TPL-004',
+      title: 'Overdue Distributor Payment Follow-Up Note',
+      instructions:
+        'Contact assigned overdue distributor, confirm ledger balance, capture promised payment date, and escalate disputes.',
+      departmentId: 'dept-acc',
+      subDepartment: 'Audit / Dues',
+      category: 'Weekly',
+      taskType: 'Follow-up',
+      priority: 'Medium',
+      defaultAssigneeId: 'emp-007',
+      defaultReviewerId: 'emp-003',
+      defaultDueTime: '16:30',
+      defaultOffsetDays: 3,
+      approvalChain: ['Department Manager'],
+      requiredEvidence: 'Written Summary',
+      checklistNote: '1. Share statement copy  2. Log commitment date  3. Flag disputed bills',
+      active: true,
+      usageCount: 0,
+      createdById: 'emp-003',
+      updatedAt,
+    },
+  ];
+}
+
+export function getTaskTemplatesList(dataset: DemoDataset): TaskTemplateRecord[] {
+  return Array.isArray(dataset.taskTemplates)
+    ? dataset.taskTemplates
+    : createDefaultTaskTemplates();
+}
+
+export function buildTaskFormInputFromTemplate(
+  template: TaskTemplateRecord,
+  options: {
+    todayIso: string;
+    overrideAssigneeId?: string;
+    overrideReviewerId?: string;
+    overrideDueDate?: string;
+    overrideDueTime?: string;
+  }
+): TaskFormInput {
+  const dueDate =
+    options.overrideDueDate && isValidIsoDate(options.overrideDueDate)
+      ? options.overrideDueDate
+      : addDaysIso(options.todayIso, template.defaultOffsetDays);
+
+  return {
+    title: template.title,
+    instructions: template.instructions,
+    departmentId: template.departmentId,
+    subDepartment: template.subDepartment ?? '',
+    category: template.category,
+    taskType: template.taskType,
+    priority: template.priority,
+    startDate: options.todayIso <= dueDate ? options.todayIso : dueDate,
+    dueDate,
+    dueTime: options.overrideDueTime || template.defaultDueTime,
+    assignmentModel: 'single',
+    assigneeId: options.overrideAssigneeId || template.defaultAssigneeId,
+    additionalAssigneeIds: [],
+    reviewerId: options.overrideReviewerId || template.defaultReviewerId,
+    approvalChain: template.approvalChain.length > 0 ? [...template.approvalChain] : ['Department Manager'],
+    recurrenceFrequency: 'None',
+    requiredEvidence: template.requiredEvidence || 'Written Summary',
+    attachmentMeta: null,
+    notes: template.checklistNote ? `Checklist: ${template.checklistNote}` : '',
+  };
+}
+
+export function generateTaskFromReusableTemplate(
+  dataset: DemoDataset,
+  params: {
+    templateId: string;
+    actorId: string;
+    actorName: string;
+    todayIso: string;
+    timestamp: string;
+    overrideAssigneeId?: string;
+    overrideReviewerId?: string;
+    overrideDueDate?: string;
+    overrideDueTime?: string;
+    allowDuplicateSameDay?: boolean;
+  }
+): {
+  ok: boolean;
+  error?: string;
+  dataset: DemoDataset;
+  createdTaskId?: string;
+} {
+  const currentList = getTaskTemplatesList(dataset);
+  const template = currentList.find((t) => t.id === params.templateId);
+  if (!template) {
+    return { ok: false, error: 'Task template not found.', dataset };
+  }
+  if (!template.active) {
+    return {
+      ok: false,
+      error: `${template.id} is paused. Resume the template before creating a task.`,
+      dataset,
+    };
+  }
+
+  const targetDept = dataset.departments.find((d) => d.id === template.departmentId);
+  if (targetDept && !targetDept.active) {
+    return {
+      ok: false,
+      error: `Department "${targetDept.name}" is restricted and cannot receive new tasks. Update the template department first.`,
+      dataset,
+    };
+  }
+
+  const formInput = buildTaskFormInputFromTemplate(template, {
+    todayIso: params.todayIso,
+    overrideAssigneeId: params.overrideAssigneeId,
+    overrideReviewerId: params.overrideReviewerId,
+    overrideDueDate: params.overrideDueDate,
+    overrideDueTime: params.overrideDueTime,
+  });
+
+  if (!isValidIsoDate(formInput.dueDate)) {
+    return { ok: false, error: 'Enter a valid due date (YYYY-MM-DD).', dataset };
+  }
+  if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(formInput.dueTime)) {
+    return { ok: false, error: 'Enter a valid due time (HH:MM).', dataset };
+  }
+
+  if (!params.allowDuplicateSameDay) {
+    const duplicate = dataset.tasks.find(
+      (t) =>
+        t.sourceTemplateId === template.id &&
+        t.dueDate === formInput.dueDate &&
+        t.assigneeId === formInput.assigneeId &&
+        t.status !== 'Completed' &&
+        t.status !== 'Closed But Incomplete'
+    );
+    if (duplicate) {
+      return {
+        ok: false,
+        error: `Duplicate prevented: ${duplicate.id} was already created from ${template.id} for this assignee due ${formInput.dueDate}.`,
+        dataset,
+      };
+    }
+  }
+
+  const nextTaskNum = generateNextTaskNumber(dataset.tasks);
+  const newTaskId = `TSK-${nextTaskNum}`;
+
+  const newTask: TaskRecord = {
+    id: newTaskId,
+    title: formInput.title,
+    instructions: formInput.instructions,
+    departmentId: formInput.departmentId,
+    subDepartment: formInput.subDepartment || undefined,
+    category: formInput.category,
+    taskType: formInput.taskType,
+    priority: formInput.priority,
+    status: 'Assigned',
+    assignmentModel: 'single',
+    creatorId: params.actorId,
+    assigneeId: formInput.assigneeId,
+    additionalAssigneeIds: [],
+    reviewerId: formInput.reviewerId,
+    approvalChain: formInput.approvalChain,
+    recurrenceFrequency: 'None',
+    requiredEvidence: formInput.requiredEvidence,
+    attachmentMeta: null,
+    attachments: [],
+    notes: formInput.notes || undefined,
+    startDate: formInput.startDate,
+    dueDate: formInput.dueDate,
+    dueTime: formInput.dueTime,
+    verifiedApproved: false,
+    progressPercent: 0,
+    closureHistory: [],
+    editHistory: [],
+    sourceTemplateId: template.id,
+  };
+
+  const stamp = Date.now();
+  return {
+    ok: true,
+    createdTaskId: newTaskId,
+    dataset: {
+      ...dataset,
+      tasks: [newTask, ...dataset.tasks],
+      taskTemplates: currentList.map((t) =>
+        t.id === template.id ? { ...t, usageCount: t.usageCount + 1 } : t
+      ),
+      activities: [
+        {
+          id: `ACT-${stamp}`,
+          taskId: newTaskId,
+          actorId: params.actorId,
+          actorName: params.actorName,
+          departmentId: template.departmentId,
+          action: 'Task Created from Template',
+          detail: `Created ${newTaskId} from reusable template ${template.id}: ${template.title} (due ${formInput.dueDate} ${formInput.dueTime}).`,
+          timestamp: params.timestamp,
+        },
+        ...dataset.activities,
+      ],
+      notifications:
+        formInput.assigneeId !== params.actorId
+          ? [
+              {
+                id: `NTF-${stamp}`,
+                userId: formInput.assigneeId,
+                category: 'Task assigned',
+                message: `New task ${newTaskId} created from template ${template.id}: ${template.title} (due ${formInput.dueDate}).`,
+                taskId: newTaskId,
+                read: false,
+                createdAt: params.timestamp,
+              },
+              ...dataset.notifications,
+            ]
+          : dataset.notifications,
+    },
+  };
 }

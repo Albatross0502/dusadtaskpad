@@ -1,13 +1,23 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Search } from 'lucide-react';
+import { useLanguage } from '../../contexts/LanguageContext';
 import type {
+  CustomDateSelection,
   DemoDataset,
   DemoUser,
   TaskPriority,
   TaskRecord,
   TaskStatus,
 } from '../../types/domain';
+import type { PermissionMatrix } from '../../utils/admin';
+import {
+  createEmptyCustomDateSelection,
+  isCustomDateSelectionActive,
+  matchesCustomDateSelection,
+} from '../../utils/customDates';
 import { isTaskOverdue } from '../../utils/dashboard';
+import { isClosedIncompleteTask } from '../../utils/foundationSchema';
+import { getTaskPriorityLabel, getTaskStatusLabel } from '../../utils/i18n';
 import {
   TASK_BOARD_COLUMNS,
   getBoardTransitionAction,
@@ -15,6 +25,7 @@ import {
 } from '../../utils/planning';
 import { canPerformWorkflowAction, type TaskWorkflowAction } from '../../utils/taskWorkspace';
 import { Button } from '../ui/Button';
+import { CustomDateFilter } from '../ui/CustomDateFilter';
 import { useEscapeKey } from '../ui/Modal';
 import { Surface } from '../ui/StateDisplay';
 import { PriorityText } from '../dashboards/DashboardShared';
@@ -25,6 +36,8 @@ interface StatusBoardViewProps {
   currentUser: DemoUser;
   actorId: string;
   todayIso: string;
+  permissionMatrix?: PermissionMatrix;
+  allowMultiLevelApproval?: boolean;
   onViewTask: (task: TaskRecord) => void;
   onWorkflowAction: (taskId: string, action: TaskWorkflowAction, note: string) => void;
 }
@@ -46,12 +59,18 @@ export function StatusBoardView({
   currentUser,
   actorId,
   todayIso,
+  permissionMatrix,
+  allowMultiLevelApproval = true,
   onViewTask,
   onWorkflowAction,
 }: StatusBoardViewProps) {
+  const { language, t } = useLanguage();
   const [searchQuery, setSearchQuery] = useState('');
   const [departmentFilter, setDepartmentFilter] = useState('all');
   const [priorityFilter, setPriorityFilter] = useState<'All' | TaskPriority>('All');
+  const [customDates, setCustomDates] = useState<CustomDateSelection>(() =>
+    createEmptyCustomDateSelection()
+  );
   const [pendingReturn, setPendingReturn] = useState<{ task: TaskRecord; action: TaskWorkflowAction } | null>(null);
 
   useEscapeKey(Boolean(pendingReturn), () => setPendingReturn(null));
@@ -77,31 +96,40 @@ export function StatusBoardView({
   const hasFilters =
     Boolean(searchQuery.trim()) ||
     effectiveDepartmentFilter !== 'all' ||
-    priorityFilter !== 'All';
+    priorityFilter !== 'All' ||
+    isCustomDateSelectionActive(customDates);
 
   const empName = useMemo(
     () => new Map(dataset.employees.map((e) => [e.id, e.name])),
     [dataset.employees]
   );
 
+  const workflowOptions = useMemo(
+    () => ({ permissionMatrix, allowMultiLevelApproval }),
+    [permissionMatrix, allowMultiLevelApproval]
+  );
+
   const filteredTasks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return authorisedTasks.filter((t) => {
-      if (effectiveDepartmentFilter !== 'all' && t.departmentId !== effectiveDepartmentFilter) {
+    return authorisedTasks.filter((task) => {
+      if (effectiveDepartmentFilter !== 'all' && task.departmentId !== effectiveDepartmentFilter) {
         return false;
       }
-      if (priorityFilter !== 'All' && t.priority !== priorityFilter) {
+      if (priorityFilter !== 'All' && task.priority !== priorityFilter) {
+        return false;
+      }
+      if (!matchesCustomDateSelection(task.dueDate, customDates)) {
         return false;
       }
       if (q) {
-        const assignee = empName.get(t.assigneeId) ?? '';
-        if (!`${t.id} ${t.title} ${assignee}`.toLowerCase().includes(q)) {
+        const assignee = empName.get(task.assigneeId) ?? '';
+        if (!`${task.id} ${task.title} ${assignee}`.toLowerCase().includes(q)) {
           return false;
         }
       }
       return true;
     });
-  }, [authorisedTasks, effectiveDepartmentFilter, priorityFilter, searchQuery, empName]);
+  }, [authorisedTasks, effectiveDepartmentFilter, priorityFilter, customDates, searchQuery, empName]);
 
   function handleMove(task: TaskRecord, targetStatus: TaskStatus) {
     const action = getBoardTransitionAction(task.status, targetStatus);
@@ -123,7 +151,7 @@ export function StatusBoardView({
       return;
     }
     if (!returnReason.trim()) {
-      setReturnError('A clear return reason is required when moving a task to Changes Requested.');
+      setReturnError(t('board.returnError'));
       return;
     }
     onWorkflowAction(pendingReturn.task.id, pendingReturn.action, returnReason.trim());
@@ -132,20 +160,26 @@ export function StatusBoardView({
     setReturnError(null);
   }
 
+  function resetAllFilters() {
+    setSearchQuery('');
+    setDepartmentFilter('all');
+    setPriorityFilter('All');
+    setCustomDates(createEmptyCustomDateSelection());
+  }
+
   return (
     <div className="flex flex-col gap-5">
       <div>
         <p className="text-xs font-semibold uppercase tracking-wide text-dusad-green-700">
-          7-Column Workflow Board · {filteredTasks.length}{' '}
-          {filteredTasks.length === 1 ? 'task' : 'tasks'} shown
+          {filteredTasks.length === 1
+            ? t('board.eyebrowOne')
+            : t('board.eyebrow', { count: filteredTasks.length })}
         </p>
         <h2 className="mt-0.5 font-display text-xl font-semibold text-sage-900">
-          Status Board
+          {t('board.title')}
         </h2>
         <p className="mt-1 text-sm text-sage-700">
-          Transitions enforce workflow rules and simulated permissions for{' '}
-          <strong className="text-sage-900">{currentUser.roleLabel}</strong>. Moving to Changes
-          Requested requires a return reason.
+          {t('board.subtitle', { role: currentUser.roleLabel })}
         </p>
       </div>
 
@@ -154,7 +188,7 @@ export function StatusBoardView({
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div className="relative lg:col-span-2">
             <label htmlFor="board-search" className="sr-only">
-              Search status board tasks
+              {t('board.searchLabel')}
             </label>
             <Search
               className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-sage-700"
@@ -165,17 +199,17 @@ export function StatusBoardView({
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search by ID, title, or assignee..."
+              placeholder={t('board.searchPlaceholder')}
               className="h-9 w-full rounded-lg border border-sage-500 bg-sage-100 pl-9 pr-3 text-xs text-sage-900 placeholder:text-sage-700/80 transition-colors focus:border-brand-green focus:bg-white focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none"
             />
           </div>
           <select
-            aria-label="Filter board by department"
+            aria-label={t('board.allDepartments')}
             value={effectiveDepartmentFilter}
             onChange={(e) => setDepartmentFilter(e.target.value)}
             className="h-9 rounded-lg border border-sage-500 bg-white px-2.5 text-xs text-sage-900 transition-colors focus:border-brand-green focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none"
           >
-            <option value="all">All Departments</option>
+            <option value="all">{t('board.allDepartments')}</option>
             {dataset.departments.map((d) => (
               <option key={d.id} value={d.id}>
                 {d.name}
@@ -183,54 +217,64 @@ export function StatusBoardView({
             ))}
           </select>
           <select
-            aria-label="Filter board by priority"
+            aria-label={t('board.allPriorities')}
             value={priorityFilter}
             onChange={(e) => setPriorityFilter(e.target.value as 'All' | TaskPriority)}
             className="h-9 rounded-lg border border-sage-500 bg-white px-2.5 text-xs text-sage-900 transition-colors focus:border-brand-green focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none"
           >
-            <option value="All">All Priorities</option>
-            <option value="High">High</option>
-            <option value="Medium">Medium</option>
-            <option value="Low">Low</option>
+            <option value="All">{t('board.allPriorities')}</option>
+            {(['High', 'Medium', 'Low'] as TaskPriority[]).map((p) => (
+              <option key={p} value={p}>
+                {getTaskPriorityLabel(language, p)}
+              </option>
+            ))}
           </select>
         </div>
-        {hasFilters && (
-          <div className="mt-3 flex items-center justify-between border-t border-sage-300/80 pt-3 text-xs text-sage-700">
-            <span>
-              Filters active · {filteredTasks.length}{' '}
-              {filteredTasks.length === 1 ? 'task' : 'tasks'} shown
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                setSearchQuery('');
-                setDepartmentFilter('all');
-                setPriorityFilter('All');
-              }}
-              className="font-medium text-dusad-green-700 hover:underline"
-            >
-              Reset filters
-            </button>
-          </div>
-        )}
+
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-sage-300/80 pt-3">
+          <CustomDateFilter
+            idPrefix="board-custom-dates"
+            value={customDates}
+            onApply={setCustomDates}
+            onReset={() => setCustomDates(createEmptyCustomDateSelection())}
+          />
+          {hasFilters && (
+            <div className="flex items-center gap-3 text-xs text-sage-700">
+              <span>
+                {filteredTasks.length === 1
+                  ? t('board.filtersActiveOne')
+                  : t('board.filtersActive', { count: filteredTasks.length })}
+              </span>
+              <button
+                type="button"
+                onClick={resetAllFilters}
+                className="font-medium text-dusad-green-700 hover:underline"
+              >
+                {t('board.resetFilters')}
+              </button>
+            </div>
+          )}
+        </div>
       </Surface>
 
       {/* Scrollable 8-Column Board */}
       <div className="overflow-x-auto pb-2">
         <div className="grid min-w-[1680px] grid-cols-8 gap-3">
           {TASK_BOARD_COLUMNS.map((status) => {
-            const colTasks = filteredTasks.filter((t) => t.status === status);
+            const colTasks = filteredTasks.filter((task) => task.status === status);
             return (
               <section
                 key={status}
-                aria-label={`${status} column`}
+                aria-label={`${getTaskStatusLabel(language, status)} column`}
                 className="flex flex-col overflow-hidden rounded-xl border border-sage-500/75 bg-sage-300/50"
               >
                 <div className={`h-[3px] w-full ${COLUMN_ACCENT_BAR[status]}`} aria-hidden="true" />
                 <div className="flex flex-col p-2.5">
-                  <div className="flex items-center justify-between px-1 pb-2.5">
-                    <h3 className="text-xs font-semibold text-sage-900">{status}</h3>
-                    <span className="rounded bg-white/80 px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-sage-700">
+                  <div className="flex items-center justify-between gap-1 px-1 pb-2.5">
+                    <h3 className="text-xs font-semibold text-sage-900">
+                      {getTaskStatusLabel(language, status)}
+                    </h3>
+                    <span className="shrink-0 rounded bg-white/80 px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-sage-700">
                       {colTasks.length}
                     </span>
                   </div>
@@ -238,16 +282,23 @@ export function StatusBoardView({
                   <div className="flex flex-col gap-2">
                     {colTasks.length === 0 ? (
                       <p className="rounded-lg border border-dashed border-sage-500 px-2.5 py-4 text-center text-[11px] text-sage-700">
-                        No tasks
+                        {t('board.emptyColumn')}
                       </p>
                     ) : (
                       colTasks.map((task) => {
                         const overdue = isTaskOverdue(task, todayIso);
+                        const closedInc = isClosedIncompleteTask(task);
                         const validTargets = getValidBoardDestinations(task.status).filter((dest) => {
                           const action = getBoardTransitionAction(task.status, dest);
                           return (
                             action !== null &&
-                            canPerformWorkflowAction(task, action, currentUser.role, actorId)
+                            canPerformWorkflowAction(
+                              task,
+                              action,
+                              currentUser.role,
+                              actorId,
+                              workflowOptions
+                            )
                           );
                         });
 
@@ -274,14 +325,16 @@ export function StatusBoardView({
                             </p>
                             <p
                               className={`mt-0.5 font-mono text-[10px] tabular-nums ${
-                                task.closedIncomplete || overdue
+                                closedInc || overdue
                                   ? 'font-semibold text-status-danger'
                                   : 'text-sage-700/80'
                               }`}
                             >
-                              {task.closedIncomplete || task.status === 'Closed But Incomplete'
-                                ? 'Closed But Incomplete'
-                                : `Due ${task.dueDate}${overdue ? ' · Overdue' : ''}`}
+                              {closedInc
+                                ? getTaskStatusLabel(language, 'Closed But Incomplete')
+                                : `${t('board.duePrefix', { date: task.dueDate })}${
+                                    overdue ? ` · ${t('board.overdueSuffix')}` : ''
+                                  }`}
                             </p>
 
                             {validTargets.length > 0 && (
@@ -296,10 +349,10 @@ export function StatusBoardView({
                                 }}
                                 className="mt-2.5 h-8 w-full rounded-md border border-sage-500/80 bg-sage-100 px-2 text-[11px] text-sage-800 transition-colors focus:border-brand-green focus:bg-white focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none"
                               >
-                                <option value="">Move to…</option>
+                                <option value="">{t('board.moveTo')}</option>
                                 {validTargets.map((target) => (
                                   <option key={target} value={target}>
-                                    {target}
+                                    {getTaskStatusLabel(language, target)}
                                   </option>
                                 ))}
                               </select>
@@ -316,7 +369,7 @@ export function StatusBoardView({
         </div>
       </div>
 
-      {/* Mandatory Return Reason Modal */}
+      {/* Mandatory Reason Modal */}
       {pendingReturn && (
         <div
           role="dialog"
@@ -331,14 +384,14 @@ export function StatusBoardView({
           >
             <h3 id="board-return-title" className="font-display text-lg font-semibold text-sage-900">
               {pendingReturn.action === 'close_incomplete'
-                ? `Close ${pendingReturn.task.id} But Incomplete`
-                : `Return ${pendingReturn.task.id} for Correction`}
+                ? t('board.closeIncompleteTitle', { id: pendingReturn.task.id })
+                : t('board.returnTitle', { id: pendingReturn.task.id })}
             </h3>
             <p className="mt-1 text-xs text-sage-700">{pendingReturn.task.title}</p>
             <label htmlFor="board-return-reason" className="mt-4 block text-sm font-medium text-sage-900">
               {pendingReturn.action === 'close_incomplete'
-                ? 'Reason for Closing But Incomplete (Required)'
-                : 'Return Reason (Required)'}
+                ? t('board.closeIncompleteReasonLabel')
+                : t('board.returnReasonLabel')}
             </label>
             <textarea
               id="board-return-reason"
@@ -350,7 +403,7 @@ export function StatusBoardView({
                   setReturnError(null);
                 }
               }}
-              placeholder="Explain what needs correction (English or Hindi)..."
+              placeholder={t('board.returnPlaceholder')}
               className="mt-1.5 w-full rounded-lg border border-sage-500 px-3 py-2 text-sm text-sage-900 placeholder:text-sage-700/75 focus:border-brand-green focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none"
             />
             {returnError && (
@@ -360,10 +413,12 @@ export function StatusBoardView({
             )}
             <div className="mt-5 flex justify-end gap-2">
               <Button variant="secondary" size="sm" onClick={() => setPendingReturn(null)}>
-                Cancel
+                {t('board.cancel')}
               </Button>
               <Button type="submit" variant="danger" size="sm">
-                Confirm Return
+                {pendingReturn.action === 'close_incomplete'
+                  ? t('board.confirmCloseIncomplete')
+                  : t('board.confirmReturn')}
               </Button>
             </div>
           </form>

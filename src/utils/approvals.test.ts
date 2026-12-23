@@ -2,14 +2,22 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createDemoDataset } from '../data/demoDataset';
 import {
+  APPROVAL_ACTION_LABELS,
   applyRejectIncompleteTransition,
   applyReopenRejectedTransition,
+  canRejectOrCloseIncomplete,
+  computeReviewerMetrics,
   filterAndSortApprovalTasks,
+  formatTurnaroundHours,
   getApprovalCounts,
   getApprovalHistoryEntries,
   getApprovalTasksForRoute,
+  getPendingWaitInfo,
+  getStageProgressSummary,
   isAwaitingApproval,
+  parseApprovalTimestampMs,
 } from './approvals';
+import { getDefaultPermissionMatrix } from './admin';
 
 const TODAY = '2026-12-21';
 
@@ -177,3 +185,94 @@ test('getApprovalTasksForRoute excludes closedIncomplete from pending/returned a
   assert.deepEqual(restrictedEmpty, []);
 });
 
+test('Phase 8: multi-stage summary, pending wait info, and turnaround formatting work accurately', () => {
+  const ds = createDemoDataset(new Date(TODAY));
+  const tsk101 = ds.tasks.find((t) => t.id === 'TSK-101')!;
+  const summary = getStageProgressSummary(tsk101);
+  assert.equal(summary.isMultiStage, true);
+  assert.equal(summary.current, 1);
+  assert.equal(summary.total, 2);
+  assert.equal(summary.activeLabel, 'Department Manager');
+
+  const wait1 = getPendingWaitInfo(tsk101, TODAY);
+  assert.equal(wait1.daysWaiting, 1);
+  assert.equal(wait1.bucket, 'normal');
+
+  const agingTask = { ...tsk101, submittedAt: '2026-12-17' };
+  const waitAging = getPendingWaitInfo(agingTask, TODAY);
+  assert.equal(waitAging.daysWaiting, 4);
+  assert.equal(waitAging.bucket, 'aging');
+
+  const unknownWait = getPendingWaitInfo({ ...tsk101, submittedAt: undefined }, TODAY);
+  assert.equal(unknownWait.bucket, 'unknown');
+
+  assert.equal(formatTurnaroundHours(null), 'Not Available');
+  assert.equal(formatTurnaroundHours(0.5), '30m');
+  assert.equal(formatTurnaroundHours(6.25), '6.3h');
+  assert.equal(formatTurnaroundHours(72), '3.0d');
+  assert.ok(parseApprovalTimestampMs('2026-12-21 14:30') !== null);
+  assert.equal(APPROVAL_ACTION_LABELS.has('Approval Stage Advanced'), true);
+});
+
+test('Phase 8: computeReviewerMetrics derives real turnaround from submission and decision timestamps', () => {
+  const ds = createDemoDataset(new Date(TODAY));
+  const withDecision = {
+    ...ds,
+    activities: [
+      {
+        id: 'ACT-S1',
+        taskId: 'TSK-115',
+        actorId: 'emp-006',
+        actorName: 'Kavita Joshi (Demo)',
+        departmentId: 'dept-mgt',
+        action: 'Submitted for Review',
+        detail: 'Submitted',
+        timestamp: `${TODAY} 08:00`,
+      },
+      {
+        id: 'ACT-D1',
+        taskId: 'TSK-115',
+        actorId: 'emp-001',
+        actorName: 'Rajesh Sharma (Demo)',
+        departmentId: 'dept-mgt',
+        action: 'Approval Stage Advanced',
+        detail: 'Passed stage 1',
+        timestamp: `${TODAY} 10:00`,
+      },
+    ],
+  };
+
+  const metrics = computeReviewerMetrics(withDecision, TODAY);
+  assert.equal(metrics.totalPending, 5);
+  assert.equal(metrics.overduePending, 1); // TSK-113 due d(-2)
+  assert.equal(metrics.measuredDecisions, 1);
+  assert.equal(metrics.overallAvgHours, 2);
+
+  const directorRow = metrics.rows.find((r) => r.reviewerId === 'emp-001')!;
+  assert.equal(directorRow.pendingCount, 2);
+  assert.equal(directorRow.decisionsCount, 1);
+  assert.equal(directorRow.avgResponseHours, 2);
+});
+
+test('Phase 8: permissionMatrix gates Close But Incomplete and Reopen transitions', () => {
+  const ds = createDemoDataset(new Date(TODAY));
+  const tsk101 = ds.tasks.find((t) => t.id === 'TSK-101')!;
+  const matrix = getDefaultPermissionMatrix();
+  matrix.team_leader.reject_incomplete = false;
+  matrix.department_manager.reject_incomplete = false;
+
+  assert.equal(canRejectOrCloseIncomplete(tsk101, 'department_manager', 'emp-003', matrix), false);
+  assert.equal(canRejectOrCloseIncomplete(tsk101, 'director', 'emp-001', matrix), true);
+
+  const blocked = applyRejectIncompleteTransition(ds, {
+    taskId: 'TSK-101',
+    actorId: 'emp-003',
+    actorName: 'Amit Kulkarni (Demo)',
+    actorRole: 'department_manager',
+    reason: 'Blocked by matrix',
+    todayIso: TODAY,
+    timestamp: `${TODAY} 10:00`,
+    permissionMatrix: matrix,
+  });
+  assert.equal(blocked.ok, false);
+});
