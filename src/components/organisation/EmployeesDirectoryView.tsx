@@ -22,6 +22,7 @@ import {
   getDirectReports,
   getEmployeeWorkload,
   getInvalidManagerIds,
+  getSubDepartmentRecords,
   validateEmployeeForm,
   type EmployeeFormErrors,
   type EmployeeFormInput,
@@ -34,6 +35,7 @@ import { EmptyState, Surface } from '../ui/StateDisplay';
 interface EmployeesDirectoryViewProps {
   dataset: DemoDataset;
   currentRole: UserRole;
+  canManage?: boolean;
   todayIso: string;
   initialDepartmentFilter?: string;
   onClearDepartmentFilter?: () => void;
@@ -97,6 +99,7 @@ function makeInitialForm(
 export function EmployeesDirectoryView({
   dataset,
   currentRole,
+  canManage,
   todayIso,
   initialDepartmentFilter = 'All',
   onClearDepartmentFilter,
@@ -104,7 +107,7 @@ export function EmployeesDirectoryView({
   onToggleEmployeeActive,
   onNavigateHierarchy,
 }: EmployeesDirectoryViewProps) {
-  const canEdit = canManageOrganisation(currentRole);
+  const canEdit = canManage ?? canManageOrganisation(currentRole);
 
   const [query, setQuery] = useState('');
   const [departmentFilter, setDepartmentFilter] = useState(initialDepartmentFilter);
@@ -196,7 +199,14 @@ export function EmployeesDirectoryView({
   }, [dataset.employees, effectiveDepartmentFilter, roleFilter, statusFilter, query, deptById]);
 
   const activeFormDept = deptById.get(form.departmentId);
-  const subDeptOptions = activeFormDept?.subDepartments ?? [];
+  const selectableFormDepts = dataset.departments.filter(
+    (d) => d.active || (editing && d.id === editing.departmentId)
+  );
+  const subDeptOptions = activeFormDept
+    ? getSubDepartmentRecords(activeFormDept).filter(
+        (s) => s.active || (editing && editing.departmentId === activeFormDept.id && editing.subDepartment === s.name)
+      )
+    : [];
   const invalidManagerIds = useMemo(
     () => (editing ? getInvalidManagerIds(dataset.employees, editing.id) : new Set<string>()),
     [dataset.employees, editing]
@@ -840,7 +850,10 @@ export function EmployeesDirectoryView({
                   setForm((p) => ({ ...p, departmentId: e.target.value, subDepartment: '' }));
                   if (errors.departmentId) setErrors((prev) => ({ ...prev, departmentId: undefined }));
                 }}
-                options={dataset.departments.map((d) => ({ value: d.id, label: d.name }))}
+                options={selectableFormDepts.map((d) => ({
+                  value: d.id,
+                  label: d.active ? d.name : `${d.name} (Restricted — historical)`,
+                }))}
               />
               {subDeptOptions.length > 0 ? (
                 <SelectInput
@@ -850,7 +863,10 @@ export function EmployeesDirectoryView({
                   onChange={(e) => setForm((p) => ({ ...p, subDepartment: e.target.value }))}
                   options={[
                     { value: '', label: 'None / General' },
-                    ...subDeptOptions.map((s) => ({ value: s, label: s })),
+                    ...subDeptOptions.map((s) => ({
+                      value: s.name,
+                      label: s.active ? s.name : `${s.name} (Restricted — historical)`,
+                    })),
                   ]}
                 />
               ) : (

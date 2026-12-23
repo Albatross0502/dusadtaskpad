@@ -1,48 +1,68 @@
 import { useState } from 'react';
-import { Lock, RotateCcw, ShieldAlert } from 'lucide-react';
-import type { UserRole } from '../../types/domain';
+import { Info, Lock, RotateCcw, ShieldAlert, ShieldCheck } from 'lucide-react';
+import type {
+  PermissionPolicyConfig,
+  PermissionScopeLevel,
+  UserRole,
+} from '../../types/domain';
 import { ROLE_DISPLAY_LABELS } from '../../utils/activity';
 import {
   ADMIN_ROLES_ORDER,
   countEnabledPermissions,
   isPermissionLocked,
   PERMISSION_DEFINITIONS,
+  PERMISSION_SCOPE_OPTIONS,
   type AdminRouteId,
   type PermissionKey,
   type PermissionMatrix,
 } from '../../utils/admin';
+import { useLanguage } from '../../contexts/LanguageContext';
 import { Button } from '../ui/Button';
 import { Surface } from '../ui/StateDisplay';
 import { AdminSubNav } from './AdminSubNav';
 
 interface AdminPermissionsViewProps {
   matrix: PermissionMatrix;
+  policy: PermissionPolicyConfig;
   onNavigate: (routeId: AdminRouteId) => void;
   onTogglePermission: (role: UserRole, key: PermissionKey) => void;
   onResetPermissions: () => void;
+  onUpdatePolicy: (next: PermissionPolicyConfig) => void;
 }
 
 export function AdminPermissionsView({
   matrix,
+  policy,
   onNavigate,
   onTogglePermission,
   onResetPermissions,
+  onUpdatePolicy,
 }: AdminPermissionsViewProps) {
+  const { t } = useLanguage();
   const [mobileRole, setMobileRole] = useState<UserRole>('department_manager');
 
+  function handleScopeChange(role: UserRole, scope: PermissionScopeLevel) {
+    onUpdatePolicy({
+      ...policy,
+      roleScopes: {
+        ...policy.roleScopes,
+        [role]: scope,
+      },
+    });
+  }
+
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-5" data-testid="admin-permissions-view">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wide text-dusad-green-700">
-            Administration
+            {t('admin.permissions.eyebrow')}
           </p>
           <h2 className="mt-0.5 font-display text-xl font-semibold text-sage-900">
-            Simulated Permission Matrix
+            {t('admin.permissions.title')}
           </h2>
           <p className="mt-1 text-sm text-sage-700">
-            Review and toggle UI capability flags across all 6 roles. Changes persist locally and
-            log to Audit History.
+            {t('admin.permissions.subtitle')}
           </p>
         </div>
         <Button
@@ -51,17 +71,24 @@ export function AdminPermissionsView({
           icon={<RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />}
           onClick={onResetPermissions}
         >
-          Reset Defaults
+          {t('admin.permissions.resetDefaults')}
         </Button>
       </div>
 
       <div className="flex items-start gap-2.5 rounded-lg border border-dusad-warm-200 bg-brand-orange-soft/75 px-3.5 py-2.5 text-xs text-[#7A3B08]">
         <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-dusad-warm-700" aria-hidden="true" />
         <p>
-          <span className="font-semibold">Simulated UI matrix only:</span> Checkboxes are stored in
-          browser <span className="font-mono">LocalStorage</span> to demonstrate role planning. They
-          do <span className="font-semibold">not</span> provide server-side security or real access
-          enforcement.
+          <span className="font-semibold">{t('admin.permissions.simulatedNoticeTitle')}:</span>{' '}
+          {t('admin.permissions.simulatedNoticeBody')}
+        </p>
+      </div>
+
+      {/* E-02 Pending Clarification: Director vs Admin Authority */}
+      <div className="flex items-start gap-2.5 rounded-lg border border-dusad-green-700/20 bg-dusad-green-100/45 px-3.5 py-2.5 text-xs text-sage-900">
+        <Info className="mt-0.5 h-4 w-4 shrink-0 text-dusad-green-700" aria-hidden="true" />
+        <p>
+          <span className="font-semibold">{t('admin.permissions.authorityClarificationTitle')}:</span>{' '}
+          {t('admin.permissions.authorityClarificationBody')}
         </p>
       </div>
 
@@ -73,7 +100,7 @@ export function AdminPermissionsView({
           <table className="w-full text-left text-sm">
             <thead>
               <tr className="border-b border-sage-500/70 bg-sage-100/90 text-[11px] font-semibold uppercase tracking-wide text-sage-800">
-                <th className="px-4 py-3">Capability</th>
+                <th className="px-4 py-3">{t('admin.permissions.colCapability')}</th>
                 {ADMIN_ROLES_ORDER.map((role) => (
                   <th key={role} className="whitespace-nowrap px-2.5 py-3 text-center">
                     <span className="block text-sage-900">{ROLE_DISPLAY_LABELS[role]}</span>
@@ -140,7 +167,7 @@ export function AdminPermissionsView({
             htmlFor="mobile-perm-role"
             className="block text-[11px] font-semibold text-sage-800"
           >
-            Select Role to Inspect
+            {t('admin.permissions.selectRole')}
           </label>
           <select
             id="mobile-perm-role"
@@ -174,7 +201,7 @@ export function AdminPermissionsView({
                   {locked && (
                     <p className="mt-1 inline-flex items-center gap-1 text-[10px] font-medium text-sage-700">
                       <Lock className="h-3 w-3" aria-hidden="true" />
-                      Locked for Admin safety
+                      {t('admin.permissions.lockedLabel')}
                     </p>
                   )}
                 </div>
@@ -190,6 +217,148 @@ export function AdminPermissionsView({
           })}
         </Surface>
       </div>
+
+      {/* Phase 6: 6-Level Permission Scopes & Cross-Department Policy */}
+      <Surface className="p-5" data-testid="permission-scopes-panel">
+        <div className="flex items-start gap-2.5">
+          <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-dusad-green-700" aria-hidden="true" />
+          <div>
+            <h3 className="font-display text-base font-semibold text-sage-900">
+              {t('admin.permissions.scopesTitle')}
+            </h3>
+            <p className="mt-0.5 text-xs text-sage-700">
+              {t('admin.permissions.scopesSubtitle')}
+            </p>
+          </div>
+        </div>
+
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {ADMIN_ROLES_ORDER.map((role) => (
+            <div
+              key={role}
+              className="rounded-lg border border-sage-500/70 bg-sage-100/50 p-3"
+            >
+              <label
+                htmlFor={`scope-${role}`}
+                className="block text-xs font-semibold text-sage-900"
+              >
+                {ROLE_DISPLAY_LABELS[role]}
+              </label>
+              <select
+                id={`scope-${role}`}
+                value={policy.roleScopes[role]}
+                onChange={(e) =>
+                  handleScopeChange(role, e.target.value as PermissionScopeLevel)
+                }
+                className="mt-1.5 h-9 w-full rounded-md border border-sage-500 bg-white px-2.5 text-xs font-medium text-sage-900 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
+              >
+                {PERMISSION_SCOPE_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+              <p className="mt-1 text-[11px] text-sage-700">
+                {
+                  PERMISSION_SCOPE_OPTIONS.find((o) => o.value === policy.roleScopes[role])
+                    ?.description
+                }
+              </p>
+            </div>
+          ))}
+        </div>
+
+        <div className="mt-5 grid grid-cols-1 gap-3 border-t border-sage-500/60 pt-4 md:grid-cols-2">
+          <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-sage-500/60 bg-white p-3">
+            <input
+              type="checkbox"
+              checked={policy.allowCrossDepartmentAssignment}
+              onChange={(e) =>
+                onUpdatePolicy({
+                  ...policy,
+                  allowCrossDepartmentAssignment: e.target.checked,
+                })
+              }
+              className="mt-0.5 h-4 w-4 rounded border-sage-500 accent-brand-green"
+            />
+            <div>
+              <p className="text-xs font-semibold text-sage-900">
+                {t('admin.permissions.crossDeptAssignTitle')}
+              </p>
+              <p className="mt-0.5 text-[11px] text-sage-700">
+                {t('admin.permissions.crossDeptAssignDesc')}
+              </p>
+            </div>
+          </label>
+
+          <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-sage-500/60 bg-white p-3">
+            <input
+              type="checkbox"
+              checked={policy.receivingManagerMonitorsCrossDept}
+              onChange={(e) =>
+                onUpdatePolicy({
+                  ...policy,
+                  receivingManagerMonitorsCrossDept: e.target.checked,
+                })
+              }
+              className="mt-0.5 h-4 w-4 rounded border-sage-500 accent-brand-green"
+            />
+            <div>
+              <p className="text-xs font-semibold text-sage-900">
+                {t('admin.permissions.receivingMgrMonitorTitle')}
+              </p>
+              <p className="mt-0.5 text-[11px] text-sage-700">
+                {t('admin.permissions.receivingMgrMonitorDesc')}
+              </p>
+            </div>
+          </label>
+        </div>
+
+        {/* Delegation Authority Placeholder Config */}
+        <div className="mt-4 rounded-lg border border-sage-500/60 bg-white p-3.5">
+          <label className="flex cursor-pointer items-start gap-2.5">
+            <input
+              type="checkbox"
+              checked={policy.delegationEnabled}
+              onChange={(e) =>
+                onUpdatePolicy({
+                  ...policy,
+                  delegationEnabled: e.target.checked,
+                })
+              }
+              className="mt-0.5 h-4 w-4 rounded border-sage-500 accent-brand-green"
+            />
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-semibold text-sage-900">
+                {t('admin.permissions.delegationTitle')}
+              </p>
+              <p className="mt-0.5 text-[11px] text-sage-700">
+                {t('admin.permissions.delegationDesc')}
+              </p>
+              <input
+                type="text"
+                value={policy.delegationNote}
+                onChange={(e) =>
+                  onUpdatePolicy({
+                    ...policy,
+                    delegationNote: e.target.value,
+                  })
+                }
+                aria-label={t('admin.permissions.delegationNoteLabel')}
+                placeholder={t('admin.permissions.delegationNoteLabel')}
+                className="mt-2 h-9 w-full rounded-md border border-sage-500 bg-white px-2.5 text-xs text-sage-900 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
+              />
+            </div>
+          </label>
+        </div>
+
+        <p className="mt-3 text-[11px] text-sage-700">
+          {t('admin.permissions.lastUpdated', {
+            at: policy.updatedAt,
+            by: policy.updatedBy,
+          })}
+        </p>
+      </Surface>
     </div>
   );
 }

@@ -17,6 +17,7 @@ import type {
 import type { PermissionMatrix } from './admin';
 import { isTaskOverdue, isValidIsoDate } from './dashboard';
 import { isClosedIncompleteTask, migrateLegacyTaskClosure } from './foundationSchema';
+import { migrateDepartmentMaster } from './organisation';
 
 export const DATASET_STORAGE_KEY = 'dusad_taskpad_dataset_v1';
 
@@ -768,7 +769,10 @@ export function normalizeDataset(raw: unknown): DemoDataset | null {
     return null;
   }
   return {
-    departments: parsed.departments,
+    departments: migrateDepartmentMaster(
+      parsed.departments,
+      parsed.employees[0]?.id ?? 'emp-001'
+    ),
     employees: parsed.employees,
     tasks: parsed.tasks.map((task) => migrateLegacyTaskClosure(task)),
     recurringTemplates: Array.isArray(parsed.recurringTemplates)

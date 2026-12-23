@@ -2,6 +2,8 @@ import { APP_NAME, COMPANY_NAME, ROLE_SIMULATION_MATRIX } from '../constants/fou
 import { DEMO_USERS } from '../constants/demoUsers';
 import type {
   DemoDataset,
+  PermissionPolicyConfig,
+  PermissionScopeLevel,
   TaskCategory,
   TaskPriority,
   UserRole,
@@ -114,8 +116,8 @@ export const PERMISSION_DEFINITIONS: PermissionDefinition[] = [
   {
     key: 'reject_incomplete',
     group: 'Workflow',
-    label: 'Reject / Mark Incomplete',
-    description: 'Close a task as incomplete with a mandatory reason.',
+    label: 'Close But Incomplete',
+    description: 'Close a task as Closed But Incomplete with a mandatory reason.',
   },
   {
     key: 'manage_organisation',
@@ -509,3 +511,120 @@ export function appendAdminAuditEvent(
     ],
   };
 }
+
+export const PERMISSION_POLICY_KEY = 'dusad_taskpad_permission_policy_v1';
+
+export const PERMISSION_SCOPE_OPTIONS: {
+  value: PermissionScopeLevel;
+  label: string;
+  description: string;
+}[] = [
+  { value: 'company', label: 'Company', description: 'Unrestricted company-wide oversight across departments.' },
+  { value: 'department', label: 'Department', description: 'Scoped to assigned department records.' },
+  { value: 'sub_department', label: 'Sub-Department', description: 'Scoped to specific sub-department within a department.' },
+  { value: 'team', label: 'Team', description: 'Scoped to direct team reports.' },
+  { value: 'employee', label: 'Employee', description: 'Scoped to self and specifically assigned staff.' },
+  { value: 'assigned_task', label: 'Assigned Task', description: 'Scoped strictly to tasks assigned to or reviewed by the user.' },
+];
+
+export function hasRolePermission(
+  role: UserRole,
+  key: PermissionKey,
+  matrix: PermissionMatrix
+): boolean {
+  return Boolean(matrix[role]?.[key]);
+}
+
+export function getDefaultPermissionPolicy(): PermissionPolicyConfig {
+  return {
+    roleScopes: {
+      director: 'company',
+      super_admin: 'company',
+      department_manager: 'department',
+      team_leader: 'team',
+      reviewer: 'assigned_task',
+      employee: 'assigned_task',
+    },
+    allowCrossDepartmentAssignment: true,
+    receivingManagerMonitorsCrossDept: true,
+    delegationEnabled: false,
+    delegationNote: 'No active temporary delegation configured (demo placeholder).',
+    updatedAt: 'Default Seed',
+    updatedBy: 'System',
+  };
+}
+
+export function sanitizePermissionPolicy(raw: unknown): PermissionPolicyConfig {
+  const defaults = getDefaultPermissionPolicy();
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return defaults;
+  }
+  const parsed = raw as Record<string, unknown>;
+  const validScopes = new Set<PermissionScopeLevel>(
+    PERMISSION_SCOPE_OPTIONS.map((o) => o.value)
+  );
+  const roleScopes: Record<UserRole, PermissionScopeLevel> = { ...defaults.roleScopes };
+  if (parsed.roleScopes && typeof parsed.roleScopes === 'object' && !Array.isArray(parsed.roleScopes)) {
+    const rawScopes = parsed.roleScopes as Record<string, unknown>;
+    for (const role of ADMIN_ROLES_ORDER) {
+      const candidate = rawScopes[role];
+      if (typeof candidate === 'string' && validScopes.has(candidate as PermissionScopeLevel)) {
+        roleScopes[role] = candidate as PermissionScopeLevel;
+      }
+    }
+  }
+  return {
+    roleScopes,
+    allowCrossDepartmentAssignment:
+      typeof parsed.allowCrossDepartmentAssignment === 'boolean'
+        ? parsed.allowCrossDepartmentAssignment
+        : defaults.allowCrossDepartmentAssignment,
+    receivingManagerMonitorsCrossDept:
+      typeof parsed.receivingManagerMonitorsCrossDept === 'boolean'
+        ? parsed.receivingManagerMonitorsCrossDept
+        : defaults.receivingManagerMonitorsCrossDept,
+    delegationEnabled:
+      typeof parsed.delegationEnabled === 'boolean'
+        ? parsed.delegationEnabled
+        : defaults.delegationEnabled,
+    delegationNote:
+      typeof parsed.delegationNote === 'string'
+        ? parsed.delegationNote
+        : defaults.delegationNote,
+    updatedAt:
+      typeof parsed.updatedAt === 'string' && parsed.updatedAt.trim()
+        ? parsed.updatedAt
+        : defaults.updatedAt,
+    updatedBy:
+      typeof parsed.updatedBy === 'string' && parsed.updatedBy.trim()
+        ? parsed.updatedBy
+        : defaults.updatedBy,
+  };
+}
+
+export function loadPermissionPolicy(): PermissionPolicyConfig {
+  const defaults = getDefaultPermissionPolicy();
+  if (typeof window === 'undefined' || !window.localStorage) {
+    return defaults;
+  }
+  try {
+    const raw = window.localStorage.getItem(PERMISSION_POLICY_KEY);
+    if (!raw) return defaults;
+    return sanitizePermissionPolicy(JSON.parse(raw));
+  } catch {
+    return defaults;
+  }
+}
+
+export function savePermissionPolicy(policy: PermissionPolicyConfig): boolean {
+  if (typeof window === 'undefined' || !window.localStorage) {
+    return false;
+  }
+  try {
+    window.localStorage.setItem(PERMISSION_POLICY_KEY, JSON.stringify(policy));
+    return true;
+  } catch {
+    return false;
+  }
+}
+

@@ -1,4 +1,5 @@
 import type { DemoDataset } from '../types/domain';
+import { createMasterDepartmentSeed } from '../constants/departmentsMaster';
 
 function formatOffsetDate(baseDate: Date, offsetDays: number): string {
   const d = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate() + offsetDays);
@@ -18,57 +19,7 @@ export function createDemoDataset(referenceDate: Date = new Date()): DemoDataset
   const d = (offset: number) => formatOffsetDate(referenceDate, offset);
 
   return {
-    departments: [
-      {
-        id: 'dept-dir',
-        name: 'Director / Company Management',
-        subDepartments: [],
-        active: true,
-        managerId: 'emp-001',
-      },
-      {
-        id: 'dept-acc',
-        name: 'Accounts',
-        subDepartments: ['GST', 'TDS', 'MIS', 'Sales', 'Purchase', 'Audit / Dues'],
-        active: true,
-        managerId: 'emp-003',
-      },
-      {
-        id: 'dept-adm',
-        name: 'Admin',
-        subDepartments: [],
-        active: true,
-        managerId: 'emp-002',
-      },
-      {
-        id: 'dept-mgt',
-        name: 'Management',
-        subDepartments: [],
-        active: true,
-        managerId: 'emp-006',
-      },
-      {
-        id: 'dept-prd',
-        name: 'Production',
-        subDepartments: [],
-        active: true,
-        managerId: 'emp-004',
-      },
-      {
-        id: 'dept-qty',
-        name: 'Quality',
-        subDepartments: [],
-        active: true,
-        managerId: 'emp-005',
-      },
-      {
-        id: 'dept-hr',
-        name: 'HR',
-        subDepartments: [],
-        active: true,
-        managerId: 'emp-010',
-      },
-    ],
+    departments: createMasterDepartmentSeed('emp-001'),
 
     employees: [
       {

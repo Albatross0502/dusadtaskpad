@@ -19,6 +19,7 @@ import {
   type RecurringTemplateErrors,
   type RecurringTemplateInput,
 } from '../../utils/planning';
+import { getSubDepartmentRecords } from '../../utils/organisation';
 import { Button } from '../ui/Button';
 import { SelectInput, TextInput } from '../ui/FormField';
 import { useEscapeKey } from '../ui/Modal';
@@ -100,7 +101,17 @@ export function RecurringTasksView({
   );
 
   const selectedDept = dataset.departments.find((d) => d.id === form.departmentId);
-  const subDepartments = selectedDept?.subDepartments ?? [];
+  const selectableDepartments = dataset.departments.filter(
+    (d) => d.active || (editing && d.id === editing.departmentId)
+  );
+  const subDeptOptions = selectedDept
+    ? getSubDepartmentRecords(selectedDept).filter(
+        (s) =>
+          s.active ||
+          (editing && editing.departmentId === selectedDept.id && editing.subDepartment === s.name)
+      )
+    : [];
+  const subDepartments = subDeptOptions.map((s) => s.name);
 
   function openCreate() {
     setEditing(null);
@@ -420,10 +431,13 @@ export function RecurringTasksView({
                   setForm((p) => ({ ...p, departmentId: e.target.value, subDepartment: '' }));
                   if (errors.departmentId) setErrors((prev) => ({ ...prev, departmentId: undefined }));
                 }}
-                options={dataset.departments.map((d) => ({ value: d.id, label: d.name }))}
+                options={selectableDepartments.map((d) => ({
+                  value: d.id,
+                  label: d.active ? d.name : `${d.name} (Restricted — historical)`,
+                }))}
               />
 
-              {subDepartments.length > 0 ? (
+              {subDeptOptions.length > 0 ? (
                 <SelectInput
                   id="tpl-subdept"
                   label="Sub-Department"
@@ -431,7 +445,10 @@ export function RecurringTasksView({
                   onChange={(e) => setForm((p) => ({ ...p, subDepartment: e.target.value }))}
                   options={[
                     { value: '', label: 'None / General' },
-                    ...subDepartments.map((s) => ({ value: s, label: s })),
+                    ...subDeptOptions.map((s) => ({
+                      value: s.name,
+                      label: s.active ? s.name : `${s.name} (Restricted — historical)`,
+                    })),
                   ]}
                 />
               ) : (

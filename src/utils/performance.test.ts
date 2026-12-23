@@ -50,7 +50,7 @@ test('computeEmployeePerformanceRows handles shared assignees, filtering, and so
 test('department rows, company breakdown, and date windowing sum consistently', () => {
   const ds = createDemoDataset(new Date(TODAY));
   const deptRows = computeDepartmentPerformanceRows(ds, TODAY, { dateWindow: 'all' });
-  assert.equal(deptRows.length, 7);
+  assert.equal(deptRows.length, 32);
   const totalDeptTasks = deptRows.reduce((sum, r) => sum + r.metrics.total, 0);
   assert.equal(totalDeptTasks, ds.tasks.length);
 

@@ -20,7 +20,7 @@ const TODAY = toIsoDate(REF_DATE);
 
 test('demoDataset anchors tasks deterministically around reference date', () => {
   const ds = createDemoDataset(REF_DATE);
-  assert.equal(ds.departments.length, 7);
+  assert.equal(ds.departments.length, 32);
   assert.equal(ds.tasks.length, 20);
   assert.ok(ds.tasks.some((t) => isTaskOverdue(t, TODAY)));
   assert.ok(ds.tasks.some((t) => isTaskDueToday(t, TODAY)));

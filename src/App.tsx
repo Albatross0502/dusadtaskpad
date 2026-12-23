@@ -7,6 +7,7 @@ import type {
   DemoDataset,
   DemoUser,
   NotificationRecord,
+  PermissionPolicyConfig,
   RecurringTemplateRecord,
   TaskAttachmentRecord,
   TaskRecord,
@@ -49,6 +50,9 @@ import {
   applyEmployeeSave,
   applyEmployeeToggleActive,
   applyReportingUpdate,
+  applySubDepartmentAdd,
+  applySubDepartmentToggleActive,
+  canManageOrganisation,
   type DepartmentFormInput,
   type EmployeeFormInput,
 } from './utils/organisation';
@@ -107,9 +111,11 @@ import {
   getDefaultPermissionMatrix,
   getDefaultSystemSettings,
   loadPermissionMatrix,
+  loadPermissionPolicy,
   loadSystemSettings,
   PERMISSION_DEFINITIONS,
   savePermissionMatrix,
+  savePermissionPolicy,
   saveSystemSettings,
   toggleMatrixPermission,
   type PermissionKey,
@@ -269,6 +275,9 @@ export default function App() {
   );
   const [permissionMatrix, setPermissionMatrix] = useState<PermissionMatrix>(() =>
     loadPermissionMatrix()
+  );
+  const [permissionPolicy, setPermissionPolicy] = useState<PermissionPolicyConfig>(() =>
+    loadPermissionPolicy()
   );
   const [systemSettings, setSystemSettings] = useState<SystemSettings>(() =>
     loadSystemSettings()
@@ -910,7 +919,52 @@ export default function App() {
     }
     persistDataset(
       result.dataset,
-      `Department marked ${result.nextActive ? 'Active' : 'Inactive'}.`
+      `Department marked ${result.nextActive ? 'Active' : 'Restricted'}.`
+    );
+  }
+
+  function handleAddSubDepartment(departmentId: string, name: string): boolean {
+    if (!currentUser) {
+      return false;
+    }
+    const result = applySubDepartmentAdd(
+      dataset,
+      departmentId,
+      name,
+      activeEmployee?.id ?? dataset.employees[0].id,
+      activeEmployee?.name ?? currentUser.name,
+      formatNowStamp()
+    );
+    if (!result.ok) {
+      setFeedback({ type: 'error', message: result.error ?? 'Could not add sub-department.' });
+      return false;
+    }
+    persistDataset(result.dataset, `Added sub-department "${name.trim()}".`);
+    return true;
+  }
+
+  function handleToggleSubDepartmentActive(departmentId: string, subDepartmentId: string) {
+    if (!currentUser) {
+      return;
+    }
+    const result = applySubDepartmentToggleActive(
+      dataset,
+      departmentId,
+      subDepartmentId,
+      activeEmployee?.id ?? dataset.employees[0].id,
+      activeEmployee?.name ?? currentUser.name,
+      formatNowStamp()
+    );
+    if (!result.ok) {
+      setFeedback({
+        type: 'error',
+        message: result.error ?? 'Could not update sub-department status.',
+      });
+      return;
+    }
+    persistDataset(
+      result.dataset,
+      `Sub-department marked ${result.nextActive ? 'Active' : 'Restricted'}.`
     );
   }
 
@@ -1148,6 +1202,32 @@ export default function App() {
       nextDataset,
       `${enabled ? 'Enabled' : 'Disabled'} "${label}" for ${ROLE_DISPLAY_LABELS[role]}.`
     );
+  }
+
+  function handleUpdatePermissionPolicy(next: PermissionPolicyConfig) {
+    if (!currentUser) {
+      return;
+    }
+    const stamped: PermissionPolicyConfig = {
+      ...next,
+      updatedAt: formatNowStamp(),
+      updatedBy: activeEmployee?.name ?? currentUser.name,
+    };
+    setPermissionPolicy(stamped);
+    savePermissionPolicy(stamped);
+    const nextDataset = appendAdminAuditEvent(dataset, {
+      action: 'Permission Policy Updated',
+      detail: `Updated scope policy (cross-dept assign: ${
+        stamped.allowCrossDepartmentAssignment ? 'On' : 'Off'
+      }, receiving mgr monitor: ${
+        stamped.receivingManagerMonitorsCrossDept ? 'On' : 'Off'
+      }).`,
+      actorId: activeEmployee?.id ?? dataset.employees[0].id,
+      actorName: activeEmployee?.name ?? currentUser.name,
+      departmentId: activeEmployee?.departmentId,
+      timestamp: stamped.updatedAt,
+    });
+    persistDataset(nextDataset, 'Saved permission scope and policy settings.');
   }
 
   function handleResetPermissions() {
@@ -1520,6 +1600,7 @@ export default function App() {
         <EmployeesDirectoryView
           dataset={dataset}
           currentRole={currentUser.role}
+          canManage={canManageOrganisation(currentUser.role, permissionMatrix)}
           todayIso={todayIso}
           initialDepartmentFilter={orgDepartmentFilter}
           onClearDepartmentFilter={() => setOrgDepartmentFilter('All')}
@@ -1531,9 +1612,12 @@ export default function App() {
         <DepartmentsView
           dataset={dataset}
           currentRole={currentUser.role}
+          canManage={canManageOrganisation(currentUser.role, permissionMatrix)}
           todayIso={todayIso}
           onSaveDepartment={handleSaveDepartment}
           onToggleDepartmentActive={handleToggleDepartmentActive}
+          onAddSubDepartment={handleAddSubDepartment}
+          onToggleSubDepartmentActive={handleToggleSubDepartmentActive}
           onViewDepartmentEmployees={(departmentId) => {
             setOrgDepartmentFilter(departmentId);
             handleNavigate('org-employees');
@@ -1543,6 +1627,7 @@ export default function App() {
         <ReportingHierarchyView
           dataset={dataset}
           currentRole={currentUser.role}
+          canManage={canManageOrganisation(currentUser.role, permissionMatrix)}
           onUpdateReporting={handleUpdateReporting}
         />
       ) : routeId === 'approvals-history' ? (
@@ -1679,9 +1764,11 @@ export default function App() {
       ) : routeId === 'admin-permissions' ? (
         <AdminPermissionsView
           matrix={permissionMatrix}
+          policy={permissionPolicy}
           onNavigate={handleNavigate}
           onTogglePermission={handleTogglePermission}
           onResetPermissions={handleResetPermissions}
+          onUpdatePolicy={handleUpdatePermissionPolicy}
         />
       ) : routeId === 'admin-settings' ? (
         <AdminSettingsView

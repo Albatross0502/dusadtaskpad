@@ -2,10 +2,18 @@ import type {
   DemoDataset,
   DepartmentRecord,
   EmployeeRecord,
+  SubDepartmentRecord,
   TaskRecord,
   UserRole,
 } from '../types/domain';
+import {
+  EXACT_30_DEPARTMENTS,
+  LEGACY_DEMO_DEPARTMENTS,
+  getMasterDepartmentId,
+} from '../constants/departmentsMaster';
+import type { PermissionMatrix } from './admin';
 import { isTaskOverdue } from './dashboard';
+import { normalizeSubDepartmentEntries, toSubDepartmentId } from './foundationSchema';
 
 export interface EmployeeFormInput {
   employeeCode: string;
@@ -69,8 +77,113 @@ export interface DepartmentMetrics {
  * Simulated frontend permission check for Organisation master data edits.
  * NOTE: Not real security enforcement — server-side authorization is required in production.
  */
-export function canManageOrganisation(role: UserRole): boolean {
+export function canManageOrganisation(role: UserRole, matrix?: PermissionMatrix): boolean {
+  if (matrix) {
+    return Boolean(matrix[role]?.manage_organisation);
+  }
   return role === 'director' || role === 'super_admin';
+}
+
+export function getSubDepartmentRecords(dept: DepartmentRecord): SubDepartmentRecord[] {
+  return normalizeSubDepartmentEntries(
+    dept.id,
+    dept.subDepartments,
+    dept.subDepartmentRecords
+  );
+}
+
+export function getActiveSubDepartmentNames(dept: DepartmentRecord): string[] {
+  return getSubDepartmentRecords(dept)
+    .filter((rec) => rec.active)
+    .map((rec) => rec.name);
+}
+
+export function isSubDepartmentActive(dept: DepartmentRecord, name: string): boolean {
+  const key = name.trim().toLowerCase();
+  const match = getSubDepartmentRecords(dept).find((r) => r.name.trim().toLowerCase() === key);
+  return match ? match.active : true;
+}
+
+export function getDepartmentHistoricalRefCount(
+  dataset: DemoDataset,
+  departmentId: string
+): { employees: number; tasks: number; total: number } {
+  const employees = dataset.employees.filter((e) => e.departmentId === departmentId).length;
+  const tasks = dataset.tasks.filter((t) => t.departmentId === departmentId).length;
+  return { employees, tasks, total: employees + tasks };
+}
+
+export function getSubDepartmentHistoricalRefCount(
+  dataset: DemoDataset,
+  departmentId: string,
+  subName: string
+): { employees: number; tasks: number; total: number } {
+  const target = subName.trim().toLowerCase();
+  const employees = dataset.employees.filter(
+    (e) => e.departmentId === departmentId && (e.subDepartment ?? '').trim().toLowerCase() === target
+  ).length;
+  const tasks = dataset.tasks.filter(
+    (t) => t.departmentId === departmentId && (t.subDepartment ?? '').trim().toLowerCase() === target
+  ).length;
+  return { employees, tasks, total: employees + tasks };
+}
+
+/**
+ * Non-destructively upgrades any stored department list so that:
+ * - all existing departments and restricted states are preserved untouched
+ * - legacy "Accounts" / "HR" names keep their IDs while upgrading to exact master names if untouched
+ * - all 30 verbatim master departments exist as distinct entries
+ * - structured subDepartmentRecords[] exist for every sub-department
+ */
+export function migrateDepartmentMaster(
+  existing: DepartmentRecord[],
+  defaultManagerId = 'emp-001'
+): DepartmentRecord[] {
+  const legacyIdSet = new Set(LEGACY_DEMO_DEPARTMENTS.map((l) => l.id));
+
+  const upgraded: DepartmentRecord[] = existing.map((dept) => {
+    let name = dept.name;
+    if (dept.id === 'dept-acc' && dept.name === 'Accounts') {
+      name = 'ACCOUNTS';
+    } else if (dept.id === 'dept-hr' && dept.name === 'HR') {
+      name = 'Human Resources (HR)';
+    }
+    const subDepartmentRecords = normalizeSubDepartmentEntries(
+      dept.id,
+      dept.subDepartments,
+      dept.subDepartmentRecords
+    );
+    const mergedSubNames = subDepartmentRecords.map((r) => r.name);
+    return {
+      ...dept,
+      name,
+      subDepartments: mergedSubNames,
+      subDepartmentRecords,
+      isLegacyDemo: dept.isLegacyDemo ?? legacyIdSet.has(dept.id),
+    };
+  });
+
+  const existingIds = new Set(upgraded.map((d) => d.id));
+  const existingNamesLower = new Set(upgraded.map((d) => d.name.trim().toLowerCase()));
+
+  EXACT_30_DEPARTMENTS.forEach((masterName, idx) => {
+    const id = getMasterDepartmentId(masterName, idx);
+    if (existingIds.has(id) || existingNamesLower.has(masterName.toLowerCase())) {
+      return;
+    }
+    upgraded.push({
+      id,
+      name: masterName,
+      subDepartments: [],
+      subDepartmentRecords: [],
+      active: true,
+      managerId: defaultManagerId,
+    });
+    existingIds.add(id);
+    existingNamesLower.add(masterName.toLowerCase());
+  });
+
+  return upgraded;
 }
 
 export function generateNextEmployeeId(employees: EmployeeRecord[]): string {
@@ -613,22 +726,24 @@ export function applyDepartmentSave(
     if (!existing) {
       return { ok: false, error: 'Department not found.', dataset };
     }
+
+    // Add & Restrict Only: preserve every existing sub-department record and its restricted state.
+    const existingRecords = getSubDepartmentRecords(existing);
+    const mergedRecords = normalizeSubDepartmentEntries(
+      existing.id,
+      [...existingRecords.map((r) => r.name), ...normalizedSubs],
+      existingRecords
+    );
+    const mergedSubNames = mergedRecords.map((r) => r.name);
+
     const updated: DepartmentRecord = {
       ...existing,
       name: input.name.trim(),
       managerId: input.managerId,
-      subDepartments: normalizedSubs,
+      subDepartments: mergedSubNames,
+      subDepartmentRecords: mergedRecords,
       active: input.active,
     };
-
-    // Keep employee subDepartment consistent if a sub-department was removed
-    const validSet = new Set(normalizedSubs);
-    const updatedEmployees = dataset.employees.map((emp) => {
-      if (emp.departmentId === existing.id && emp.subDepartment && !validSet.has(emp.subDepartment)) {
-        return { ...emp, subDepartment: undefined };
-      }
-      return emp;
-    });
 
     return {
       ok: true,
@@ -636,7 +751,6 @@ export function applyDepartmentSave(
       dataset: {
         ...dataset,
         departments: dataset.departments.map((d) => (d.id === existing.id ? updated : d)),
-        employees: updatedEmployees,
         activities: [
           {
             id: `ACT-${Date.now()}`,
@@ -644,7 +758,7 @@ export function applyDepartmentSave(
             actorName,
             departmentId: updated.id,
             action: 'Department Updated',
-            detail: `Updated ${updated.name} (${normalizedSubs.length} sub-departments).`,
+            detail: `Updated ${updated.name} (${mergedSubNames.length} sub-departments; historical entries preserved).`,
             timestamp,
           },
           ...dataset.activities,
@@ -654,11 +768,13 @@ export function applyDepartmentSave(
   }
 
   const newId = generateNextDepartmentId(dataset.departments);
+  const subDepartmentRecords = normalizeSubDepartmentEntries(newId, normalizedSubs);
   const created: DepartmentRecord = {
     id: newId,
     name: input.name.trim(),
     managerId: input.managerId || dataset.employees[0]?.id || '',
     subDepartments: normalizedSubs,
+    subDepartmentRecords,
     active: input.active,
   };
 
@@ -702,7 +818,14 @@ export function applyDepartmentToggleActive(
     dataset: {
       ...dataset,
       departments: dataset.departments.map((d) =>
-        d.id === departmentId ? { ...d, active: nextActive } : d
+        d.id === departmentId
+          ? {
+              ...d,
+              active: nextActive,
+              restrictedAt: nextActive ? undefined : timestamp,
+              restrictedById: nextActive ? undefined : actorId,
+            }
+          : d
       ),
       activities: [
         {
@@ -710,8 +833,122 @@ export function applyDepartmentToggleActive(
           actorId,
           actorName,
           departmentId: target.id,
-          action: nextActive ? 'Department Reactivated' : 'Department Deactivated',
-          detail: `${target.name} marked ${nextActive ? 'Active' : 'Inactive'}.`,
+          action: nextActive ? 'Department Reactivated' : 'Department Restricted',
+          detail: `${target.name} marked ${nextActive ? 'Active' : 'Restricted'} — historical tasks, employees, and reports preserved.`,
+          timestamp,
+        },
+        ...dataset.activities,
+      ],
+    },
+  };
+}
+
+export function applySubDepartmentAdd(
+  dataset: DemoDataset,
+  departmentId: string,
+  name: string,
+  actorId: string,
+  actorName: string,
+  timestamp: string
+): { ok: boolean; error?: string; dataset: DemoDataset; subDepartment?: SubDepartmentRecord } {
+  const target = dataset.departments.find((d) => d.id === departmentId);
+  if (!target) {
+    return { ok: false, error: 'Department not found.', dataset };
+  }
+  const cleanName = name.trim();
+  if (!cleanName || cleanName.length < 2) {
+    return { ok: false, error: 'Enter a sub-department name (at least 2 characters).', dataset };
+  }
+  const records = getSubDepartmentRecords(target);
+  if (records.some((r) => r.name.trim().toLowerCase() === cleanName.toLowerCase())) {
+    return { ok: false, error: 'A sub-department with this name already exists.', dataset };
+  }
+  const created: SubDepartmentRecord = {
+    id: toSubDepartmentId(target.id, cleanName),
+    name: cleanName,
+    active: true,
+  };
+  const nextRecords = [...records, created];
+  return {
+    ok: true,
+    subDepartment: created,
+    dataset: {
+      ...dataset,
+      departments: dataset.departments.map((d) =>
+        d.id === departmentId
+          ? {
+              ...d,
+              subDepartments: nextRecords.map((r) => r.name),
+              subDepartmentRecords: nextRecords,
+            }
+          : d
+      ),
+      activities: [
+        {
+          id: `ACT-${Date.now()}`,
+          actorId,
+          actorName,
+          departmentId: target.id,
+          action: 'Sub-Department Added',
+          detail: `Added sub-department "${cleanName}" under ${target.name}.`,
+          timestamp,
+        },
+        ...dataset.activities,
+      ],
+    },
+  };
+}
+
+export function applySubDepartmentToggleActive(
+  dataset: DemoDataset,
+  departmentId: string,
+  subDepartmentId: string,
+  actorId: string,
+  actorName: string,
+  timestamp: string
+): { ok: boolean; error?: string; dataset: DemoDataset; nextActive?: boolean } {
+  const targetDept = dataset.departments.find((d) => d.id === departmentId);
+  if (!targetDept) {
+    return { ok: false, error: 'Department not found.', dataset };
+  }
+  const records = getSubDepartmentRecords(targetDept);
+  const targetSub = records.find((r) => r.id === subDepartmentId);
+  if (!targetSub) {
+    return { ok: false, error: 'Sub-department not found.', dataset };
+  }
+  const nextActive = !targetSub.active;
+  const nextRecords = records.map((r) =>
+    r.id === subDepartmentId
+      ? {
+          ...r,
+          active: nextActive,
+          restrictedAt: nextActive ? undefined : timestamp,
+          restrictedById: nextActive ? undefined : actorId,
+        }
+      : r
+  );
+  return {
+    ok: true,
+    nextActive,
+    dataset: {
+      ...dataset,
+      departments: dataset.departments.map((d) =>
+        d.id === departmentId
+          ? {
+              ...d,
+              subDepartments: nextRecords.map((r) => r.name),
+              subDepartmentRecords: nextRecords,
+            }
+          : d
+      ),
+      activities: [
+        {
+          id: `ACT-${Date.now()}`,
+          actorId,
+          actorName,
+          departmentId: targetDept.id,
+          action: nextActive ? 'Sub-Department Reactivated' : 'Sub-Department Restricted',
+          detail: `Sub-department "${targetSub.name}" under ${targetDept.name} marked ${nextActive ? 'Active' : 'Restricted'} — historical references preserved.`,
           timestamp,
         },
         ...dataset.activities,

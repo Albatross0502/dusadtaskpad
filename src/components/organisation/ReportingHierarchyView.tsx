@@ -26,6 +26,7 @@ import { EmptyState, Surface } from '../ui/StateDisplay';
 interface ReportingHierarchyViewProps {
   dataset: DemoDataset;
   currentRole: UserRole;
+  canManage?: boolean;
   onUpdateReporting: (
     employeeId: string,
     managerId: string | null,
@@ -54,9 +55,10 @@ function collectAllIds(nodes: HierarchyNode[], out: Set<string> = new Set()): Se
 export function ReportingHierarchyView({
   dataset,
   currentRole,
+  canManage,
   onUpdateReporting,
 }: ReportingHierarchyViewProps) {
-  const canEdit = canManageOrganisation(currentRole);
+  const canEdit = canManage ?? canManageOrganisation(currentRole);
 
   const [viewMode, setViewMode] = useState<'chart' | 'tree'>('tree');
   const [searchQuery, setSearchQuery] = useState('');

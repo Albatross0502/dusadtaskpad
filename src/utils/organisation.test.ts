@@ -3,19 +3,28 @@ import assert from 'node:assert/strict';
 import { createDemoDataset } from '../data/demoDataset';
 import {
   applyDepartmentSave,
+  applyDepartmentToggleActive,
   applyEmployeeSave,
   applyEmployeeToggleActive,
   applyReportingUpdate,
+  applySubDepartmentAdd,
+  applySubDepartmentToggleActive,
   buildHierarchyForest,
   canManageOrganisation,
+  getActiveSubDepartmentNames,
+  getDepartmentHistoricalRefCount,
   getDepartmentMetrics,
   getEmployeeWorkload,
   getHierarchyStats,
   getInvalidManagerIds,
+  getSubDepartmentRecords,
+  migrateDepartmentMaster,
   validateDepartmentForm,
   validateEmployeeForm,
   wouldCreateReportingCycle,
 } from './organisation';
+import { EXACT_30_DEPARTMENTS } from '../constants/departmentsMaster';
+import { getDefaultPermissionMatrix, toggleMatrixPermission } from './admin';
 
 const TODAY = '2026-12-20';
 
@@ -194,7 +203,8 @@ test('validateDepartmentForm, applyDepartmentSave, and metrics work accurately',
   );
   assert.equal(updatedAccounts.ok, true);
   const acc = updatedAccounts.dataset.departments.find((d) => d.id === 'dept-acc')!;
-  assert.deepEqual(acc.subDepartments, ['GST', 'TDS', 'MIS', 'Sales', 'Purchase', 'Banking']);
+  // Add & Restrict Only preserves Audit / Dues instead of deleting it when omitted from input
+  assert.deepEqual(acc.subDepartments, ['GST', 'TDS', 'MIS', 'Sales', 'Purchase', 'Audit / Dues', 'Banking']);
 
   const metrics = getDepartmentMetrics(acc, updatedAccounts.dataset.employees, updatedAccounts.dataset.tasks, TODAY);
   assert.equal(metrics.totalEmployees, 3);
@@ -242,4 +252,122 @@ test('getEmployeeWorkload and getDepartmentMetrics exclude closedIncomplete and 
   assert.equal(nextMetrics.overdueTasks, baseMetrics.overdueTasks);
   assert.equal(nextWorkload.open, baseWorkload.open + 2);
   assert.equal(nextMetrics.openTasks, baseMetrics.openTasks + 2);
+});
+
+test('Phase 6: seeds all 30 exact department names verbatim plus 2 legacy demo departments', () => {
+  const ds = createDemoDataset(new Date(TODAY));
+  const names = new Set(ds.departments.map((d) => d.name));
+  assert.equal(EXACT_30_DEPARTMENTS.length, 30);
+  for (const requiredName of EXACT_30_DEPARTMENTS) {
+    assert.ok(names.has(requiredName), `Missing verbatim department: ${requiredName}`);
+  }
+  assert.ok(names.has('Packaing'));
+  assert.ok(names.has('Saini Ware House'));
+  assert.ok(names.has('HR&Admin'));
+  assert.ok(names.has('Human Resources (HR)'));
+  assert.ok(names.has('Director / Company Management'));
+  assert.ok(names.has('Management'));
+  assert.equal(ds.departments.length, 32);
+});
+
+test('Phase 6: sub-department add & restrict preserves historical references and never deletes', () => {
+  const ds = createDemoDataset(new Date(TODAY));
+  const refsBefore = getDepartmentHistoricalRefCount(ds, 'dept-acc');
+  assert.ok(refsBefore.tasks > 0);
+  assert.ok(refsBefore.employees > 0);
+
+  const added = applySubDepartmentAdd(
+    ds,
+    'dept-acc',
+    'Treasury',
+    'emp-002',
+    'Neha Verma (Demo)',
+    `${TODAY} 10:15`
+  );
+  assert.equal(added.ok, true);
+  assert.equal(added.dataset.activities[0].action, 'Sub-Department Added');
+
+  const duplicate = applySubDepartmentAdd(
+    added.dataset,
+    'dept-acc',
+    'treasury',
+    'emp-002',
+    'Neha Verma (Demo)',
+    `${TODAY} 10:16`
+  );
+  assert.equal(duplicate.ok, false);
+
+  const restrictedSub = applySubDepartmentToggleActive(
+    added.dataset,
+    'dept-acc',
+    added.subDepartment!.id,
+    'emp-001',
+    'Rajesh Sharma (Demo)',
+    `${TODAY} 10:20`
+  );
+  assert.equal(restrictedSub.ok, true);
+  assert.equal(restrictedSub.nextActive, false);
+  const accAfter = restrictedSub.dataset.departments.find((d) => d.id === 'dept-acc')!;
+  const allSubs = getSubDepartmentRecords(accAfter);
+  assert.ok(allSubs.some((s) => s.name === 'Treasury' && !s.active && s.restrictedAt === `${TODAY} 10:20`));
+  assert.ok(!getActiveSubDepartmentNames(accAfter).includes('Treasury'));
+
+  // Saving department preserves restricted sub-department and does not wipe employees
+  const savedAfter = applyDepartmentSave(
+    restrictedSub.dataset,
+    { name: 'ACCOUNTS', managerId: 'emp-003', subDepartments: ['GST'], active: true },
+    'dept-acc',
+    'emp-001',
+    'Rajesh Sharma (Demo)',
+    `${TODAY} 10:25`
+  );
+  assert.equal(savedAfter.ok, true);
+  const accPersisted = savedAfter.dataset.departments.find((d) => d.id === 'dept-acc')!;
+  assert.ok(getSubDepartmentRecords(accPersisted).some((s) => s.name === 'Treasury' && !s.active));
+  assert.equal(
+    savedAfter.dataset.employees.find((e) => e.id === 'emp-003')?.subDepartment,
+    'MIS'
+  );
+
+  // Restricting department preserves all task and employee references
+  const restrictedDept = applyDepartmentToggleActive(
+    savedAfter.dataset,
+    'dept-acc',
+    'emp-002',
+    'Neha Verma (Demo)',
+    `${TODAY} 10:30`
+  );
+  assert.equal(restrictedDept.ok, true);
+  assert.equal(restrictedDept.nextActive, false);
+  assert.equal(restrictedDept.dataset.activities[0].action, 'Department Restricted');
+  const refsAfter = getDepartmentHistoricalRefCount(restrictedDept.dataset, 'dept-acc');
+  assert.deepEqual(refsAfter, refsBefore);
+});
+
+test('Phase 6: migrateDepartmentMaster upgrades legacy 7-dept list and canManageOrganisation respects permissionMatrix', () => {
+  const legacySeven = [
+    { id: 'dept-dir', name: 'Director / Company Management', subDepartments: [], active: true, managerId: 'emp-001' },
+    { id: 'dept-acc', name: 'Accounts', subDepartments: ['GST', 'TDS'], active: false, restrictedAt: '2026-12-01', managerId: 'emp-003' },
+    { id: 'dept-adm', name: 'Admin', subDepartments: [], active: true, managerId: 'emp-002' },
+    { id: 'dept-mgt', name: 'Management', subDepartments: [], active: true, managerId: 'emp-006' },
+    { id: 'dept-prd', name: 'Production', subDepartments: [], active: true, managerId: 'emp-004' },
+    { id: 'dept-qty', name: 'Quality', subDepartments: [], active: true, managerId: 'emp-005' },
+    { id: 'dept-hr', name: 'HR', subDepartments: [], active: true, managerId: 'emp-010' },
+  ];
+
+  const migrated = migrateDepartmentMaster(legacySeven, 'emp-001');
+  assert.equal(migrated.length, 32);
+  const acc = migrated.find((d) => d.id === 'dept-acc')!;
+  assert.equal(acc.name, 'ACCOUNTS');
+  assert.equal(acc.active, false);
+  assert.equal(acc.restrictedAt, '2026-12-01');
+  assert.equal(acc.subDepartmentRecords?.length, 2);
+  assert.equal(migrated.find((d) => d.id === 'dept-hr')?.name, 'Human Resources (HR)');
+  assert.equal(migrated.find((d) => d.id === 'dept-dir')?.isLegacyDemo, true);
+
+  const matrix = getDefaultPermissionMatrix();
+  assert.equal(canManageOrganisation('department_manager', matrix), false);
+  const granted = toggleMatrixPermission(matrix, 'department_manager', 'manage_organisation');
+  assert.equal(granted.ok, true);
+  assert.equal(canManageOrganisation('department_manager', granted.matrix), true);
 });

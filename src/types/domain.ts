@@ -138,6 +138,7 @@ export interface DepartmentRecord {
   active: boolean;
   restrictedAt?: string;
   restrictedById?: string;
+  isLegacyDemo?: boolean;
   managerId: string;
 }
 
@@ -358,5 +359,23 @@ export interface ApiResult<T> {
   data?: T;
   error?: string;
   mode: 'local_demo' | 'api';
+}
+
+export type PermissionScopeLevel =
+  | 'company'
+  | 'department'
+  | 'sub_department'
+  | 'team'
+  | 'employee'
+  | 'assigned_task';
+
+export interface PermissionPolicyConfig {
+  roleScopes: Record<UserRole, PermissionScopeLevel>;
+  allowCrossDepartmentAssignment: boolean;
+  receivingManagerMonitorsCrossDept: boolean;
+  delegationEnabled: boolean;
+  delegationNote: string;
+  updatedAt: string;
+  updatedBy: string;
 }
 

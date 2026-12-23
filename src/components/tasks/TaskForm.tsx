@@ -28,6 +28,7 @@ import {
   type TaskFormErrors,
   type TaskFormInput,
 } from '../../utils/tasks';
+import { getSubDepartmentRecords } from '../../utils/organisation';
 import { Button } from '../ui/Button';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { SelectInput, TextArea, TextInput } from '../ui/FormField';
@@ -125,7 +126,19 @@ export function TaskForm({
   }, [isDirty]);
 
   const selectedDepartment = dataset.departments.find((d) => d.id === form.departmentId);
-  const subDepartments = selectedDepartment?.subDepartments ?? [];
+  const selectableDepartments = dataset.departments.filter(
+    (d) => d.active || (editingTask && d.id === editingTask.departmentId)
+  );
+  const subDepartmentOptions = selectedDepartment
+    ? getSubDepartmentRecords(selectedDepartment).filter(
+        (sub) =>
+          sub.active ||
+          (editingTask &&
+            editingTask.departmentId === selectedDepartment.id &&
+            editingTask.subDepartment === sub.name)
+      )
+    : [];
+  const subDepartments = subDepartmentOptions.map((s) => s.name);
   const deptEmployees = dataset.employees.filter((e) => e.departmentId === form.departmentId);
 
   function updateField<K extends keyof TaskFormInput>(key: K, value: TaskFormInput[K]) {
@@ -321,10 +334,13 @@ export function TaskForm({
                 updateField('departmentId', e.target.value);
                 updateField('subDepartment', '');
               }}
-              options={dataset.departments.map((d) => ({ value: d.id, label: d.name }))}
+              options={selectableDepartments.map((d) => ({
+                value: d.id,
+                label: d.active ? d.name : `${d.name} (Restricted — historical)`,
+              }))}
             />
 
-            {subDepartments.length > 0 ? (
+            {subDepartmentOptions.length > 0 ? (
               <SelectInput
                 id="task-subdept"
                 label={t('tasks.form.subDepartmentLabel')}
@@ -332,7 +348,10 @@ export function TaskForm({
                 onChange={(e) => updateField('subDepartment', e.target.value)}
                 options={[
                   { value: '', label: t('tasks.common.noneGeneral') },
-                  ...subDepartments.map((sub) => ({ value: sub, label: sub })),
+                  ...subDepartmentOptions.map((sub) => ({
+                    value: sub.name,
+                    label: sub.active ? sub.name : `${sub.name} (Restricted — historical)`,
+                  })),
                 ]}
               />
             ) : (
