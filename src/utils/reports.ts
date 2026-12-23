@@ -8,6 +8,7 @@ import type {
 } from '../types/domain';
 import { APPROVAL_ACTION_LABELS } from './approvals';
 import { isTaskOverdue, isValidIsoDate } from './dashboard';
+import { isClosedIncompleteTask, resolveClosureDisplay } from './foundationSchema';
 import { buildPerformanceCsv } from './performance';
 
 export type ReportsRouteId =
@@ -101,11 +102,11 @@ export function filterTasksForReport(
           return false;
         }
       } else if (filters.preset === 'high_open') {
-        if (task.priority !== 'High' || task.status === 'Completed' || task.closedIncomplete) {
+        if (task.priority !== 'High' || task.status === 'Completed' || isClosedIncompleteTask(task)) {
           return false;
         }
       } else if (filters.preset === 'submitted') {
-        if (task.status !== 'Under Review' || task.closedIncomplete) {
+        if (task.status !== 'Under Review' || isClosedIncompleteTask(task)) {
           return false;
         }
       }
@@ -141,7 +142,7 @@ export function getOverdueReportRows(
   const empMap = new Map(dataset.employees.map((e) => [e.id, e.name]));
 
   return filterTasksForReport(
-    authorisedTasks.filter((t) => isTaskOverdue(t, todayIso) && !t.closedIncomplete),
+    authorisedTasks.filter((t) => isTaskOverdue(t, todayIso) && !isClosedIncompleteTask(t)),
     dataset,
     { ...filters, preset: 'all', status: 'All' }
   )
@@ -160,7 +161,7 @@ export interface ApprovalQueueReportRow {
   departmentName: string;
   assigneeName: string;
   reviewerName: string;
-  queueState: 'Pending Review' | 'Unverified Completed' | 'Returned' | 'Verified Approved' | 'Rejected / Incomplete';
+  queueState: 'Pending Review' | 'Unverified Completed' | 'Returned' | 'Verified Approved' | 'Closed But Incomplete';
 }
 
 export function getApprovalQueueReportRows(
@@ -176,13 +177,13 @@ export function getApprovalQueueReportRows(
       t.status === 'Under Review' ||
       t.status === 'Changes Requested' ||
       t.status === 'Completed' ||
-      Boolean(t.closedIncomplete)
+      isClosedIncompleteTask(t)
   );
 
   return filterTasksForReport(relevant, dataset, { ...filters, preset: 'all' }).map((task) => {
     let queueState: ApprovalQueueReportRow['queueState'] = 'Pending Review';
-    if (task.closedIncomplete) {
-      queueState = 'Rejected / Incomplete';
+    if (isClosedIncompleteTask(task)) {
+      queueState = 'Closed But Incomplete';
     } else if (task.status === 'Changes Requested') {
       queueState = 'Returned';
     } else if (task.status === 'Completed' && task.verifiedApproved) {
@@ -252,24 +253,37 @@ export function buildTasksCsv(dataset: DemoDataset, tasks: TaskRecord[]): string
     'Due Date',
     'Due Time',
     'Progress %',
+    'Closed By',
+    'Closed Date',
+    'Closed Time',
+    'Closure Status',
+    'Closure Reason',
   ];
 
-  const rows = tasks.map((t) => [
-    t.id,
-    t.title,
-    deptMap.get(t.departmentId) ?? t.departmentId,
-    t.subDepartment ?? '',
-    t.category,
-    t.priority,
-    t.status,
-    t.verifiedApproved ? 'Yes' : 'No',
-    empMap.get(t.assigneeId) ?? t.assigneeId,
-    empMap.get(t.reviewerId) ?? t.reviewerId,
-    t.startDate,
-    t.dueDate,
-    t.dueTime,
-    t.progressPercent,
-  ]);
+  const rows = tasks.map((t) => {
+    const closure = resolveClosureDisplay(t);
+    return [
+      t.id,
+      t.title,
+      deptMap.get(t.departmentId) ?? t.departmentId,
+      t.subDepartment ?? '',
+      t.category,
+      t.priority,
+      t.status,
+      t.verifiedApproved ? 'Yes' : 'No',
+      empMap.get(t.assigneeId) ?? t.assigneeId,
+      empMap.get(t.reviewerId) ?? t.reviewerId,
+      t.startDate,
+      t.dueDate,
+      t.dueTime,
+      t.progressPercent,
+      closure?.closedByName ?? '',
+      closure?.closedDate ?? '',
+      closure?.closedTime ?? '',
+      closure?.status ?? '',
+      closure?.closureReason ?? '',
+    ];
+  });
 
   return buildPerformanceCsv(headers, rows);
 }
@@ -318,25 +332,36 @@ export function buildApprovalQueueCsv(rows: ApprovalQueueReportRow[]): string {
     'Due Date',
     'Submitted At',
     'Completed At',
-    'Return / Rejection Reason',
+    'Closed By',
+    'Closed Date',
+    'Closed Time',
+    'Closure Status',
+    'Return / Closure Reason',
   ];
 
   return buildPerformanceCsv(
     headers,
-    rows.map((r) => [
-      r.task.id,
-      r.task.title,
-      r.departmentName,
-      r.queueState,
-      r.task.status,
-      r.task.priority,
-      r.assigneeName,
-      r.reviewerName,
-      r.task.dueDate,
-      r.task.submittedAt ?? '',
-      r.task.completedAt ?? '',
-      r.task.rejectedReason ?? r.task.returnReason ?? '',
-    ])
+    rows.map((r) => {
+      const closure = resolveClosureDisplay(r.task);
+      return [
+        r.task.id,
+        r.task.title,
+        r.departmentName,
+        r.queueState,
+        r.task.status,
+        r.task.priority,
+        r.assigneeName,
+        r.reviewerName,
+        r.task.dueDate,
+        r.task.submittedAt ?? '',
+        r.task.completedAt ?? '',
+        closure?.closedByName ?? '',
+        closure?.closedDate ?? '',
+        closure?.closedTime ?? '',
+        closure?.status ?? '',
+        closure?.closureReason || r.task.rejectedReason || r.task.returnReason || '',
+      ];
+    })
   );
 }
 

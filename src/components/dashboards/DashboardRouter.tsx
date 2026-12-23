@@ -5,6 +5,7 @@ import { AdminDashboard } from './AdminDashboard';
 import { DepartmentManagerDashboard } from './DepartmentManagerDashboard';
 import { TeamLeaderDashboard } from './TeamLeaderDashboard';
 import { EmployeeDashboard } from './EmployeeDashboard';
+import { ReviewerDashboard } from './ReviewerDashboard';
 
 interface DashboardRouterProps {
   routeId: string;
@@ -60,10 +61,20 @@ export function DashboardRouter({
         />
       );
     }
+    if (currentUser.role === 'reviewer') {
+      return (
+        <ReviewerDashboard
+          key={currentUser.id}
+          dataset={dataset}
+          activeEmployee={activeEmployee}
+          todayIso={todayIso}
+          onNavigate={onNavigate}
+          onViewTask={onViewTask}
+        />
+      );
+    }
     const allowSwitch =
-      currentUser.role === 'director' ||
-      currentUser.role === 'super_admin' ||
-      currentUser.role === 'reviewer';
+      currentUser.role === 'director' || currentUser.role === 'super_admin';
     return (
       <DepartmentManagerDashboard
         key={currentUser.id}

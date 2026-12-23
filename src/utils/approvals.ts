@@ -8,6 +8,11 @@ import type {
   TaskRecord,
   UserRole,
 } from '../types/domain';
+import {
+  createClosureEvent,
+  extractTimeFromTimestamp,
+  isClosedIncompleteTask,
+} from './foundationSchema';
 import { getAuthorisedTasksForRole } from './tasks';
 import { isReviewerForTask } from './taskWorkspace';
 
@@ -43,6 +48,7 @@ export const APPROVAL_ACTION_LABELS = new Set<string>([
   'Approved',
   'Approved & Verified',
   'Returned for Correction',
+  'Closed But Incomplete',
   'Rejected / Marked Incomplete',
   'Task Reopened',
 ]);
@@ -54,14 +60,14 @@ const PRIORITY_RANK: Record<TaskPriority, number> = {
 };
 
 export function isAwaitingApproval(task: TaskRecord): boolean {
-  if (task.closedIncomplete) {
+  if (isClosedIncompleteTask(task)) {
     return false;
   }
   return task.status === 'Under Review' || (task.status === 'Completed' && !task.verifiedApproved);
 }
 
 export function isRejectedIncomplete(task: TaskRecord): boolean {
-  return Boolean(task.closedIncomplete);
+  return isClosedIncompleteTask(task);
 }
 
 export function canRejectOrCloseIncomplete(
@@ -69,7 +75,7 @@ export function canRejectOrCloseIncomplete(
   role: UserRole,
   employeeId?: string
 ): boolean {
-  if (task.closedIncomplete) {
+  if (isClosedIncompleteTask(task)) {
     return false;
   }
   if (!isReviewerForTask(task, role, employeeId)) {
@@ -99,7 +105,9 @@ export function getApprovalTasksForRoute(
     case 'approvals-pending':
       return authorised.filter(isAwaitingApproval);
     case 'approvals-returned':
-      return authorised.filter((task) => task.status === 'Changes Requested' && !task.closedIncomplete);
+      return authorised.filter(
+        (task) => task.status === 'Changes Requested' && !isClosedIncompleteTask(task)
+      );
     case 'approvals-approved':
       return authorised.filter((task) => task.status === 'Completed' && task.verifiedApproved);
     case 'approvals-rejected':
@@ -220,20 +228,39 @@ export function applyRejectIncompleteTransition(
   if (!cleanReason) {
     return {
       ok: false,
-      error: 'A clear reason is required when marking a task Rejected / Incomplete.',
+      error: 'A clear reason is required when marking a task Closed But Incomplete.',
       dataset,
     };
   }
 
   const stampId = Date.now();
+  const closingTime = extractTimeFromTimestamp(params.timestamp);
+  const priorHistory = existing.closureHistory ?? [];
+  const closureEvent = createClosureEvent({
+    id: `CLS-${stampId}-${priorHistory.length + 1}`,
+    closedById: params.actorId,
+    closedByName: params.actorName,
+    closedDate: params.todayIso,
+    closedTime: closingTime,
+    closureStatus: 'Closed But Incomplete',
+    closureReason: cleanReason,
+  });
+
   const updated: TaskRecord = {
     ...existing,
-    status: 'On Hold',
+    status: 'Closed But Incomplete',
     verifiedApproved: false,
     closedIncomplete: true,
     rejectedReason: cleanReason,
     rejectedAt: params.todayIso,
     rejectedById: params.actorId,
+    closedById: closureEvent.closedById,
+    closedByName: closureEvent.closedByName,
+    closedDate: closureEvent.closedDate,
+    closedTime: closureEvent.closedTime,
+    closureStatus: 'Closed But Incomplete',
+    closureReason: cleanReason,
+    closureHistory: [...priorHistory, closureEvent],
   };
 
   const nextActivities: ActivityLogRecord[] = [
@@ -243,8 +270,8 @@ export function applyRejectIncompleteTransition(
       actorId: params.actorId,
       actorName: params.actorName,
       departmentId: existing.departmentId,
-      action: 'Rejected / Marked Incomplete',
-      detail: `${existing.id} closed as Rejected / Incomplete — ${cleanReason}`,
+      action: 'Closed But Incomplete',
+      detail: `${existing.id} closed as Closed But Incomplete by ${params.actorName} — ${cleanReason}`,
       timestamp: params.timestamp,
     },
     ...dataset.activities,
@@ -257,7 +284,7 @@ export function applyRejectIncompleteTransition(
       taskId: existing.id,
       authorId: params.actorId,
       authorName: params.actorName,
-      body: `[Rejected / Marked Incomplete] ${cleanReason}`,
+      body: `[Closed But Incomplete] ${cleanReason}`,
       createdAt: params.timestamp,
     },
   ];
@@ -268,8 +295,8 @@ export function applyRejectIncompleteTransition(
           {
             id: `NTF-${stampId}`,
             userId: existing.assigneeId,
-            category: 'Task rejected / incomplete',
-            message: `${existing.id} was marked Rejected / Incomplete by ${params.actorName}: ${cleanReason}`,
+            category: 'Task closed incomplete',
+            message: `${existing.id} was marked Closed But Incomplete by ${params.actorName}: ${cleanReason}`,
             taskId: existing.id,
             read: false,
             createdAt: params.timestamp,
@@ -280,7 +307,7 @@ export function applyRejectIncompleteTransition(
 
   return {
     ok: true,
-    message: `${existing.id} marked Rejected / Incomplete.`,
+    message: `${existing.id} marked Closed But Incomplete.`,
     dataset: {
       ...dataset,
       tasks: dataset.tasks.map((t) => (t.id === existing.id ? updated : t)),
@@ -306,13 +333,13 @@ export function applyReopenRejectedTransition(
   if (!existing) {
     return { ok: false, error: 'Task record not found.', dataset };
   }
-  if (!existing.closedIncomplete) {
-    return { ok: false, error: 'This task is not marked Rejected / Incomplete.', dataset };
+  if (!isClosedIncompleteTask(existing)) {
+    return { ok: false, error: 'This task is not marked Closed But Incomplete.', dataset };
   }
   if (!isReviewerForTask(existing, params.actorRole, params.actorId)) {
     return {
       ok: false,
-      error: 'Only an authorised reviewer role can reopen a rejected task.',
+      error: 'Only an authorised reviewer role can reopen an incomplete closed task.',
       dataset,
     };
   }
@@ -327,6 +354,13 @@ export function applyReopenRejectedTransition(
     rejectedReason: undefined,
     rejectedAt: undefined,
     rejectedById: undefined,
+    closedById: undefined,
+    closedByName: undefined,
+    closedDate: undefined,
+    closedTime: undefined,
+    closureStatus: undefined,
+    closureReason: undefined,
+    closureHistory: existing.closureHistory ?? [],
   };
 
   return {
@@ -343,7 +377,7 @@ export function applyReopenRejectedTransition(
           actorName: params.actorName,
           departmentId: existing.departmentId,
           action: 'Task Reopened',
-          detail: `${existing.id} reopened from Rejected / Incomplete${cleanNote ? ` — ${cleanNote}` : '.'}`,
+          detail: `${existing.id} reopened from Closed But Incomplete${cleanNote ? ` — ${cleanNote}` : '.'}`,
           timestamp: params.timestamp,
         },
         ...dataset.activities,

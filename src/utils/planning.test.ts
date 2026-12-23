@@ -98,10 +98,16 @@ test('getBoardTransitionAction enforces valid workflow transitions and blocks il
   assert.equal(getBoardTransitionAction('Under Review', 'Changes Requested'), 'return');
   assert.equal(getBoardTransitionAction('On Hold', 'In Progress'), 'resume');
   assert.equal(getBoardTransitionAction('Completed', 'In Progress'), 'reopen');
+  assert.equal(getBoardTransitionAction('Under Review', 'Closed But Incomplete'), 'close_incomplete');
+  assert.equal(getBoardTransitionAction('Changes Requested', 'Closed But Incomplete'), 'close_incomplete');
+  assert.equal(getBoardTransitionAction('Closed But Incomplete', 'In Progress'), 'reopen');
 
   const fromAssigned = getValidBoardDestinations('Assigned');
   assert.ok(fromAssigned.includes('In Progress'));
   assert.ok(!fromAssigned.includes('Completed'));
+
+  const fromClosedIncomplete = getValidBoardDestinations('Closed But Incomplete');
+  assert.deepEqual(fromClosedIncomplete, ['In Progress']);
 });
 
 test('recurring validation, occurrence advancement, and generation guard malformed dates and times', () => {

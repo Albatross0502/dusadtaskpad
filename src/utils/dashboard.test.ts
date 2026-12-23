@@ -184,6 +184,7 @@ test('computeTaskSummary returns zeroed metrics for empty task collections', () 
     awaitingApproval: 0,
     returned: 0,
     onHold: 0,
+    closedIncomplete: 0,
     completed: 0,
     verifiedCompleted: 0,
     overdue: 0,
@@ -191,4 +192,21 @@ test('computeTaskSummary returns zeroed metrics for empty task collections', () 
     completionRate: 0,
     verificationRate: 0,
   });
+});
+
+test('computeTaskSummary separates closedIncomplete from On Hold and never counts it as Completed', () => {
+  const ds = createDemoDataset(REF_DATE);
+  const base = ds.tasks[0];
+  const sample: TaskRecord[] = [
+    { ...base, id: 'T1', status: 'On Hold', closedIncomplete: false },
+    { ...base, id: 'T2', status: 'On Hold', closedIncomplete: true },
+    { ...base, id: 'T3', status: 'Completed', closedIncomplete: false, verifiedApproved: true },
+  ];
+  const s = computeTaskSummary(sample, TODAY);
+  assert.equal(s.total, 3);
+  assert.equal(s.onHold, 1);
+  assert.equal(s.closedIncomplete, 1);
+  assert.equal(s.completed, 1);
+  assert.equal(s.verifiedCompleted, 1);
+  assert.equal(s.notStarted + s.inProgress + s.awaitingApproval + s.returned + s.onHold + s.closedIncomplete + s.completed, s.total);
 });

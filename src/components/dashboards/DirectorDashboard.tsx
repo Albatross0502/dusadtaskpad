@@ -11,6 +11,7 @@ import {
   Plus,
   RotateCcw,
 } from 'lucide-react';
+import { useLanguage } from '../../contexts/LanguageContext';
 import type {
   DashboardFilters,
   DateRangeFilter,
@@ -18,6 +19,7 @@ import type {
   TaskCategory,
   TaskRecord,
 } from '../../types/domain';
+import { getTaskCategoryLabel } from '../../utils/i18n';
 import {
   computeDepartmentSummaries,
   computeEmployeeSummaries,
@@ -57,6 +59,7 @@ export function DirectorDashboard({
   onNavigate,
   onViewTask,
 }: DirectorDashboardProps) {
+  const { language, t } = useLanguage();
   const [filters, setFilters] = useState<DashboardFilters>(DEFAULT_FILTERS);
 
   const effectiveFilters = useMemo(
@@ -135,17 +138,17 @@ export function DirectorDashboard({
     effectiveFilters.dateRange !== 'all';
 
   function getTaskSubtitle(task: TaskRecord): string {
-    const dept = deptNameById.get(task.departmentId) ?? 'Department';
-    const assignee = empNameById.get(task.assigneeId) ?? 'Unassigned';
+    const dept = deptNameById.get(task.departmentId) ?? t('dashboard.shared.departmentFallback');
+    const assignee = empNameById.get(task.assigneeId) ?? t('dashboard.shared.unassigned');
     return `${dept} · ${assignee}`;
   }
 
   return (
     <div className="flex flex-col gap-5">
       <DashboardHero
-        eyebrow="Director / Company Overview"
-        title="Executive Operations Snapshot"
-        description="Live browser-side totals calculated from fictional demonstration records across all departments."
+        eyebrow={t('dashboard.director.eyebrow')}
+        title={t('dashboard.director.title')}
+        description={t('dashboard.director.description')}
         actions={
           <Button
             variant="primary"
@@ -153,7 +156,7 @@ export function DirectorDashboard({
             icon={<Plus className="h-3.5 w-3.5" aria-hidden="true" />}
             onClick={() => onNavigate('tasks-create')}
           >
-            Create Task
+            {t('dashboard.shared.createTask')}
           </Button>
         }
       />
@@ -163,7 +166,7 @@ export function DirectorDashboard({
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5 lg:items-end">
           <div className="flex flex-col gap-1">
             <label htmlFor="dir-filter-dept" className="text-[11px] font-semibold text-sage-700">
-              Department
+              {t('dashboard.director.filterDepartment')}
             </label>
             <select
               id="dir-filter-dept"
@@ -176,7 +179,7 @@ export function DirectorDashboard({
               }}
               className="h-9 w-full rounded-lg border border-sage-500 bg-sage-100/55 px-2.5 text-xs text-sage-900 transition-colors focus:border-brand-green focus:bg-white focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none"
             >
-              <option value="all">All Departments</option>
+              <option value="all">{t('dashboard.director.filterAllDepartments')}</option>
               {dataset.departments.map((dept) => (
                 <option key={dept.id} value={dept.id}>
                   {dept.name}
@@ -187,7 +190,7 @@ export function DirectorDashboard({
 
           <div className="flex flex-col gap-1">
             <label htmlFor="dir-filter-emp" className="text-[11px] font-semibold text-sage-700">
-              Employee
+              {t('dashboard.director.filterEmployee')}
             </label>
             <select
               id="dir-filter-emp"
@@ -205,7 +208,9 @@ export function DirectorDashboard({
               className="h-9 w-full rounded-lg border border-sage-500 bg-sage-100/55 px-2.5 text-xs text-sage-900 transition-colors focus:border-brand-green focus:bg-white focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none"
             >
               <option value="all">
-                {availableEmployees.length === 0 ? 'All Employees (0)' : 'All Employees'}
+                {availableEmployees.length === 0
+                  ? t('dashboard.director.filterAllEmployeesEmpty')
+                  : t('dashboard.director.filterAllEmployees')}
               </option>
               {availableEmployees.map((emp) => (
                 <option key={emp.id} value={emp.id}>
@@ -217,7 +222,7 @@ export function DirectorDashboard({
 
           <div className="flex flex-col gap-1">
             <label htmlFor="dir-filter-cat" className="text-[11px] font-semibold text-sage-700">
-              Category
+              {t('dashboard.director.filterCategory')}
             </label>
             <select
               id="dir-filter-cat"
@@ -233,17 +238,17 @@ export function DirectorDashboard({
               }
               className="h-9 w-full rounded-lg border border-sage-500 bg-sage-100/55 px-2.5 text-xs text-sage-900 transition-colors focus:border-brand-green focus:bg-white focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none"
             >
-              <option value="All">All Categories</option>
-              <option value="Daily">Daily</option>
-              <option value="Weekly">Weekly</option>
-              <option value="Monthly">Monthly</option>
-              <option value="Other">Other</option>
+              <option value="All">{t('dashboard.director.filterAllCategories')}</option>
+              <option value="Daily">{getTaskCategoryLabel(language, 'Daily')}</option>
+              <option value="Weekly">{getTaskCategoryLabel(language, 'Weekly')}</option>
+              <option value="Monthly">{getTaskCategoryLabel(language, 'Monthly')}</option>
+              <option value="Other">{getTaskCategoryLabel(language, 'Other')}</option>
             </select>
           </div>
 
           <div className="flex flex-col gap-1">
             <label htmlFor="dir-filter-date" className="text-[11px] font-semibold text-sage-700">
-              Date Range
+              {t('dashboard.director.filterDateRange')}
             </label>
             <select
               id="dir-filter-date"
@@ -259,11 +264,14 @@ export function DirectorDashboard({
               }
               className="h-9 w-full rounded-lg border border-sage-500 bg-sage-100/55 px-2.5 text-xs text-sage-900 transition-colors focus:border-brand-green focus:bg-white focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none"
             >
-              <option value="all">All Dates</option>
-              <option value="today">Due Today</option>
-              <option value="next_7_days">Next 7 Days</option>
-              <option value="overdue">Overdue Only</option>
-              <option value="this_month">This Month</option>
+              <option value="all">{t('dashboard.director.dateAll')}</option>
+              <option value="today">{t('dashboard.director.dateToday')}</option>
+              <option value="next_7_days">{t('dashboard.director.dateNext7')}</option>
+              <option value="overdue">{t('dashboard.director.dateOverdue')}</option>
+              <option value="this_month">{t('dashboard.director.dateThisMonth')}</option>
+              <option value="custom_dates_slot" disabled>
+                {t('dashboard.shared.customDatesSlot')}
+              </option>
             </select>
           </div>
 
@@ -276,55 +284,61 @@ export function DirectorDashboard({
               onClick={() => setFilters(DEFAULT_FILTERS)}
               className="h-9 w-full sm:w-auto lg:w-full"
             >
-              Reset Filters
+              {t('dashboard.shared.resetFilters')}
             </Button>
           </div>
         </div>
+        <p className="mt-2.5 text-[11px] text-sage-700">
+          {t('dashboard.shared.customDatesHint')}
+        </p>
       </Surface>
 
       {/* Primary KPI Strip */}
       <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-6">
         <KpiCard
-          label="Total Tasks"
+          label={t('dashboard.director.kpiTotal')}
           value={summary.total}
-          subtext={`${summary.dueToday} due today`}
+          subtext={t('dashboard.director.kpiTotalSub', { count: summary.dueToday })}
           icon={<ClipboardList className="h-3.5 w-3.5" />}
           onClick={() => onNavigate('tasks-all')}
         />
         <KpiCard
-          label="Open Tasks"
+          label={t('dashboard.director.kpiOpen')}
           value={summary.open}
-          subtext={`${summary.notStarted} not started`}
+          subtext={t('dashboard.director.kpiOpenSub', { count: summary.notStarted })}
           icon={<FolderOpen className="h-3.5 w-3.5" />}
           onClick={() => onNavigate('tasks-all')}
         />
         <KpiCard
-          label="In Progress"
+          label={t('dashboard.director.kpiInProgress')}
           value={summary.inProgress}
-          subtext={`${summary.onHold} on hold`}
+          subtext={t('dashboard.director.kpiInProgressSub', {
+            hold: summary.onHold,
+            incomplete: summary.closedIncomplete,
+          })}
           icon={<Clock className="h-3.5 w-3.5" />}
           onClick={() => onNavigate('tasks-all')}
         />
         <KpiCard
-          label="Awaiting Approval"
+          label={t('dashboard.director.kpiAwaiting')}
           value={summary.awaitingApproval}
-          subtext={`${summary.returned} returned`}
+          subtext={t('dashboard.director.kpiAwaitingSub', { count: summary.returned })}
           tone="warning"
           icon={<AlertTriangle className="h-3.5 w-3.5" />}
           onClick={() => onNavigate('approvals-pending')}
         />
         <KpiCard
-          label="Completed"
+          label={t('dashboard.director.kpiCompleted')}
           value={summary.completed}
-          subtext={`${summary.verifiedCompleted} verified`}
+          subtext={t('dashboard.director.kpiCompletedSub', { count: summary.verifiedCompleted })}
           tone="success"
           icon={<CheckCircle2 className="h-3.5 w-3.5" />}
           onClick={() => onNavigate('tasks-completed')}
         />
         <KpiCard
-          label="Overdue"
+          label={t('dashboard.director.kpiOverdue')}
           value={summary.overdue}
-          subtext="Past deadline"
+          subtext={t('dashboard.director.kpiOverdueSub')}
           tone="danger"
           icon={<AlertCircle className="h-3.5 w-3.5" />}
           onClick={() => onNavigate('tasks-overdue')}
@@ -335,8 +349,8 @@ export function DirectorDashboard({
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <TaskStatusBreakdownBar
           summary={summary}
-          title="Company Task Status Distribution"
-          subtitle="Workflow breakdown across filtered tasks"
+          title={t('dashboard.director.chartTitle')}
+          subtitle={t('dashboard.director.chartSubtitle')}
           columns={2}
         />
         <DepartmentCompletionChart
@@ -348,15 +362,15 @@ export function DirectorDashboard({
       {/* Department Workload & Completion Table */}
       <Surface className="overflow-hidden">
         <PanelHeader
-          title="Department Workload & Completion"
-          subtitle="Calculated from filtered demo tasks. Completed counts distinguish submitted vs. verified items."
+          title={t('dashboard.director.deptTableTitle')}
+          subtitle={t('dashboard.director.deptTableSubtitle')}
           action={
             <button
               type="button"
               onClick={() => onNavigate('perf-department')}
               className="inline-flex min-h-8 items-center text-xs font-semibold text-brand-green hover:underline"
             >
-              View Department Performance
+              {t('dashboard.director.viewDeptPerf')}
             </button>
           }
         />
@@ -364,20 +378,20 @@ export function DirectorDashboard({
           <table className="w-full min-w-[700px] border-collapse text-left text-sm">
             <thead>
               <tr className="border-b border-sage-300 bg-sage-100/75 text-xs font-semibold text-sage-800">
-                <th className="px-5 py-2.5">Department</th>
-                <th className="px-4 py-2.5 text-right">Total</th>
-                <th className="px-4 py-2.5 text-right">Open</th>
-                <th className="px-4 py-2.5 text-right">Overdue</th>
-                <th className="px-4 py-2.5 text-right">Pending Review</th>
-                <th className="px-4 py-2.5 text-right">Completed / Verified</th>
-                <th className="px-5 py-2.5">Completion</th>
+                <th className="px-5 py-2.5">{t('dashboard.shared.colDepartment')}</th>
+                <th className="px-4 py-2.5 text-right">{t('dashboard.shared.colTotal')}</th>
+                <th className="px-4 py-2.5 text-right">{t('dashboard.shared.colOpen')}</th>
+                <th className="px-4 py-2.5 text-right">{t('dashboard.shared.colOverdue')}</th>
+                <th className="px-4 py-2.5 text-right">{t('dashboard.shared.colPendingReview')}</th>
+                <th className="px-4 py-2.5 text-right">{t('dashboard.shared.colCompletedVerified')}</th>
+                <th className="px-5 py-2.5">{t('dashboard.shared.colCompletion')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-sage-300/75">
               {departmentRows.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="px-5 py-7 text-center text-xs text-sage-700">
-                    No department records match the active filters.
+                    {t('dashboard.director.deptTableEmpty')}
                   </td>
                 </tr>
               ) : (
@@ -434,8 +448,8 @@ export function DirectorDashboard({
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <Surface className="overflow-hidden">
           <PanelHeader
-            title="High-Priority Open Tasks"
-            subtitle="Requires attention or management tracking"
+            title={t('dashboard.director.highPriorityTitle')}
+            subtitle={t('dashboard.director.highPrioritySubtitle')}
             icon={<AlertTriangle className="h-4 w-4 text-status-danger" />}
             action={
               <button
@@ -443,14 +457,14 @@ export function DirectorDashboard({
                 onClick={() => onNavigate('tasks-all')}
                 className="text-xs font-semibold text-brand-green hover:underline"
               >
-                All Tasks
+                {t('dashboard.shared.allTasks')}
               </button>
             }
           />
           <TaskCompactList
             tasks={highPriorityTasks}
             todayIso={todayIso}
-            emptyText="No high-priority open tasks match the active filters."
+            emptyText={t('dashboard.director.highPriorityEmpty')}
             getSubtitle={getTaskSubtitle}
             onSelectTask={onViewTask}
           />
@@ -458,8 +472,8 @@ export function DirectorDashboard({
 
         <Surface className="overflow-hidden">
           <PanelHeader
-            title="Upcoming Deadlines (Next 7 Days)"
-            subtitle="Open tasks due today or within the next week"
+            title={t('dashboard.director.upcomingTitle')}
+            subtitle={t('dashboard.director.upcomingSubtitle')}
             icon={<CalendarClock className="h-4 w-4" />}
             action={
               <button
@@ -467,14 +481,14 @@ export function DirectorDashboard({
                 onClick={() => onNavigate('planning-calendar')}
                 className="text-xs font-semibold text-brand-green hover:underline"
               >
-                Calendar
+                {t('dashboard.shared.calendar')}
               </button>
             }
           />
           <TaskCompactList
             tasks={upcomingTasks}
             todayIso={todayIso}
-            emptyText="No upcoming open tasks within 7 days for these filters."
+            emptyText={t('dashboard.director.upcomingEmpty')}
             getSubtitle={getTaskSubtitle}
             onSelectTask={onViewTask}
           />
@@ -485,8 +499,8 @@ export function DirectorDashboard({
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <Surface className="overflow-hidden">
           <PanelHeader
-            title="Pending Management Approvals"
-            subtitle="Submitted tasks awaiting verification or approval"
+            title={t('dashboard.director.pendingApprovalsTitle')}
+            subtitle={t('dashboard.director.pendingApprovalsSubtitle')}
             icon={<CheckCircle2 className="h-4 w-4 text-dusad-warm-700" />}
             action={
               <button
@@ -494,14 +508,14 @@ export function DirectorDashboard({
                 onClick={() => onNavigate('approvals-pending')}
                 className="text-xs font-semibold text-brand-green hover:underline"
               >
-                Approval Queue
+                {t('dashboard.director.approvalQueue')}
               </button>
             }
           />
           <TaskCompactList
             tasks={pendingApprovals}
             todayIso={todayIso}
-            emptyText="No tasks are currently awaiting approval for these filters."
+            emptyText={t('dashboard.director.pendingApprovalsEmpty')}
             getSubtitle={getTaskSubtitle}
             onSelectTask={onViewTask}
           />
@@ -509,8 +523,8 @@ export function DirectorDashboard({
 
         <Surface className="overflow-hidden">
           <PanelHeader
-            title="Recent Company Activity"
-            subtitle="Browser-side demonstration activity log"
+            title={t('dashboard.director.recentActivityTitle')}
+            subtitle={t('dashboard.director.recentActivitySubtitle')}
             icon={<Activity className="h-4 w-4" />}
             action={
               <button
@@ -518,7 +532,7 @@ export function DirectorDashboard({
                 onClick={() => onNavigate('activity-task')}
                 className="text-xs font-semibold text-brand-green hover:underline"
               >
-                Task History
+                {t('dashboard.director.taskHistory')}
               </button>
             }
           />
@@ -550,15 +564,15 @@ export function DirectorDashboard({
       {/* Employee Performance Overview */}
       <Surface className="overflow-hidden">
         <PanelHeader
-          title="Employee Performance Overview (Provisional)"
-          subtitle="Counts only — final company scoring rules are pending confirmation."
+          title={t('dashboard.director.empOverviewTitle')}
+          subtitle={t('dashboard.director.empOverviewSubtitle')}
           action={
             <button
               type="button"
               onClick={() => onNavigate('perf-employee')}
               className="text-xs font-semibold text-brand-green hover:underline"
             >
-              Employee Performance
+              {t('dashboard.director.empOverviewLink')}
             </button>
           }
         />
@@ -566,20 +580,20 @@ export function DirectorDashboard({
           <table className="w-full min-w-[700px] border-collapse text-left text-sm">
             <thead>
               <tr className="border-b border-sage-300 bg-sage-100/75 text-xs font-semibold text-sage-800">
-                <th className="px-5 py-2.5">Employee</th>
-                <th className="px-4 py-2.5">Department</th>
-                <th className="px-4 py-2.5 text-right">Assigned</th>
-                <th className="px-4 py-2.5 text-right">In Progress</th>
-                <th className="px-4 py-2.5 text-right">Under Review</th>
-                <th className="px-4 py-2.5 text-right">Overdue</th>
-                <th className="px-5 py-2.5 text-right">Completed / Verified</th>
+                <th className="px-5 py-2.5">{t('dashboard.shared.colEmployee')}</th>
+                <th className="px-4 py-2.5">{t('dashboard.shared.colDepartment')}</th>
+                <th className="px-4 py-2.5 text-right">{t('dashboard.shared.colAssigned')}</th>
+                <th className="px-4 py-2.5 text-right">{t('dashboard.shared.colInProgress')}</th>
+                <th className="px-4 py-2.5 text-right">{t('dashboard.shared.colUnderReview')}</th>
+                <th className="px-4 py-2.5 text-right">{t('dashboard.shared.colOverdue')}</th>
+                <th className="px-5 py-2.5 text-right">{t('dashboard.shared.colCompletedVerified')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-sage-300/75">
               {employeeRows.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="px-5 py-7 text-center text-xs text-sage-700">
-                    No employee task records match the active filters.
+                    {t('dashboard.director.empTableEmpty')}
                   </td>
                 </tr>
               ) : (

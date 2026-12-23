@@ -80,7 +80,16 @@ test('applyRejectIncompleteTransition enforces mandatory reason and role, then r
     'emp-001'
   );
   assert.deepEqual(rejectedList.map((t) => t.id), ['TSK-101']);
-  assert.equal(rejected.dataset.activities[0].action, 'Rejected / Marked Incomplete');
+  assert.equal(rejected.dataset.activities[0].action, 'Closed But Incomplete');
+  const closedTask = rejected.dataset.tasks.find((t) => t.id === 'TSK-101')!;
+  assert.equal(closedTask.status, 'Closed But Incomplete');
+  assert.equal(closedTask.closedIncomplete, true);
+  assert.equal(closedTask.closedByName, 'Rajesh Sharma (Demo)');
+  assert.equal(closedTask.closedDate, TODAY);
+  assert.equal(closedTask.closedTime, '11:05');
+  assert.equal(closedTask.closureStatus, 'Closed But Incomplete');
+  assert.equal(closedTask.closureReason, 'Duplicate invoice numbers require audit closure.');
+  assert.equal(closedTask.closureHistory?.length, 1);
 
   const reopened = applyReopenRejectedTransition(rejected.dataset, {
     taskId: 'TSK-101',
@@ -94,6 +103,32 @@ test('applyRejectIncompleteTransition enforces mandatory reason and role, then r
   const taskAfter = reopened.dataset.tasks.find((t) => t.id === 'TSK-101')!;
   assert.equal(taskAfter.closedIncomplete, false);
   assert.equal(taskAfter.status, 'In Progress');
+  assert.equal(taskAfter.closedByName, undefined);
+  assert.equal(taskAfter.closedDate, undefined);
+  assert.equal(taskAfter.closureHistory?.length, 1);
+
+  const resubmitted = {
+    ...reopened.dataset,
+    tasks: reopened.dataset.tasks.map((t) =>
+      t.id === 'TSK-101' ? { ...t, status: 'Under Review' as const } : t
+    ),
+  };
+  const reclosed = applyRejectIncompleteTransition(resubmitted, {
+    taskId: 'TSK-101',
+    actorId: 'emp-001',
+    actorName: 'Rajesh Sharma (Demo)',
+    actorRole: 'director',
+    reason: 'Credit note mismatch still unresolved.',
+    todayIso: TODAY,
+    timestamp: `${TODAY} 12:15`,
+  });
+  assert.equal(reclosed.ok, true);
+  const taskReclosed = reclosed.dataset.tasks.find((t) => t.id === 'TSK-101')!;
+  assert.equal(taskReclosed.status, 'Closed But Incomplete');
+  assert.equal(taskReclosed.closureHistory?.length, 2);
+  assert.equal(taskReclosed.closureHistory?.[0].closureReason, 'Duplicate invoice numbers require audit closure.');
+  assert.equal(taskReclosed.closureHistory?.[1].closureReason, 'Credit note mismatch still unresolved.');
+  assert.equal(taskReclosed.closureHistory?.[1].closedTime, '12:15');
 });
 
 test('filterAndSortApprovalTasks and getApprovalHistoryEntries filter accurately', () => {

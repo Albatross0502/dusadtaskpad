@@ -14,6 +14,7 @@ import type {
   TaskRecord,
   TaskStatus,
 } from '../../types/domain';
+import { isClosedIncompleteTask } from '../../utils/foundationSchema';
 import {
   buildPerformanceCsv,
   computeDepartmentPerformanceRows,
@@ -78,6 +79,7 @@ const ALL_STATUSES: TaskStatus[] = [
   'Under Review',
   'Changes Requested',
   'On Hold',
+  'Closed But Incomplete',
   'Completed',
 ];
 
@@ -292,10 +294,10 @@ export function ReportsView({
   const kpis = useMemo(() => {
     switch (routeId) {
       case 'reports-tasks': {
-        const completed = taskRows.filter((t) => t.status === 'Completed' && !t.closedIncomplete).length;
-        const verified = taskRows.filter((t) => t.status === 'Completed' && t.verifiedApproved && !t.closedIncomplete).length;
-        const openActive = taskRows.filter((t) => t.status !== 'Completed' && !t.closedIncomplete).length;
-        const high = taskRows.filter((t) => t.priority === 'High' && t.status !== 'Completed' && !t.closedIncomplete).length;
+        const completed = taskRows.filter((t) => t.status === 'Completed' && !isClosedIncompleteTask(t)).length;
+        const verified = taskRows.filter((t) => t.status === 'Completed' && t.verifiedApproved && !isClosedIncompleteTask(t)).length;
+        const openActive = taskRows.filter((t) => t.status !== 'Completed' && !isClosedIncompleteTask(t)).length;
+        const high = taskRows.filter((t) => t.priority === 'High' && t.status !== 'Completed' && !isClosedIncompleteTask(t)).length;
         return [
           { label: 'Matching Tasks', value: String(taskRows.length), sub: 'Current filter set', bar: 'bg-brand-green' },
           { label: 'Open / Active', value: String(openActive), sub: 'Excl. completed & closed', bar: 'bg-sage-700' },

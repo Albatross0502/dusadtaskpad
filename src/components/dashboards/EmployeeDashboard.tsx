@@ -12,12 +12,14 @@ import {
   Send,
   TrendingUp,
 } from 'lucide-react';
+import { useLanguage } from '../../contexts/LanguageContext';
 import type { DemoDataset, EmployeeRecord, TaskRecord } from '../../types/domain';
 import {
   computeTaskSummary,
   isTaskDueToday,
   isTaskUpcoming,
 } from '../../utils/dashboard';
+import { getTaskCategoryLabel } from '../../utils/i18n';
 import { Surface } from '../ui/StateDisplay';
 import {
   DashboardHero,
@@ -41,6 +43,7 @@ export function EmployeeDashboard({
   onNavigate,
   onViewTask,
 }: EmployeeDashboardProps) {
+  const { language, t } = useLanguage();
   const empId = activeEmployee?.id ?? '';
 
   const myTasks = useMemo(
@@ -87,11 +90,14 @@ export function EmployeeDashboard({
   );
 
   const myDepartmentName = activeEmployee
-    ? deptNameById.get(activeEmployee.departmentId) ?? 'Assigned Department'
-    : 'Demo Workspace';
+    ? deptNameById.get(activeEmployee.departmentId) ??
+      t('dashboard.shared.assignedDepartmentFallback')
+    : t('shell.demoWorkspace');
 
   function getSubtitle(task: TaskRecord): string {
-    return `${task.category} · ${deptNameById.get(task.departmentId) ?? 'Department'}`;
+    return `${getTaskCategoryLabel(language, task.category)} · ${
+      deptNameById.get(task.departmentId) ?? t('dashboard.shared.departmentFallback')
+    }`;
   }
 
   function getInitials(name: string): string {
@@ -106,52 +112,52 @@ export function EmployeeDashboard({
   return (
     <div className="flex flex-col gap-5">
       <DashboardHero
-        eyebrow={`My Dashboard · ${myDepartmentName}`}
-        title={activeEmployee?.name ?? 'Employee'}
-        description="Your personal deadlines, returned items, recent discussions, and provisional completion metrics."
+        eyebrow={`${t('dashboard.employee.eyebrowPrefix')} · ${myDepartmentName}`}
+        title={activeEmployee?.name ?? t('dashboard.employee.fallbackTitle')}
+        description={t('dashboard.employee.description')}
       />
 
       {/* Personal KPI Strip */}
       <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-6">
         <KpiCard
-          label="My Total Tasks"
+          label={t('dashboard.employee.kpiTotal')}
           value={summary.total}
           icon={<ClipboardList className="h-3.5 w-3.5" />}
           onClick={() => onNavigate('tasks-my')}
         />
         <KpiCard
-          label="Pending"
+          label={t('dashboard.employee.kpiPending')}
           value={summary.notStarted}
-          subtext="Not started"
+          subtext={t('dashboard.employee.kpiPendingSub')}
           icon={<CircleDot className="h-3.5 w-3.5" />}
           onClick={() => onNavigate('tasks-my')}
         />
         <KpiCard
-          label="In Progress"
+          label={t('dashboard.employee.kpiInProgress')}
           value={summary.inProgress}
           icon={<Clock className="h-3.5 w-3.5" />}
           onClick={() => onNavigate('tasks-my')}
         />
         <KpiCard
-          label="Submitted"
+          label={t('dashboard.employee.kpiSubmitted')}
           value={summary.awaitingApproval}
-          subtext="Under review"
+          subtext={t('dashboard.employee.kpiSubmittedSub')}
           tone="warning"
           icon={<Send className="h-3.5 w-3.5" />}
           onClick={() => onNavigate('tasks-submitted')}
         />
         <KpiCard
-          label="Completed"
+          label={t('dashboard.employee.kpiCompleted')}
           value={summary.completed}
-          subtext={`${summary.verifiedCompleted} verified`}
+          subtext={t('dashboard.employee.kpiCompletedSub', { count: summary.verifiedCompleted })}
           tone="success"
           icon={<CheckCircle2 className="h-3.5 w-3.5" />}
           onClick={() => onNavigate('tasks-completed')}
         />
         <KpiCard
-          label="Overdue"
+          label={t('dashboard.employee.kpiOverdue')}
           value={summary.overdue}
-          subtext="Past deadline"
+          subtext={t('dashboard.employee.kpiOverdueSub')}
           tone="danger"
           icon={<AlertCircle className="h-3.5 w-3.5" />}
           onClick={() => onNavigate('tasks-overdue')}
@@ -169,10 +175,10 @@ export function EmployeeDashboard({
               />
               <div>
                 <h2 className="text-sm font-semibold text-[#7A3B08]">
-                  Returned Tasks Needing Action ({returnedTasks.length})
+                  {t('dashboard.employee.returnedTitle', { count: returnedTasks.length })}
                 </h2>
                 <p className="mt-0.5 text-xs text-brand-orange-text">
-                  Review feedback and re-submit after corrections
+                  {t('dashboard.employee.returnedSubtitle')}
                 </p>
               </div>
             </div>
@@ -181,7 +187,7 @@ export function EmployeeDashboard({
               onClick={() => onNavigate('tasks-returned')}
               className="shrink-0 text-xs font-semibold text-brand-orange-text hover:underline"
             >
-              Open Returned Tasks
+              {t('dashboard.employee.returnedLink')}
             </button>
           </div>
           <ul className="divide-y divide-dusad-warm-200/70">
@@ -199,12 +205,12 @@ export function EmployeeDashboard({
                         {task.title}
                       </p>
                       <span className="font-mono text-xs tabular-nums text-status-danger">
-                        Due {task.dueDate}
+                        {t('dashboard.shared.duePrefix', { date: task.dueDate })}
                       </span>
                     </div>
                     {task.returnReason && (
                       <p className="mt-1 text-xs text-[#7A3B08]">
-                        Reviewer note: {task.returnReason}
+                        {t('dashboard.employee.reviewerNote')} {task.returnReason}
                       </p>
                     )}
                   </div>
@@ -223,8 +229,8 @@ export function EmployeeDashboard({
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <Surface className="overflow-hidden">
           <PanelHeader
-            title="Today's Tasks"
-            subtitle={`Deadlines scheduled for ${todayIso}`}
+            title={t('dashboard.employee.todayTitle')}
+            subtitle={t('dashboard.employee.todaySubtitle', { date: todayIso })}
             icon={<Clock className="h-4 w-4" />}
             action={
               <button
@@ -232,14 +238,14 @@ export function EmployeeDashboard({
                 onClick={() => onNavigate('tasks-my')}
                 className="inline-flex min-h-8 items-center text-xs font-semibold text-brand-green hover:underline"
               >
-                My Tasks
+                {t('dashboard.employee.myTasks')}
               </button>
             }
           />
           <TaskCompactList
             tasks={todaysTasks}
             todayIso={todayIso}
-            emptyText="No open tasks are due today."
+            emptyText={t('dashboard.employee.todayEmpty')}
             getSubtitle={getSubtitle}
             onSelectTask={onViewTask}
           />
@@ -247,8 +253,8 @@ export function EmployeeDashboard({
 
         <Surface className="overflow-hidden">
           <PanelHeader
-            title="Upcoming Deadlines (Next 7 Days)"
-            subtitle="Plan ahead for daily, weekly, and monthly items"
+            title={t('dashboard.employee.upcomingTitle')}
+            subtitle={t('dashboard.employee.upcomingSubtitle')}
             icon={<CalendarClock className="h-4 w-4" />}
             action={
               <button
@@ -256,14 +262,14 @@ export function EmployeeDashboard({
                 onClick={() => onNavigate('planning-calendar')}
                 className="text-xs font-semibold text-brand-green hover:underline"
               >
-                Calendar
+                {t('dashboard.shared.calendar')}
               </button>
             }
           />
           <TaskCompactList
             tasks={upcomingTasks}
             todayIso={todayIso}
-            emptyText="No upcoming deadlines within the next 7 days."
+            emptyText={t('dashboard.employee.upcomingEmpty')}
             getSubtitle={getSubtitle}
             onSelectTask={onViewTask}
           />
@@ -274,8 +280,8 @@ export function EmployeeDashboard({
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <Surface className="overflow-hidden">
           <PanelHeader
-            title="Performance Overview (Provisional)"
-            subtitle="Verified completions are counted separately from self-marked completions."
+            title={t('dashboard.employee.perfTitle')}
+            subtitle={t('dashboard.employee.perfSubtitle')}
             icon={<TrendingUp className="h-4 w-4" />}
             action={
               <button
@@ -283,7 +289,7 @@ export function EmployeeDashboard({
                 onClick={() => onNavigate('perf-my')}
                 className="text-xs font-semibold text-brand-green hover:underline"
               >
-                Details
+                {t('dashboard.employee.detailsLink')}
               </button>
             }
           />
@@ -292,7 +298,7 @@ export function EmployeeDashboard({
             <div className="flex flex-col gap-1.5">
               <div className="flex items-baseline justify-between gap-2 text-xs">
                 <span className="font-medium text-sage-800">
-                  Completion Rate (Submitted / Closed)
+                  {t('dashboard.employee.completionRateLabel')}
                 </span>
                 <span className="font-mono font-semibold tabular-nums text-sage-900">
                   {summary.completionRate}%
@@ -308,7 +314,9 @@ export function EmployeeDashboard({
 
             <div className="flex flex-col gap-1.5">
               <div className="flex items-baseline justify-between gap-2 text-xs">
-                <span className="font-medium text-sage-800">Verified / Approved Rate</span>
+                <span className="font-medium text-sage-800">
+                  {t('dashboard.employee.verifiedRateLabel')}
+                </span>
                 <span className="font-mono font-semibold tabular-nums text-status-success">
                   {summary.verificationRate}%
                 </span>
@@ -321,19 +329,29 @@ export function EmployeeDashboard({
               </div>
             </div>
 
-            <dl className="grid grid-cols-2 gap-3 border-t border-sage-300 pt-4">
+            <dl className="grid grid-cols-1 gap-3 border-t border-sage-300 pt-4 sm:grid-cols-3">
               <div className="rounded-lg border border-dusad-warm-200 bg-brand-orange-soft/60 px-3.5 py-2.5">
                 <dt className="text-[11px] font-medium text-brand-orange-text">
-                  Returned for Correction
+                  {t('dashboard.employee.returnedCountLabel')}
                 </dt>
                 <dd className="mt-0.5 font-mono text-lg font-semibold tabular-nums text-[#7A3B08]">
                   {summary.returned}
                 </dd>
               </div>
               <div className="rounded-lg border border-status-danger/20 bg-status-danger/8 px-3.5 py-2.5">
-                <dt className="text-[11px] font-medium text-status-danger">Currently Overdue</dt>
+                <dt className="text-[11px] font-medium text-status-danger">
+                  {t('dashboard.employee.overdueCountLabel')}
+                </dt>
                 <dd className="mt-0.5 font-mono text-lg font-semibold tabular-nums text-status-danger">
                   {summary.overdue}
+                </dd>
+              </div>
+              <div className="rounded-lg border border-sage-500 bg-sage-100 px-3.5 py-2.5">
+                <dt className="text-[11px] font-medium text-sage-800">
+                  {t('dashboard.employee.incompleteCountLabel')}
+                </dt>
+                <dd className="mt-0.5 font-mono text-lg font-semibold tabular-nums text-sage-900">
+                  {summary.closedIncomplete}
                 </dd>
               </div>
             </dl>
@@ -342,8 +360,8 @@ export function EmployeeDashboard({
 
         <Surface className="overflow-hidden">
           <PanelHeader
-            title="Recent Task Discussions"
-            subtitle="English and Hindi messages linked to your tasks"
+            title={t('dashboard.employee.discussionsTitle')}
+            subtitle={t('dashboard.employee.discussionsSubtitle')}
             icon={<MessageSquare className="h-4 w-4" />}
             action={
               <button
@@ -351,13 +369,13 @@ export function EmployeeDashboard({
                 onClick={() => onNavigate('comm-discussion')}
                 className="text-xs font-semibold text-brand-green hover:underline"
               >
-                Open Discussions
+                {t('dashboard.employee.discussionsLink')}
               </button>
             }
           />
           {recentDiscussions.length === 0 ? (
             <p className="px-5 py-7 text-center text-xs text-sage-700">
-              No recent comments on your assigned tasks.
+              {t('dashboard.employee.discussionsEmpty')}
             </p>
           ) : (
             <ul className="divide-y divide-sage-300/80">

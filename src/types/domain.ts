@@ -23,6 +23,7 @@ export type TaskStatus =
   | 'Under Review'
   | 'Changes Requested'
   | 'On Hold'
+  | 'Closed But Incomplete'
   | 'Completed';
 
 export type RecurrenceFrequency = 'Daily' | 'Weekly' | 'Monthly' | 'Yearly';
@@ -133,7 +134,10 @@ export interface DepartmentRecord {
   id: string;
   name: string;
   subDepartments: string[];
+  subDepartmentRecords?: SubDepartmentRecord[];
   active: boolean;
+  restrictedAt?: string;
+  restrictedById?: string;
   managerId: string;
 }
 
@@ -202,6 +206,14 @@ export interface TaskRecord {
   rejectedReason?: string;
   rejectedAt?: string;
   rejectedById?: string;
+  closedById?: string | null;
+  closedByName?: string;
+  closedDate?: string; // YYYY-MM-DD
+  closedTime?: string; // HH:mm
+  closureStatus?: TaskClosureStatus;
+  closureReason?: string;
+  closureHistory?: TaskClosureEvent[];
+  editHistory?: TaskFieldChangeEvent[];
   recurringTemplateId?: string;
 }
 
@@ -287,3 +299,64 @@ export interface DashboardFilters {
   category: 'All' | TaskCategory;
   dateRange: DateRangeFilter;
 }
+
+/* Super Master Foundation Contracts (Additive & Backward-Compatible) */
+
+export type LanguageCode = 'en' | 'hi';
+
+export type NotificationChannel = 'in_app' | 'gmail' | 'whatsapp';
+
+export type TaskClosureStatus = 'Completed' | 'Closed But Incomplete';
+
+export interface SubDepartmentRecord {
+  id: string;
+  name: string;
+  active: boolean;
+  restrictedAt?: string;
+  restrictedById?: string;
+}
+
+export interface TaskClosureEvent {
+  id: string;
+  closedById: string | null;
+  closedByName: string;
+  closedDate: string; // YYYY-MM-DD
+  closedTime: string; // HH:mm
+  closureStatus: TaskClosureStatus;
+  closureReason?: string;
+}
+
+export interface TaskFieldChange {
+  field: string;
+  label: string;
+  oldValue: string;
+  newValue: string;
+}
+
+export interface TaskFieldChangeEvent {
+  id: string;
+  editorId: string;
+  editorName: string;
+  changedAt: string; // YYYY-MM-DD HH:mm
+  reason?: string;
+  changes: TaskFieldChange[];
+}
+
+export interface CustomDateRange {
+  id: string;
+  start: string; // YYYY-MM-DD
+  end: string; // YYYY-MM-DD
+}
+
+export interface CustomDateSelection {
+  ranges: CustomDateRange[];
+  dates: string[]; // YYYY-MM-DD[]
+}
+
+export interface ApiResult<T> {
+  ok: boolean;
+  data?: T;
+  error?: string;
+  mode: 'local_demo' | 'api';
+}
+

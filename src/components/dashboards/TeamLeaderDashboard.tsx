@@ -8,6 +8,7 @@ import {
   Send,
   Users,
 } from 'lucide-react';
+import { useLanguage } from '../../contexts/LanguageContext';
 import type { DemoDataset, EmployeeRecord, TaskRecord } from '../../types/domain';
 import {
   computeEmployeeSummaries,
@@ -38,6 +39,7 @@ export function TeamLeaderDashboard({
   onNavigate,
   onViewTask,
 }: TeamLeaderDashboardProps) {
+  const { t } = useLanguage();
   const tlId = activeEmployee?.id ?? '';
 
   const teamMembers = useMemo(
@@ -95,52 +97,55 @@ export function TeamLeaderDashboard({
   );
 
   function getSubtitle(task: TaskRecord): string {
-    return empNameById.get(task.assigneeId) ?? 'Unassigned';
+    return empNameById.get(task.assigneeId) ?? t('dashboard.shared.unassigned');
   }
 
   return (
     <div className="flex flex-col gap-5">
       <DashboardHero
-        eyebrow="Team Leader View"
-        title={activeEmployee?.name ?? 'Team Lead'}
-        description={`Tracking deadlines and active workload across ${teamMembers.length} reporting team members.`}
+        eyebrow={t('dashboard.teamLeader.eyebrow')}
+        title={activeEmployee?.name ?? t('dashboard.teamLeader.fallbackTitle')}
+        description={t('dashboard.teamLeader.description', { count: teamMembers.length })}
       />
 
       {/* Team Summary KPIs */}
       <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-5">
         <KpiCard
-          label="Team Tasks"
+          label={t('dashboard.teamLeader.kpiTeamTasks')}
           value={summary.total}
-          subtext={`${teamMembers.length} team members`}
+          subtext={t('dashboard.teamLeader.kpiTeamTasksSub', { count: teamMembers.length })}
           icon={<ClipboardList className="h-3.5 w-3.5" />}
           onClick={() => onNavigate('tasks-all')}
         />
         <KpiCard
-          label="Assigned / Open"
+          label={t('dashboard.teamLeader.kpiAssigned')}
           value={summary.notStarted}
-          subtext="Not started yet"
+          subtext={t('dashboard.teamLeader.kpiAssignedSub')}
           icon={<CircleDot className="h-3.5 w-3.5" />}
           onClick={() => onNavigate('tasks-all')}
         />
         <KpiCard
-          label="In Progress"
+          label={t('dashboard.teamLeader.kpiInProgress')}
           value={summary.inProgress}
-          subtext={`${summary.overdue} overdue`}
+          subtext={t('dashboard.teamLeader.kpiInProgressSub', { overdue: summary.overdue })}
           tone={summary.overdue > 0 ? 'danger' : 'neutral'}
           icon={<Clock className="h-3.5 w-3.5" />}
           onClick={() => onNavigate('tasks-all')}
         />
         <KpiCard
-          label="Awaiting Submission"
+          label={t('dashboard.teamLeader.kpiAwaitingSubmit')}
           value={awaitingSubmission}
-          subtext={`${summary.returned} returned`}
+          subtext={t('dashboard.teamLeader.kpiAwaitingSubmitSub', {
+            returned: summary.returned,
+            incomplete: summary.closedIncomplete,
+          })}
           icon={<Send className="h-3.5 w-3.5" />}
           onClick={() => onNavigate('tasks-all')}
         />
         <KpiCard
-          label="Awaiting Review"
+          label={t('dashboard.teamLeader.kpiAwaitingReview')}
           value={summary.awaitingApproval}
-          subtext="Pending supervisor check"
+          subtext={t('dashboard.teamLeader.kpiAwaitingReviewSub')}
           tone="warning"
           icon={<CheckSquare className="h-3.5 w-3.5" />}
           onClick={() => onNavigate('approvals-my-reviews')}
@@ -150,16 +155,16 @@ export function TeamLeaderDashboard({
       {/* Team Status Breakdown */}
       <TaskStatusBreakdownBar
         summary={summary}
-        title="Team Task Status Distribution"
-        subtitle="Progress across assigned tasks for your reporting members"
+        title={t('dashboard.teamLeader.breakdownTitle')}
+        subtitle={t('dashboard.teamLeader.breakdownSubtitle')}
       />
 
       {/* Team Deadlines & Team Member Workload */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <Surface className="overflow-hidden">
           <PanelHeader
-            title="Team Deadlines (Next 7 Days)"
-            subtitle="Open tasks assigned to your team"
+            title={t('dashboard.teamLeader.deadlinesTitle')}
+            subtitle={t('dashboard.teamLeader.deadlinesSubtitle')}
             icon={<CalendarClock className="h-4 w-4" />}
             action={
               <button
@@ -167,14 +172,14 @@ export function TeamLeaderDashboard({
                 onClick={() => onNavigate('planning-calendar')}
                 className="text-xs font-semibold text-brand-green hover:underline"
               >
-                Calendar
+                {t('dashboard.shared.calendar')}
               </button>
             }
           />
           <TaskCompactList
             tasks={teamDeadlines}
             todayIso={todayIso}
-            emptyText="No upcoming team deadlines in the next 7 days."
+            emptyText={t('dashboard.teamLeader.deadlinesEmpty')}
             getSubtitle={getSubtitle}
             onSelectTask={onViewTask}
           />
@@ -182,19 +187,19 @@ export function TeamLeaderDashboard({
 
         <Surface className="overflow-hidden">
           <PanelHeader
-            title="Team-Member Workload"
-            subtitle="Active task distribution across reporting members"
+            title={t('dashboard.teamLeader.workloadTitle')}
+            subtitle={t('dashboard.teamLeader.workloadSubtitle')}
             icon={<Users className="h-4 w-4" />}
           />
           <div className="overflow-x-auto">
             <table className="w-full min-w-[460px] border-collapse text-left text-sm">
               <thead>
                 <tr className="border-b border-sage-300 bg-sage-100/75 text-xs font-semibold text-sage-800">
-                  <th className="px-5 py-2.5">Member</th>
-                  <th className="px-4 py-2.5 text-right">Total</th>
-                  <th className="px-4 py-2.5 text-right">In Progress</th>
-                  <th className="px-4 py-2.5 text-right">Review</th>
-                  <th className="px-5 py-2.5 text-right">Overdue</th>
+                  <th className="px-5 py-2.5">{t('dashboard.shared.colMember')}</th>
+                  <th className="px-4 py-2.5 text-right">{t('dashboard.shared.colTotal')}</th>
+                  <th className="px-4 py-2.5 text-right">{t('dashboard.shared.colInProgress')}</th>
+                  <th className="px-4 py-2.5 text-right">{t('dashboard.shared.colReview')}</th>
+                  <th className="px-5 py-2.5 text-right">{t('dashboard.shared.colOverdue')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-sage-300/75">

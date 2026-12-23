@@ -51,7 +51,8 @@ export function getDefaultRouteForRole(role: UserRole): string {
 
 export function searchNavigation(
   groups: NavGroupConfig[],
-  query: string
+  query: string,
+  extraSearchText?: (group: NavGroupConfig, item: NavSubItemConfig) => string
 ): NavMatch[] {
   const normalized = query.trim().toLowerCase();
   if (!normalized) {
@@ -61,7 +62,8 @@ export function searchNavigation(
   const results: NavMatch[] = [];
   for (const group of groups) {
     for (const item of group.items) {
-      const haystack = `${group.label} ${item.label} ${item.description}`.toLowerCase();
+      const extra = extraSearchText ? extraSearchText(group, item) : '';
+      const haystack = `${group.label} ${item.label} ${item.description} ${extra}`.toLowerCase();
       if (haystack.includes(normalized)) {
         results.push({ group, item });
       }
@@ -70,8 +72,8 @@ export function searchNavigation(
   return results.slice(0, 12);
 }
 
-export function formatHeaderDate(date: Date): string {
-  return date.toLocaleDateString('en-IN', {
+export function formatHeaderDate(date: Date, locale = 'en-IN'): string {
+  return date.toLocaleDateString(locale, {
     weekday: 'short',
     day: '2-digit',
     month: 'short',

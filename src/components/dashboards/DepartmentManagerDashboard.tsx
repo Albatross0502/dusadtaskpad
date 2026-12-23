@@ -7,12 +7,14 @@ import {
   Repeat,
   Users,
 } from 'lucide-react';
+import { useLanguage } from '../../contexts/LanguageContext';
 import type { DemoDataset, EmployeeRecord, TaskRecord } from '../../types/domain';
 import {
   computeEmployeeSummaries,
   computeTaskSummary,
   isTaskUpcoming,
 } from '../../utils/dashboard';
+import { getRecurrenceFrequencyLabel } from '../../utils/i18n';
 import { Surface } from '../ui/StateDisplay';
 import {
   DashboardHero,
@@ -39,6 +41,7 @@ export function DepartmentManagerDashboard({
   onNavigate,
   onViewTask,
 }: DepartmentManagerDashboardProps) {
+  const { language, t } = useLanguage();
   const fallbackDeptId =
     activeEmployee?.departmentId && activeEmployee.departmentId !== 'dept-dir'
       ? activeEmployee.departmentId
@@ -104,7 +107,7 @@ export function DepartmentManagerDashboard({
 
   function getSubtitle(task: TaskRecord): string {
     const sub = task.subDepartment ? ` / ${task.subDepartment}` : '';
-    const assignee = empNameById.get(task.assigneeId) ?? 'Unassigned';
+    const assignee = empNameById.get(task.assigneeId) ?? t('dashboard.shared.unassigned');
     return `${assignee}${sub}`;
   }
 
@@ -112,9 +115,9 @@ export function DepartmentManagerDashboard({
     return (
       <div className="flex flex-col gap-5">
         <DashboardHero
-          eyebrow="Department Manager View"
-          title="No Department Available"
-          description="No department records exist in the current browser demonstration dataset."
+          eyebrow={t('dashboard.deptManager.eyebrow')}
+          title={t('dashboard.deptManager.noDeptTitle')}
+          description={t('dashboard.deptManager.noDeptDesc')}
         />
       </div>
     );
@@ -123,18 +126,18 @@ export function DepartmentManagerDashboard({
   return (
     <div className="flex flex-col gap-5">
       <DashboardHero
-        eyebrow="Department Manager View"
+        eyebrow={t('dashboard.deptManager.eyebrow')}
         title={activeDepartment.name}
-        description="Calculated department workload, recurring schedules, and provisional employee task counts."
+        description={t('dashboard.deptManager.description')}
         actions={
           allowDepartmentSwitch ? (
             <div className="flex w-full flex-col gap-1 sm:w-auto sm:flex-row sm:items-center sm:gap-2">
               <label htmlFor="dept-mgr-switch" className="text-xs font-medium text-sage-800">
-                Department:
+                {t('dashboard.deptManager.deptSelectLabel')}
               </label>
               <select
                 id="dept-mgr-switch"
-                aria-label="Select department"
+                aria-label={t('dashboard.deptManager.deptSelectAria')}
                 value={activeDepartment.id}
                 onChange={(e) => setSelectedDeptId(e.target.value)}
                 className="h-9 w-full max-w-full rounded-lg border border-sage-500 bg-white px-3 text-xs font-medium text-sage-900 shadow-xs focus:border-brand-green focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none sm:w-auto"
@@ -153,39 +156,42 @@ export function DepartmentManagerDashboard({
       {/* KPI Strip */}
       <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-5">
         <KpiCard
-          label="Department Tasks"
+          label={t('dashboard.deptManager.kpiDeptTasks')}
           value={summary.total}
-          subtext={`${summary.completed} completed`}
+          subtext={t('dashboard.deptManager.kpiDeptTasksSub', { count: summary.completed })}
           icon={<ClipboardList className="h-3.5 w-3.5" />}
           onClick={() => onNavigate('tasks-all')}
         />
         <KpiCard
-          label="Assigned to Staff"
+          label={t('dashboard.deptManager.kpiStaff')}
           value={deptEmployees.length}
-          subtext="Active demo records"
+          subtext={t('dashboard.deptManager.kpiStaffSub')}
           icon={<Users className="h-3.5 w-3.5" />}
           onClick={() => onNavigate('org-employees')}
         />
         <KpiCard
-          label="Due Today"
+          label={t('dashboard.deptManager.kpiDueToday')}
           value={summary.dueToday}
-          subtext="Open deadline today"
+          subtext={t('dashboard.deptManager.kpiDueTodaySub')}
           tone="warning"
           icon={<CalendarClock className="h-3.5 w-3.5" />}
           onClick={() => onNavigate('tasks-all')}
         />
         <KpiCard
-          label="Overdue"
+          label={t('dashboard.deptManager.kpiOverdue')}
           value={summary.overdue}
-          subtext="Needs follow-up"
+          subtext={t('dashboard.deptManager.kpiOverdueSub')}
           tone="danger"
           icon={<AlertCircle className="h-3.5 w-3.5" />}
           onClick={() => onNavigate('tasks-overdue')}
         />
         <KpiCard
-          label="Pending Reviews"
+          label={t('dashboard.deptManager.kpiPendingReviews')}
           value={summary.awaitingApproval}
-          subtext={`${summary.returned} returned`}
+          subtext={t('dashboard.deptManager.kpiPendingReviewsSub', {
+            returned: summary.returned,
+            incomplete: summary.closedIncomplete,
+          })}
           tone="warning"
           icon={<Clock className="h-3.5 w-3.5" />}
           onClick={() => onNavigate('approvals-pending')}
@@ -195,33 +201,33 @@ export function DepartmentManagerDashboard({
       {/* Department Status Breakdown */}
       <TaskStatusBreakdownBar
         summary={summary}
-        title={`${activeDepartment.name} Task Status Breakdown`}
-        subtitle="Workflow balance for this department"
+        title={t('dashboard.deptManager.breakdownTitle', { department: activeDepartment.name })}
+        subtitle={t('dashboard.deptManager.breakdownSubtitle')}
       />
 
       {/* Employee-wise Task Status */}
       <Surface className="overflow-hidden">
         <PanelHeader
-          title="Employee-Wise Task Status"
-          subtitle={`Breakdown for ${activeDepartment.name} (provisional counts)`}
+          title={t('dashboard.deptManager.empStatusTitle')}
+          subtitle={t('dashboard.deptManager.empStatusSubtitle', { department: activeDepartment.name })}
         />
         <div className="overflow-x-auto">
           <table className="w-full min-w-[640px] border-collapse text-left text-sm">
             <thead>
               <tr className="border-b border-sage-300 bg-sage-100/75 text-xs font-semibold text-sage-800">
-                <th className="px-5 py-2.5">Employee</th>
-                <th className="px-4 py-2.5 text-right">Assigned</th>
-                <th className="px-4 py-2.5 text-right">In Progress</th>
-                <th className="px-4 py-2.5 text-right">Under Review</th>
-                <th className="px-4 py-2.5 text-right">Overdue</th>
-                <th className="px-5 py-2.5 text-right">Completed / Verified</th>
+                <th className="px-5 py-2.5">{t('dashboard.shared.colEmployee')}</th>
+                <th className="px-4 py-2.5 text-right">{t('dashboard.shared.colAssigned')}</th>
+                <th className="px-4 py-2.5 text-right">{t('dashboard.shared.colInProgress')}</th>
+                <th className="px-4 py-2.5 text-right">{t('dashboard.shared.colUnderReview')}</th>
+                <th className="px-4 py-2.5 text-right">{t('dashboard.shared.colOverdue')}</th>
+                <th className="px-5 py-2.5 text-right">{t('dashboard.shared.colCompletedVerified')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-sage-300/75">
               {employeeRows.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="px-5 py-7 text-center text-xs text-sage-700">
-                    No tasks assigned to employees in {activeDepartment.name} yet.
+                    {t('dashboard.deptManager.empStatusEmpty', { department: activeDepartment.name })}
                   </td>
                 </tr>
               ) : (
@@ -268,8 +274,8 @@ export function DepartmentManagerDashboard({
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <Surface className="overflow-hidden">
           <PanelHeader
-            title="Department Recurring Tasks"
-            subtitle="Active recurring task templates configured for this department"
+            title={t('dashboard.deptManager.recurringTitle')}
+            subtitle={t('dashboard.deptManager.recurringSubtitle')}
             icon={<Repeat className="h-4 w-4" />}
             action={
               <button
@@ -277,13 +283,13 @@ export function DepartmentManagerDashboard({
                 onClick={() => onNavigate('planning-recurring')}
                 className="inline-flex min-h-8 items-center text-xs font-semibold text-brand-green hover:underline"
               >
-                Recurring Tasks
+                {t('dashboard.deptManager.recurringLink')}
               </button>
             }
           />
           {recurringForDept.length === 0 ? (
             <p className="px-5 py-7 text-center text-xs text-sage-700">
-              No recurring templates configured for {activeDepartment.name}.
+              {t('dashboard.deptManager.recurringEmpty', { department: activeDepartment.name })}
             </p>
           ) : (
             <ul className="divide-y divide-sage-300/80">
@@ -292,13 +298,14 @@ export function DepartmentManagerDashboard({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-sm font-medium text-sage-900">{tpl.title}</p>
                     <span className="rounded-md border border-dusad-warm-200 bg-brand-orange-soft px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-brand-orange-text">
-                      {tpl.frequency}
+                      {getRecurrenceFrequencyLabel(language, tpl.frequency)}
                     </span>
                   </div>
                   <p className="mt-1 text-xs text-sage-700">
-                    Next occurrence:{' '}
+                    {t('dashboard.deptManager.nextOccurrence')}{' '}
                     <span className="font-mono tabular-nums text-sage-900">{tpl.nextOccurrence}</span>{' '}
-                    · Due {tpl.dueTime} · {empNameById.get(tpl.assigneeId) ?? 'Unassigned'}
+                    · {t('dashboard.shared.duePrefix', { date: tpl.dueTime })} ·{' '}
+                    {empNameById.get(tpl.assigneeId) ?? t('dashboard.shared.unassigned')}
                   </p>
                 </li>
               ))}
@@ -308,8 +315,8 @@ export function DepartmentManagerDashboard({
 
         <Surface className="overflow-hidden">
           <PanelHeader
-            title="Upcoming Department Deadlines"
-            subtitle="Open tasks due today or within 7 days"
+            title={t('dashboard.deptManager.upcomingTitle')}
+            subtitle={t('dashboard.deptManager.upcomingSubtitle')}
             icon={<CalendarClock className="h-4 w-4" />}
             action={
               <button
@@ -317,14 +324,14 @@ export function DepartmentManagerDashboard({
                 onClick={() => onNavigate('planning-calendar')}
                 className="text-xs font-semibold text-brand-green hover:underline"
               >
-                Calendar
+                {t('dashboard.shared.calendar')}
               </button>
             }
           />
           <TaskCompactList
             tasks={upcomingTasks}
             todayIso={todayIso}
-            emptyText={`No upcoming open tasks in ${activeDepartment.name} for the next 7 days.`}
+            emptyText={t('dashboard.deptManager.upcomingEmpty', { department: activeDepartment.name })}
             getSubtitle={getSubtitle}
             onSelectTask={onViewTask}
           />

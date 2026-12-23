@@ -8,7 +8,9 @@ import {
   type SystemSettings,
   type SystemSettingsErrors,
 } from '../../utils/admin';
+import { useLanguage } from '../../contexts/LanguageContext';
 import { Button } from '../ui/Button';
+import { LanguageSwitcher } from '../ui/LanguageSwitcher';
 import { Surface } from '../ui/StateDisplay';
 import { AdminSubNav } from './AdminSubNav';
 
@@ -28,6 +30,7 @@ export function AdminSettingsView({
   onSaveSettings,
   onResetSettings,
 }: AdminSettingsViewProps) {
+  const { t } = useLanguage();
   const [companyName, setCompanyName] = useState(settings.companyName);
   const [appTitle, setAppTitle] = useState(settings.appTitle);
   const [defaultTaskCategory, setDefaultTaskCategory] = useState<TaskCategory>(
@@ -118,6 +121,29 @@ export function AdminSettingsView({
       </div>
 
       <AdminSubNav activeRouteId="admin-settings" onNavigate={onNavigate} />
+
+      {/* Instant Bilingual Language Preference (applies immediately without saving or reloading) */}
+      <Surface className="p-5">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
+            <h3 className="font-display text-base font-semibold text-sage-900">
+              {t('settings.languageCardTitle')}
+            </h3>
+            <p className="mt-0.5 text-xs text-sage-700">
+              {t('settings.languageCardSubtitle')}
+            </p>
+          </div>
+          <div className="flex shrink-0 flex-col items-start gap-1 sm:items-end">
+            <span className="text-[11px] font-semibold text-sage-700">
+              {t('settings.languagePreferenceLabel')}
+            </span>
+            <LanguageSwitcher variant="light" size="md" />
+          </div>
+        </div>
+        <p className="mt-3 border-t border-sage-300 pt-2.5 text-[11px] text-sage-700">
+          {t('settings.languageScopeNote')} <span className="font-medium text-sage-800">{t('settings.languageSavedHint')}</span>
+        </p>
+      </Surface>
 
       <form onSubmit={handleSubmit} className="flex flex-col gap-5">
         {/* Identity */}

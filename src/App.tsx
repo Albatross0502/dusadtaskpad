@@ -19,14 +19,17 @@ import {
   getVisibleNavGroups,
 } from './utils/navigation';
 import {
-  applyTaskUpdate,
+  applyAuditedTaskUpdate,
+  canEditTask,
   createTasksFromForm,
+  duplicateTaskRecord,
   getAuthorisedTasksForRole,
   getTasksForRoute,
   loadDatasetFromStorage,
   saveDatasetToStorage,
   type TaskFormInput,
 } from './utils/tasks';
+import { ConfirmDialog } from './components/ui/ConfirmDialog';
 import {
   addTaskAttachment,
   addTaskComment,
@@ -258,6 +261,8 @@ export default function App() {
   });
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
+  const [taskFormDirty, setTaskFormDirty] = useState(false);
+  const [pendingLeaveRoute, setPendingLeaveRoute] = useState<string | null>(null);
   const [orgDepartmentFilter, setOrgDepartmentFilter] = useState<string>('All');
   const [notificationPrefs, setNotificationPrefs] = useState<NotificationPrefs>(() =>
     loadNotificationPrefs()
@@ -326,20 +331,35 @@ export default function App() {
     return `${todayIso} ${hh}:${mm}`;
   }
 
-  function handleNavigate(routeId: string) {
+  function performNavigate(routeId: string) {
     if (TASK_LIST_ROUTE_IDS.has(routeId)) {
       setLastTaskListRoute(routeId);
     }
     if (routeId === 'tasks-create') {
       setEditingTaskId(null);
     }
+    setTaskFormDirty(false);
     setFeedback(null);
     setActiveRouteId(routeId);
+  }
+
+  function handleNavigate(routeId: string) {
+    if (
+      activeRouteId === 'tasks-create' &&
+      taskFormDirty &&
+      routeId !== 'tasks-create'
+    ) {
+      setPendingLeaveRoute(routeId);
+      return;
+    }
+    performNavigate(routeId);
   }
 
   function resetUserScopedState(nextRole?: DemoUser['role']) {
     setSelectedTaskId(null);
     setEditingTaskId(null);
+    setTaskFormDirty(false);
+    setPendingLeaveRoute(null);
     setOrgDepartmentFilter('All');
     setLastTaskListRoute(nextRole === 'employee' ? 'tasks-my' : 'tasks-all');
     setViewingFoundation(false);
@@ -386,12 +406,59 @@ export default function App() {
     setActiveRouteId('tasks-details');
   }
 
+  const canCreateTaskNow = Boolean(
+    currentUser && permissionMatrix[currentUser.role]?.create_tasks
+  );
+
+  function checkCanEditTask(task: TaskRecord): boolean {
+    if (!currentUser) {
+      return false;
+    }
+    return canEditTask(task, currentUser.role, permissionMatrix, activeEmployee?.id);
+  }
+
   function handleEditTask(task: TaskRecord) {
+    if (!checkCanEditTask(task)) {
+      setFeedback({
+        type: 'error',
+        message: 'Your current role does not have permission to edit this task.',
+      });
+      return;
+    }
     setEditingTaskId(task.id);
+    setTaskFormDirty(false);
     setActiveRouteId('tasks-create');
   }
 
-  function handleSaveTask(input: TaskFormInput, existing?: TaskRecord | null) {
+  function handleDuplicateTask(task: TaskRecord) {
+    if (!currentUser || !canCreateTaskNow) {
+      setFeedback({
+        type: 'error',
+        message: 'Your current role does not have permission to create or duplicate tasks.',
+      });
+      return;
+    }
+    const actorId = activeEmployee?.id ?? dataset.employees[0].id;
+    const actorName = activeEmployee?.name ?? currentUser.name;
+    const { dataset: next, duplicatedTask } = duplicateTaskRecord(dataset, {
+      sourceTask: task,
+      actorId,
+      actorName,
+      timestamp: formatNowStamp(),
+    });
+    persistDataset(
+      next,
+      `Duplicated ${task.id} as ${duplicatedTask.id} with clean history.`
+    );
+    setSelectedTaskId(duplicatedTask.id);
+    setActiveRouteId('tasks-details');
+  }
+
+  function handleSaveTask(
+    input: TaskFormInput,
+    existing?: TaskRecord | null,
+    editReason?: string
+  ) {
     if (!currentUser) {
       return;
     }
@@ -399,25 +466,36 @@ export default function App() {
     const actorName = activeEmployee?.name ?? currentUser.name;
 
     if (existing) {
-      const updated = applyTaskUpdate(existing, input);
-      const next: DemoDataset = {
-        ...dataset,
-        tasks: dataset.tasks.map((t) => (t.id === existing.id ? updated : t)),
-        activities: [
-          {
-            id: `ACT-${Date.now()}`,
-            taskId: existing.id,
-            actorId,
-            actorName,
-            departmentId: updated.departmentId,
-            action: 'Task Updated',
-            detail: `Updated ${existing.id}: ${updated.title}.`,
-            timestamp: formatNowStamp(),
-          },
-          ...dataset.activities,
-        ],
-      };
-      persistDataset(next, `Saved changes to ${existing.id}.`);
+      if (!checkCanEditTask(existing)) {
+        setFeedback({
+          type: 'error',
+          message: 'Your current role does not have permission to edit this task.',
+        });
+        return;
+      }
+      const audited = applyAuditedTaskUpdate(dataset, {
+        existing,
+        input,
+        editorId: actorId,
+        editorName: actorName,
+        timestamp: formatNowStamp(),
+        reason: editReason,
+      });
+      const summarySuffix =
+        audited.changes.length === 0
+          ? 'No changes detected.'
+          : `${audited.changes.length} ${
+              audited.changes.length === 1 ? 'field' : 'fields'
+            } logged in Edit History${
+              audited.notificationCount > 0
+                ? ` · ${audited.notificationCount} notified`
+                : ''
+            }.`;
+      persistDataset(
+        audited.dataset,
+        `Saved changes to ${existing.id}. ${summarySuffix}`
+      );
+      setTaskFormDirty(false);
       setSelectedTaskId(existing.id);
       setEditingTaskId(null);
       setActiveRouteId('tasks-details');
@@ -877,11 +955,11 @@ export default function App() {
     if (!result.ok) {
       setFeedback({
         type: 'error',
-        message: result.error ?? 'Could not mark task Rejected / Incomplete.',
+        message: result.error ?? 'Could not mark task Closed But Incomplete.',
       });
       return false;
     }
-    persistDataset(result.dataset, result.message ?? `${taskId} marked Rejected / Incomplete.`);
+    persistDataset(result.dataset, result.message ?? `${taskId} marked Closed But Incomplete.`);
     return true;
   }
 
@@ -1340,8 +1418,10 @@ export default function App() {
           todayIso={todayIso}
           editingTask={editingTask}
           onSave={handleSaveTask}
+          onDirtyChange={setTaskFormDirty}
           onCancel={() => {
             setEditingTaskId(null);
+            setTaskFormDirty(false);
             setActiveRouteId(fallbackListRoute);
           }}
         />
@@ -1360,9 +1440,12 @@ export default function App() {
           actorName={activeEmployee?.name ?? currentUser.name}
           todayIso={todayIso}
           timestamp={formatNowStamp()}
+          canEdit={selectedTask ? checkCanEditTask(selectedTask) : false}
+          canCreate={canCreateTaskNow}
           onSelectTask={handleViewTask}
           onBack={() => setActiveRouteId(fallbackListRoute)}
           onEdit={handleEditTask}
+          onDuplicate={handleDuplicateTask}
           onDelete={handleDeleteTask}
           onWorkflowAction={handleWorkflowAction}
           onUpdateProgress={handleUpdateProgress}
@@ -1641,9 +1724,12 @@ export default function App() {
           dataset={dataset}
           todayIso={todayIso}
           hideCategoryFilter={taskViewMeta.hideCategory}
+          canCreateTask={canCreateTaskNow}
+          canEditTask={checkCanEditTask}
           onCreateTask={handleOpenCreateTask}
           onViewTask={handleViewTask}
           onEditTask={handleEditTask}
+          onDuplicateTask={handleDuplicateTask}
           onDeleteTask={handleDeleteTask}
         />
       ) : (
@@ -1654,6 +1740,23 @@ export default function App() {
           onOpenFoundation={() => setViewingFoundation(true)}
         />
       )}
+
+      <ConfirmDialog
+        open={Boolean(pendingLeaveRoute)}
+        title="Discard Unsaved Changes?"
+        description="You have unsaved changes in the task form. Leaving this screen will discard those edits."
+        confirmLabel="Discard Changes"
+        cancelLabel="Keep Editing"
+        tone="warning"
+        onConfirm={() => {
+          const target = pendingLeaveRoute;
+          setPendingLeaveRoute(null);
+          if (target) {
+            performNavigate(target);
+          }
+        }}
+        onClose={() => setPendingLeaveRoute(null)}
+      />
     </AppShell>
   );
 }

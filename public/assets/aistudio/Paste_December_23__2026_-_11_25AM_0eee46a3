@@ -1,0 +1,1222 @@
+# DUSAD TASKPAD — SUPER MASTER DEVELOPMENT PROMPT
+## Complete Existing Project Enhancement | Phase-Wise Development | Zero Feature Loss
+
+### 1. YOUR ROLE
+
+Act as a senior full-stack software architect, UI/UX designer, React/TypeScript developer, QA engineer and application security specialist.
+
+Your responsibility is to enhance the existing DUSAD TASKPAD application into a complete, professional company task-management system.
+
+You must work from the **original DUSAD TASKPAD ZIP supplied by the user** and the complete project specification.
+
+Do not assume the application needs to be rebuilt from scratch.
+
+The existing application is the foundation. Preserve its useful features, structure, workflows and existing functionality while implementing every approved requirement.
+
+### 2. MOST IMPORTANT DEVELOPMENT RULES
+
+These rules are compulsory.
+
+1. Inspect the complete original ZIP before changing any code.
+2. Read the complete project specification, including F1–F16, every post-F16 addition, screenshots, images, tables and later corrections.
+3. Never assume that a feature is complete merely because a navigation item or screen exists.
+4. Check whether each existing feature actually works.
+5. Preserve existing working functionality.
+6. Do not remove existing features without explicit approval.
+7. Do not unnecessarily redesign the existing application.
+8. Do not introduce unrelated modules.
+9. Do not create buttons, forms or menus that appear functional but do nothing.
+10. Do not use fake success messages or pretend that an operation has been saved.
+11. Do not silently replace real application data with demonstration data.
+12. Never overwrite or delete the original ZIP or original project.
+13. Maintain a backup before making changes.
+14. Do not skip requirements because they appear difficult.
+15. Do not declare a phase complete without testing it.
+
+**Important project boundary:** The current approved execution scope is frontend development. Do not implement backend services, database connections, Google Sheets integration, Gmail delivery, WhatsApp delivery, external APIs or production credentials during frontend phases. Create API-ready interfaces and clearly labelled mock states where required. Backend and final integration will be separate future development stages.
+
+### 3. SOURCE OF TRUTH
+
+Use these sources in this order:
+
+1. Latest explicit instructions from the user.
+2. Latest approved corrections and additions.
+3. Complete DUSAD TASKPAD master specification.
+4. Original DUSAD TASKPAD ZIP and its existing working implementation.
+5. Existing visual references and screenshots.
+
+When sources conflict:
+
+- Do not silently choose one.
+- Record the conflict.
+- Follow the latest explicit user instruction where it clearly resolves the issue.
+- Otherwise mark it as pending clarification.
+- Never invent company policies, employee mappings, scoring rules or permissions.
+
+The original ZIP must remain the baseline for preservation and gap analysis. Do not use an earlier incomplete generated build as a replacement for the original project.
+
+### 4. PROJECT AUDIT BEFORE DEVELOPMENT
+
+Before coding, inspect:
+
+- Every folder and file.
+- `package.json` and dependencies.
+- React, TypeScript and Vite configuration.
+- All routes and navigation.
+- All components and reusable UI.
+- Every existing form and interaction.
+- Existing role and permission logic.
+- Task creation and editing.
+- Task lifecycle and approval workflow.
+- Department and employee management.
+- Dashboards and reports.
+- Notification system.
+- LocalStorage and IndexedDB usage.
+- Existing charts and exports.
+- Existing tests and scripts.
+- Existing responsive layouts.
+- Existing errors and incomplete features.
+
+Prepare these documents:
+
+1. `PROJECT_AUDIT.md`
+2. `EXISTING_FEATURE_INVENTORY.md`
+3. `FEATURE_GAP_REGISTER.md`
+4. `PERMISSION_MATRIX.md`
+5. `FRONTEND_MASTER_SPEC.md`
+6. `PHASE_ROADMAP.md`
+
+For every requirement, record:
+
+- Requirement ID.
+- Source document/page or user instruction.
+- Module.
+- Existing implementation.
+- Missing functionality.
+- Required enhancement.
+- Dependencies.
+- Permission requirements.
+- Acceptance criteria.
+- Phase.
+- Testing result.
+- Final status.
+
+Use the following statuses:
+
+- Existing and verified.
+- Existing but incomplete.
+- Missing.
+- Needs correction.
+- Pending clarification.
+- Implemented.
+- Tested and accepted.
+
+Do not begin implementation until the audit and phase roadmap are presented to the user and the user explicitly approves the first development phase.
+
+---
+
+# PART A — COMPLETE FRONTEND REQUIREMENTS
+
+## 5. F1–F16: CORE FRONTEND
+
+### F1 — Project foundation and design system
+
+- Establish a consistent application architecture.
+- Preserve existing working project structure.
+- Create reusable components.
+- Standardise buttons, forms, tables, cards, dialogs and notifications.
+- Use consistent spacing, typography, icons and status indicators.
+- Ensure responsive behaviour.
+- Avoid unnecessary visual redesign.
+
+### F2 — Login and application shell
+
+- Professional login interface.
+- User identity and role display.
+- Sidebar navigation.
+- Header and profile menu.
+- Search access.
+- Language switcher.
+- Notification access.
+- Responsive navigation.
+- Proper logout and session-state UI.
+
+### F3 — Role-based dashboards
+
+Provide separate dashboards for:
+
+- Director.
+- Admin.
+- Department Manager.
+- Team Leader.
+- Employee.
+
+Each dashboard must show information relevant to its authorised scope.
+
+Include pending work, overdue work, priority tasks, approvals, workload and useful performance summaries.
+
+### F4 — Complete task module
+
+Include:
+
+- My Tasks.
+- All Authorised Tasks.
+- Create Task.
+- Task Details.
+- Assigned by Me.
+- Submitted Tasks.
+- Returned Tasks.
+- Completed Tasks.
+- Overdue Tasks.
+- Closed But Incomplete Tasks.
+
+Task creation must support:
+
+- Task title.
+- Description and instructions.
+- Department and sub-department.
+- Category.
+- Priority.
+- Start date.
+- Due date and exact due time.
+- Assigned employees.
+- Reviewer.
+- Approval sequence.
+- Attachments.
+- Checklist where applicable.
+
+Support the approved assignment models. Do not invent whether multiple assignees share one responsibility or receive independent responsibilities. Record this as a clarification if unresolved.
+
+### F5 — Task workspace and lifecycle
+
+Every task must have a dedicated details screen.
+
+Display:
+
+- Task ID.
+- Title and description.
+- Department and sub-department.
+- Category and priority.
+- Creator.
+- Assigned members.
+- Reviewer and approval sequence.
+- Created date.
+- Start date.
+- Due date and time.
+- Current status.
+- Progress.
+- Submission information.
+- Approval information.
+- Closing information.
+- Comments and discussion.
+- Attachments.
+- Complete activity history.
+
+Show only actions authorised for the current user and workflow stage.
+
+### F6 — Employee and organisation management
+
+Include:
+
+- Employee directory.
+- Employee profiles.
+- Employee IDs.
+- Department.
+- Sub-department.
+- Designation.
+- Role.
+- Reporting manager.
+- Team leader.
+- Account status.
+- Task history.
+- Performance history.
+
+Preserve the distinction between employee records and system user permissions.
+
+### F7 — Hierarchy and delegation
+
+Provide a visual organisational hierarchy.
+
+Support authorised management of:
+
+- Department managers.
+- Team leaders.
+- Employees.
+- Reporting relationships.
+- Delegation.
+- Assignment authority.
+- Review authority.
+- Approval authority.
+
+Do not invent the company's employee hierarchy mapping.
+
+### F8 — Recurring tasks
+
+Support:
+
+- Daily.
+- Weekly.
+- Monthly.
+- Yearly.
+
+Keep recurrence frequency separate from task category.
+
+A recurring template and its generated tasks must have separate identities.
+
+### F9 — Approval workflow
+
+Support configurable multi-stage review and approval.
+
+Include:
+
+- Submit for review.
+- Approve.
+- Return for correction.
+- Reject or close as incomplete where authorised.
+- Review comments.
+- Approval history.
+- Reviewer identity.
+- Review dates.
+- Pending approval indicators.
+
+### F10 — Calendar and status board
+
+Provide calendar and board views.
+
+Support useful filtering by date, priority, department, employee, category and status, subject to permissions.
+
+### F11 — Performance
+
+Support:
+
+- Early completion.
+- On-time completion.
+- Overdue tasks.
+- Returned tasks.
+- Not Checked.
+- Closed But Incomplete.
+- Employee-wise performance.
+- Department-wise performance.
+- Daily, weekly and monthly reports.
+
+Performance calculations and numerical scores remain configurable until company rules are confirmed.
+
+### F12 — Communication
+
+Support:
+
+- Task comments.
+- Replies.
+- Hindi and English text.
+- Voice typing on supported devices.
+- Attachments.
+- @mentions.
+- Task discussion history.
+
+### F13 — In-app notifications
+
+Support notifications for:
+
+- Task assigned.
+- Task updated.
+- Task submitted.
+- Task returned.
+- Task approved.
+- Task reopened.
+- Task rejected.
+- Task overdue.
+- Due soon.
+- Approval pending.
+- New comment.
+
+Include read/unread states and notification preferences.
+
+### F14 — Reports and exports
+
+Include:
+
+- Employee-wise reports.
+- Department-wise reports.
+- Task reports.
+- Pending reports.
+- Overdue reports.
+- Completed reports.
+- Approval reports.
+- Performance reports.
+- Activity reports.
+
+Provide Excel and PDF export interfaces, with correct filters and permission-aware data.
+
+### F15 — Administration and settings
+
+Include:
+
+- User management.
+- Role management.
+- Permissions.
+- Department management.
+- Sub-department management.
+- Notification preferences.
+- System settings.
+- Audit history.
+- Backup and restore interfaces.
+- Help centre.
+
+### F16 — Frontend acceptance and testing
+
+Test:
+
+- All pages.
+- All buttons.
+- All forms.
+- All menus.
+- All dropdowns.
+- All filters.
+- All task workflows.
+- All role views.
+- All responsive layouts.
+- All reports and printouts.
+- All empty, loading and error states.
+
+A page opening successfully does not mean its functionality is complete.
+
+---
+
+# PART B — ALL POST-F16 PRODUCTIVITY REQUIREMENTS
+
+## 6. Advanced task productivity
+
+Implement these within the existing TASKPAD task-management architecture.
+
+1. Quick task creation from relevant screens.
+2. Draft saving and autosave interface.
+3. Duplicate submission prevention.
+4. Bulk task selection.
+5. Bulk assignment and reassignment.
+6. Bulk priority and deadline changes.
+7. Bulk status updates with confirmation.
+8. Reusable task template library.
+9. Task dependencies.
+10. Blocked task status and reporting.
+11. Employee workload dashboard.
+12. Workload balancing and redistribution.
+13. Saved filters and saved views.
+14. Global search across tasks, employees, departments and task IDs.
+15. Subtasks and checklists.
+16. Parent task completion validation.
+17. Task handover and absence reassignment.
+18. Deadline extension requests and manager decisions.
+19. @mentions.
+20. Daily employee summaries.
+21. Department summaries.
+22. Company summaries.
+23. Configurable escalation interfaces.
+24. Task duplication with a new ID and no copied approval/completion history.
+25. Offline draft protection and conflict indicators.
+26. Confirmation before critical operations.
+27. Unsaved-change warnings.
+28. Excel and PDF export.
+
+Do not create a separate task engine for these features. Integrate them with the existing task lifecycle, permissions, audit records and notification system.
+
+## 7. Advanced task intelligence
+
+Include frontend interfaces for:
+
+- Task risk detection.
+- Workflow rules.
+- Smart priority recommendations.
+- Bottleneck detection.
+- Task acceptance.
+- Delay reason tracking.
+- Blocked task reporting.
+- Work evidence.
+- Reviewer response time.
+- Task ownership history.
+
+AI suggestions must never independently approve, reject or close tasks.
+
+## 8. Advanced company operations
+
+Provide appropriate interfaces for:
+
+- Daily work planner.
+- Company announcement board.
+- Policy acknowledgement.
+- Department objectives.
+- Task SLA management.
+- Holiday and working calendar.
+- Delegation authority.
+- Emergency task mode.
+- Management review notes.
+- Employee activity timeline.
+
+Do not introduce unrelated payroll, attendance, leave, recruitment, salary, inventory, production-management, sales or dispatch modules unless separately approved.
+
+## 9. Advanced user experience
+
+Include:
+
+- Keyboard shortcuts.
+- Recently viewed tasks.
+- Pinned tasks.
+- Personal dashboard settings.
+- Language preferences.
+- Accessibility settings.
+- Adjustable display preferences.
+- Smart empty states.
+- In-app help centre.
+
+## 10. AI assistance interfaces
+
+Prepare frontend-ready interfaces for:
+
+- AI task description assistant.
+- AI checklist suggestions.
+- Ask TASKPAD.
+- Meeting-to-task conversion.
+- Performance insights.
+- Report summaries.
+- Voice-to-task drafts.
+
+Do not pretend AI functionality is connected when it is not. Clearly identify mock or unavailable services.
+
+---
+
+# PART C — THE FIVE NEW MANDATORY REQUIREMENTS
+
+## 11. Custom Dates Across All Modules
+
+This requirement applies everywhere a date filter exists.
+
+Add a clearly visible **Custom Dates** option to every relevant:
+
+- Module.
+- Category.
+- Dashboard.
+- Task list.
+- Report.
+- Approval view.
+- Activity view.
+- Performance view.
+- Calendar-related filter.
+- Printout.
+- Export screen.
+
+The custom date interface must support:
+
+1. A single individual date.
+2. One continuous date range.
+3. Multiple separate date ranges.
+4. Multiple individual dates.
+5. A combination of ranges and individual dates.
+
+Examples:
+
+- 1 December to 15 December.
+- 2 November to 20 December.
+- 19 December only.
+- 1 December to 15 December AND 19 December.
+- 1 December to 5 December AND 10 December to 20 December.
+
+Users must be able to:
+
+- Add multiple date ranges.
+- Add individual dates.
+- Remove selected ranges or dates.
+- Edit an existing range.
+- Clear the complete selection.
+- See selected dates clearly.
+- Apply and reset filters.
+
+The same date selection must be respected by the relevant table, chart, report, export and printout.
+
+Do not implement custom date selection only on the main dashboard. Audit every date-filtering component throughout the application.
+
+Prevent invalid ranges where the start date is after the end date.
+
+## 12. Department and Sub-Department Management — Add and Restrict Only
+
+Both **Admin and Director** must have controls to:
+
+- Add a department.
+- Add a sub-department.
+- Restrict an existing department.
+- Restrict an existing sub-department.
+- View active entries.
+- View restricted entries.
+
+Permanent deletion is prohibited.
+
+Restriction means:
+
+- Deactivate or block the department/sub-department from new use.
+- Prevent new assignments to restricted entries where appropriate.
+- Preserve existing employee records.
+- Preserve historical tasks.
+- Preserve old reports.
+- Preserve activity history.
+- Preserve references in old task records.
+
+Never delete or permanently remove a department or sub-department.
+
+Do not confuse restriction with deletion.
+
+Existing department names must remain separate. Do not merge similar names automatically.
+
+The existing specification's 30-department master must be preserved as distinct entries:
+
+1. ACCOUNTS
+2. Administration
+3. Admin
+4. Collection
+5. Dispatch
+6. Dispatch Department
+7. Driver
+8. Facility
+9. Factory Administration
+10. Finance
+11. HR&Admin
+12. Human Resources (HR)
+13. IT / Information Technology
+14. Kanta
+15. Logistics
+16. Machine Operator
+17. Maintenance
+18. Marketing
+19. Office Administration
+20. Office Boy
+21. Operation
+22. Packaing
+23. Production
+24. Purchases
+25. Quality
+26. Sales
+27. Sales & Marketing
+28. Saini Ware House
+29. Store
+30. Warehouse
+
+Do not correct, rename, merge or remove the supplied names without explicit approval.
+
+Preserve the distinction between Director's business authority and Admin's system authority. The newly approved add/restrict controls apply to both, but unresolved employee-account permissions must remain flagged for clarification.
+
+## 13. New Task Status — Closed But Incomplete
+
+Add the exact status:
+
+**Closed But Incomplete**
+
+This is a separate process status.
+
+It must never be treated as equivalent to Completed.
+
+Provide authorised closure actions and clear confirmation.
+
+Display this status consistently in:
+
+- Task details.
+- Task lists.
+- Dashboards.
+- Status boards.
+- Filters.
+- Reports.
+- Performance views.
+- Activity records.
+- Printouts.
+- Exports.
+
+Preserve the reason for incomplete closure where required.
+
+Do not award normal completion credit to a task closed as incomplete.
+
+Preserve the complete previous task history.
+
+## 14. Edit Existing Task Details
+
+Provide authorised users with the ability to edit an existing task after creation.
+
+Editable fields include:
+
+- Task title.
+- Description.
+- Priority.
+- Due date.
+- Due time.
+- Department.
+- Sub-department.
+- Assigned employees.
+- Other permitted task details.
+
+Rules:
+
+- Respect role and permission restrictions.
+- Display an edit action only to authorised users.
+- Validate changes before saving.
+- Warn about unsaved changes.
+- Confirm important changes.
+- Record old and new values in task history.
+- Record the editor's identity.
+- Record the change date and time.
+- Record the reason when required.
+- Preserve existing comments, attachments and approval history.
+- Do not silently rewrite historical task records.
+
+Changes to assignments, deadlines, department or approval configuration must be reflected in relevant activity and notification interfaces.
+
+## 15. Automatically Record Who Closed a Task
+
+Whenever a task is closed as either:
+
+- Completed.
+- Closed But Incomplete.
+
+The system must capture:
+
+- Closing user's ID.
+- Closing user's name.
+- Closure date.
+- Closure time.
+- Closure status.
+- Closure reason, where applicable.
+
+Display the information in:
+
+- Task details.
+- Task activity history.
+- Relevant reports.
+- Printouts.
+- Exports.
+
+The closing identity must refer to the actual person performing the closure, not automatically the task creator, assignee or reviewer.
+
+For historical tasks without reliable closure identity, display **Not Available** rather than inventing a name.
+
+If the same task is reopened and closed again, preserve the earlier closure event and create a new closure event. Never overwrite the old history.
+
+---
+
+# PART D — GMAIL AND WHATSAPP NOTIFICATION INTERFACES
+
+## 16. Notification channels
+
+Prepare frontend interfaces for Gmail and WhatsApp Business notifications.
+
+Required events include:
+
+- Task assigned.
+- Task reassigned.
+- Deadline approaching.
+- Due today.
+- Overdue.
+- Daily pending reminder.
+- Submitted for review.
+- Returned.
+- Approved.
+- Deadline changed.
+- New comment.
+- Task cancelled.
+
+### Gmail interface
+
+Display:
+
+- Professional branded email preview.
+- Task ID and title.
+- Department.
+- Priority.
+- Assignment date.
+- Deadline.
+- Secure task link.
+- Manager alerts where configured.
+
+### WhatsApp interface
+
+Prepare:
+
+- WhatsApp Business Platform settings.
+- Approved template management.
+- Mobile number status.
+- Consent status.
+- Template preview.
+- Test notification interface.
+- Delivery status.
+- Failure and retry information.
+
+### Notification centre
+
+Include:
+
+- Per-channel preferences.
+- Delivery history.
+- Read/unread states.
+- Success and failure statuses.
+- Error information.
+- Retry controls.
+- Provider status.
+- Notification templates.
+- Escalation configuration.
+
+A Gmail failure must not block the WhatsApp channel and vice versa.
+
+During frontend-only development, use clearly identified demonstration states. Never claim an actual message was sent.
+
+---
+
+# PART E — ORGANISATION AND PERMISSION REQUIREMENTS
+
+## 17. Roles and authority
+
+Preserve the distinction between:
+
+- Director: business authority.
+- Admin: system administration authority.
+- Department Manager.
+- Team Leader.
+- Employee.
+- Other approved reviewer roles.
+
+Support permission scopes for:
+
+- Company.
+- Department.
+- Sub-department.
+- Team.
+- Employee.
+- Assigned task.
+
+Support configurable overrides, visibility, assignment authority, review authority and approval authority.
+
+Cross-department assignment must respect the Admin-controlled policy. Director has unrestricted business oversight as specified.
+
+A receiving department manager should be able to monitor cross-department tasks where authorised.
+
+Unresolved Director employee-account permissions must remain documented and must not be guessed.
+
+## 18. Department and employee master
+
+Preserve the department and sub-department master and all existing employee information.
+
+The department interface must distinguish:
+
+- Active.
+- Restricted.
+- Historical references.
+
+Restricting a department must not make old task history unreadable.
+
+---
+
+# PART F — ENGLISH AND HINDI
+
+## 19. Complete bilingual interface
+
+Provide an always-visible language switcher:
+
+**EN | हिंदी**
+
+Place it in appropriate locations including login, header, profile and settings.
+
+Requirements:
+
+- Switch immediately without reloading or logging out.
+- Preserve the current page.
+- Preserve unsaved form values.
+- Preserve the active session.
+- Remember the user's preference.
+- English is the default unless configured otherwise.
+- Translate all static interface text.
+- Do not translate employee names, task names, user-entered descriptions, IDs or emails.
+- Use readable Devanagari fonts.
+- Use Unicode.
+- Provide English fallback for missing translations.
+- Keep translation files centralised, such as `en.json` and `hi.json`.
+- Support language-aware notifications and exports.
+- Keep voice typing independent of the interface language.
+
+---
+
+# PART G — ADVANCED RELIABILITY AND SECURITY INTERFACES
+
+## 20. Reliability requirements
+
+Prepare the frontend states and workflows for:
+
+- Automated backup and restore.
+- Duplicate detection.
+- Server validation.
+- Secure session handling.
+- Failed-login monitoring.
+- Concurrent-edit conflict detection.
+- Attachment access control.
+- Application health monitoring.
+- Automation monitoring.
+- Error reporting.
+- Data migration.
+
+Do not claim that frontend-only screens provide actual backend security.
+
+Every permission must ultimately be enforced by the backend during the future backend phase.
+
+---
+
+# PART H — PHASE-WISE DEVELOPMENT
+
+## 21. Mandatory phase execution
+
+Do not attempt to build everything in one operation.
+
+Use the following sequence, adjusting dependencies only when necessary and documenting any adjustment.
+
+### Phase 0 — Complete audit and planning
+
+- Inspect original ZIP.
+- Inspect the complete specification.
+- Record all existing features.
+- Record all missing features.
+- Identify incomplete functionality.
+- Create requirement traceability.
+- Create the phase roadmap.
+- Present conflicts and pending decisions.
+
+Stop and wait for approval.
+
+### Phase 1 — Foundation and design system
+
+- Project architecture.
+- Existing component audit.
+- Reusable UI components.
+- Design consistency.
+- Responsive foundation.
+- Preserve existing structure.
+
+### Phase 2 — Login, shell and navigation
+
+- Login.
+- Header.
+- Sidebar.
+- Navigation.
+- Profile.
+- Search entry point.
+- Language switcher.
+
+### Phase 3 — Role dashboards
+
+- Director.
+- Admin.
+- Department Manager.
+- Team Leader.
+- Employee.
+
+### Phase 4 — Task creation and management
+
+- Create task.
+- Task forms.
+- Assignment.
+- Task lists.
+- Task details.
+- Task editing.
+- Task history.
+
+### Phase 5 — Task lifecycle and closure
+
+- Status workflow.
+- Submit.
+- Return.
+- Approve.
+- Completed.
+- Closed But Incomplete.
+- Closing identity.
+- Closure history.
+
+### Phase 6 — Organisation and permissions
+
+- Employee management.
+- Department management.
+- Sub-department management.
+- Add/restrict controls.
+- Hierarchy.
+- Delegation.
+- Permission interfaces.
+
+### Phase 7 — Recurring tasks and templates
+
+- Recurring tasks.
+- Task template library.
+- Generation previews.
+- Recurrence configuration.
+
+### Phase 8 — Approval workflows
+
+- Approval queues.
+- Multi-stage approval.
+- Review history.
+- Reviewer controls.
+
+### Phase 9 — Calendar and date filtering
+
+- Calendar.
+- Status board.
+- Custom Dates.
+- Individual dates.
+- Multiple date ranges.
+- Combined date selections.
+- Consistent date filtering throughout the application.
+
+### Phase 10 — Communication and attachments
+
+- Comments.
+- Replies.
+- @mentions.
+- Voice typing.
+- Attachments.
+- Discussion history.
+
+### Phase 11 — Notifications
+
+- In-app notification centre.
+- Gmail settings and previews.
+- WhatsApp settings and previews.
+- Templates.
+- Delivery history.
+- Preferences.
+- Error and retry interfaces.
+
+### Phase 12 — Reports and performance
+
+- Performance.
+- Employee reports.
+- Department reports.
+- Company reports.
+- Activity reports.
+- Export and print.
+- Custom date filtering across all reports.
+
+### Phase 13 — Advanced productivity
+
+- Quick creation.
+- Bulk actions.
+- Global search.
+- Saved views.
+- Subtasks.
+- Workload management.
+- Handover.
+- Deadline extensions.
+- Dependencies.
+- Escalations.
+- Offline draft interface.
+
+### Phase 14 — Advanced intelligence and operations
+
+- Task risk.
+- Workflow rules.
+- Daily planner.
+- Announcements.
+- Policy acknowledgement.
+- Objectives.
+- SLA.
+- Management notes.
+- AI assistance interfaces.
+
+### Phase 15 — Settings, reliability and help
+
+- Administration.
+- Audit.
+- Backup interfaces.
+- Error handling.
+- Help.
+- Accessibility.
+- Language preferences.
+
+### Phase 16 — Complete frontend acceptance testing
+
+- Full requirements audit.
+- Role testing.
+- Workflow testing.
+- Date-filter testing.
+- Print and export testing.
+- Responsive testing.
+- Regression testing.
+- Final documentation.
+
+The phase sequence is a planning structure, not permission to omit a requirement. If a feature belongs across several modules, implement and test all affected modules.
+
+---
+
+# PART I — TESTING AND ACCEPTANCE
+
+## 22. Every phase must pass acceptance testing
+
+For every phase:
+
+1. Check the original feature inventory.
+2. Check the new requirements.
+3. Check all affected roles.
+4. Check permissions.
+5. Check desktop and mobile.
+6. Check loading, error and empty states.
+7. Check data consistency.
+8. Check historical records.
+9. Check that no existing feature was broken.
+10. Run relevant automated tests.
+11. Run TypeScript checks.
+12. Run lint.
+13. Run the production build where possible.
+
+Do not report a test as passed unless it was actually executed successfully.
+
+If a command cannot run because dependencies are unavailable, clearly report it as not tested.
+
+### Mandatory regression checks
+
+Verify that:
+
+- Existing task creation still works.
+- Existing task editing still works.
+- Existing task assignment still works.
+- Existing task approval still works.
+- Existing task comments remain.
+- Existing attachments remain accessible.
+- Existing dashboard navigation works.
+- Existing reports remain available.
+- Existing filters continue working.
+- Existing employee and department records remain intact.
+- Existing role views remain functional.
+- Existing browser history and navigation remain correct.
+
+### Special date-filter tests
+
+Test:
+
+- One date.
+- One date range.
+- Multiple ranges.
+- Multiple individual dates.
+- Combined range and individual date.
+- Invalid ranges.
+- Empty selection.
+- Reset.
+- Same filters in reports.
+- Same filters in exports.
+- Same filters in printouts.
+
+### Special closure tests
+
+Test:
+
+- Completed closure.
+- Closed But Incomplete closure.
+- Correct closing user.
+- Correct date and time.
+- Reopening.
+- Second closure.
+- Historical closure without identity.
+- Reports and printouts.
+- Permissions.
+
+### Special department tests
+
+Test:
+
+- Admin adds department.
+- Director adds department.
+- Admin adds sub-department.
+- Director adds sub-department.
+- Restriction by Admin.
+- Restriction by Director.
+- Restricted department unavailable for new use.
+- Historical tasks still visible.
+- Historical reports remain correct.
+- No permanent deletion action exists.
+
+---
+
+# PART J — PHASE REPORTING AND APPROVAL GATE
+
+## 23. Required report after each phase
+
+After completing one phase, provide:
+
+**Phase name and number**
+
+1. What was completed.
+2. Requirements implemented.
+3. Files changed.
+4. Existing functionality preserved.
+5. New features added.
+6. Tests executed.
+7. Tests passed.
+8. Tests failed.
+9. Issues remaining.
+10. Known limitations.
+11. Screenshots or evidence where useful.
+12. What will be completed in the next phase.
+
+Then stop.
+
+Ask:
+
+**"Phase [number] is complete. Would you like me to proceed to Phase [next number]?"**
+
+Do not begin the next phase until the user explicitly approves it.
+
+If the phase fails testing, fix the problems before requesting approval.
+
+Never treat silence as approval.
+
+---
+
+# PART K — FINAL DELIVERY
+
+## 24. Final project delivery requirements
+
+At the end of the complete frontend roadmap, provide:
+
+- Complete updated project ZIP.
+- Updated source code.
+- Updated master specification.
+- Project audit.
+- Feature gap closure report.
+- Permission matrix.
+- Phase completion report.
+- Test report.
+- Known limitations.
+- Installation instructions.
+- Development instructions.
+- Build instructions.
+- Deployment instructions.
+
+Preserve the original project backup.
+
+Do not claim that the application is production-ready until the required tests and future backend/security/integration work have actually been completed.
+
+---
+
+# FINAL NON-NEGOTIABLE INSTRUCTIONS
+
+1. The original ZIP is the starting point.
+2. Preserve existing working functionality.
+3. All F1–F16 requirements are mandatory.
+4. All post-F16 additions are mandatory.
+5. All five new user requirements are mandatory.
+6. Every missing feature identified in the original ZIP audit must be tracked and addressed.
+7. No requirement may disappear during phase planning.
+8. No permanent department or sub-department deletion.
+9. The exact task status is **Closed But Incomplete**.
+10. Every closure must record who closed the task.
+11. Custom Dates must work throughout all applicable modules, reports, exports and printouts.
+12. All task edits must be authorised and recorded in history.
+13. Admin and Director must have the specified department and sub-department add/restrict controls.
+14. Do not start backend development during the approved frontend phases.
+15. Do not skip testing.
+16. Do not start another phase without approval.
+17. Do not rebuild the application unnecessarily.
+18. Never silently change company policies or unresolved decisions.
+19. Never report incomplete work as completed.
+20. Preserve the project as a complete, maintainable and extensible application.
+
+**BEGIN WITH PHASE 0 ONLY.**
+
+Inspect the original ZIP and complete specification, prepare the audit and roadmap, report all findings, and wait for explicit approval.
+
+Do not write implementation code during Phase 0.

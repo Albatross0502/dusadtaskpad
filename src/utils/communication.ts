@@ -61,7 +61,7 @@ export const NOTIFICATION_EVENT_TYPES: NotificationEventMeta[] = [
   },
   {
     type: 'Task rejected',
-    description: 'Triggered when a task is closed as Rejected / Incomplete.',
+    description: 'Triggered when a task is closed as Closed But Incomplete.',
     tone: 'danger',
   },
   {

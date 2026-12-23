@@ -183,3 +183,90 @@ test('getApprovalStages maps workflow statuses onto approval sequence steps accu
   const returned = { ...reviewTask, status: 'Changes Requested' as const };
   assert.equal(getApprovalStages(returned)[0].state, 'returned');
 });
+
+test('close_incomplete captures closing identity, reopen preserves closureHistory, and re-close as Completed appends entry 2', () => {
+  const ds = createDemoDataset(REF_DATE);
+
+  const missingReason = applyTaskWorkflowTransition(ds, {
+    taskId: 'TSK-101',
+    action: 'close_incomplete',
+    actorId: 'emp-001',
+    actorName: 'Rajesh Sharma (Demo)',
+    actorRole: 'director',
+    note: '   ',
+    todayIso: TODAY,
+    timestamp: `${TODAY} 09:40`,
+  });
+  assert.equal(missingReason.ok, false);
+
+  const closedIncomplete = applyTaskWorkflowTransition(ds, {
+    taskId: 'TSK-101',
+    action: 'close_incomplete',
+    actorId: 'emp-001',
+    actorName: 'Rajesh Sharma (Demo)',
+    actorRole: 'director',
+    note: 'Missing GSTR-2B input credit sheet',
+    todayIso: TODAY,
+    timestamp: `${TODAY} 09:45`,
+  });
+  assert.equal(closedIncomplete.ok, true);
+  const t1 = closedIncomplete.dataset.tasks.find((t) => t.id === 'TSK-101')!;
+  assert.equal(t1.status, 'Closed But Incomplete');
+  assert.equal(t1.closedIncomplete, true);
+  assert.equal(t1.closedById, 'emp-001');
+  assert.equal(t1.closedByName, 'Rajesh Sharma (Demo)');
+  assert.equal(t1.closedDate, TODAY);
+  assert.equal(t1.closedTime, '09:45');
+  assert.equal(t1.closureStatus, 'Closed But Incomplete');
+  assert.equal(t1.closureReason, 'Missing GSTR-2B input credit sheet');
+  assert.equal(t1.closureHistory?.length, 1);
+
+  const reopened = applyTaskWorkflowTransition(closedIncomplete.dataset, {
+    taskId: 'TSK-101',
+    action: 'reopen',
+    actorId: 'emp-001',
+    actorName: 'Rajesh Sharma (Demo)',
+    actorRole: 'director',
+    note: 'Reopened after GSTR-2B sheet arrived',
+    todayIso: TODAY,
+    timestamp: `${TODAY} 10:10`,
+  });
+  assert.equal(reopened.ok, true);
+  const t2 = reopened.dataset.tasks.find((t) => t.id === 'TSK-101')!;
+  assert.equal(t2.status, 'In Progress');
+  assert.equal(t2.closedIncomplete, false);
+  assert.equal(t2.closedByName, undefined);
+  assert.equal(t2.closureHistory?.length, 1);
+
+  const submitted = applyTaskWorkflowTransition(reopened.dataset, {
+    taskId: 'TSK-101',
+    action: 'submit',
+    actorId: 'emp-007',
+    actorName: 'Vikas Gupta (Demo)',
+    actorRole: 'employee',
+    note: 'Attached updated reconciliation',
+    todayIso: TODAY,
+    timestamp: `${TODAY} 11:00`,
+  });
+  assert.equal(submitted.ok, true);
+
+  const approved = applyTaskWorkflowTransition(submitted.dataset, {
+    taskId: 'TSK-101',
+    action: 'approve',
+    actorId: 'emp-003',
+    actorName: 'Amit Kulkarni (Demo)',
+    actorRole: 'department_manager',
+    note: 'Verified and complete',
+    todayIso: TODAY,
+    timestamp: `${TODAY} 11:30`,
+  });
+  assert.equal(approved.ok, true);
+  const t3 = approved.dataset.tasks.find((t) => t.id === 'TSK-101')!;
+  assert.equal(t3.status, 'Completed');
+  assert.equal(t3.closedByName, 'Amit Kulkarni (Demo)');
+  assert.equal(t3.closedTime, '11:30');
+  assert.equal(t3.closureStatus, 'Completed');
+  assert.equal(t3.closureHistory?.length, 2);
+  assert.equal(t3.closureHistory?.[0].closureStatus, 'Closed But Incomplete');
+  assert.equal(t3.closureHistory?.[1].closureStatus, 'Completed');
+});

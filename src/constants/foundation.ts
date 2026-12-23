@@ -138,7 +138,7 @@ export const NAVIGATION_MODULE_AUDIT: ModuleAuditItem[] = [
       'Pending Approvals',
       'Returned Tasks',
       'Approved Tasks',
-      'Rejected / Incomplete Tasks',
+      'Closed But Incomplete Tasks',
       'Approval History',
     ],
     targetPhase: 'F9',

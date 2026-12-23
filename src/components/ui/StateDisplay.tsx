@@ -84,12 +84,15 @@ export function ErrorState({
 export function Surface({
   children,
   className = '',
+  'data-testid': dataTestId,
 }: {
   children: ReactNode;
   className?: string;
+  'data-testid'?: string;
 }) {
   return (
     <div
+      data-testid={dataTestId}
       className={`surface-card ${className}`}
     >
       {children}

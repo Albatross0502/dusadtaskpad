@@ -8,6 +8,12 @@ import type {
   UserRole,
 } from '../types/domain';
 
+import {
+  createClosureEvent,
+  extractTimeFromTimestamp,
+  isClosedIncompleteTask,
+} from './foundationSchema';
+
 export type TaskWorkflowAction =
   | 'start'
   | 'resume'
@@ -15,6 +21,7 @@ export type TaskWorkflowAction =
   | 'submit'
   | 'approve'
   | 'return'
+  | 'close_incomplete'
   | 'reopen';
 
 export interface WorkflowActionMeta {
@@ -117,8 +124,16 @@ export function canPerformWorkflowAction(
         canReview &&
         (task.status === 'Under Review' || task.status === 'Completed')
       );
+    case 'close_incomplete':
+      return (
+        canReview &&
+        !isClosedIncompleteTask(task) &&
+        (task.status === 'Under Review' ||
+          task.status === 'Changes Requested' ||
+          (task.status === 'Completed' && !task.verifiedApproved))
+      );
     case 'reopen':
-      return canReview && task.status === 'Completed';
+      return canReview && (task.status === 'Completed' || isClosedIncompleteTask(task));
     default:
       return false;
   }
@@ -173,10 +188,19 @@ export function getAvailableWorkflowActions(
       tone: 'danger',
     },
     {
+      action: 'close_incomplete',
+      label: 'Close But Incomplete',
+      requiresReason: true,
+      notePlaceholder: 'Mandatory reason for closing as Closed But Incomplete (English or Hindi)...',
+      tone: 'danger',
+    },
+    {
       action: 'reopen',
       label: 'Reopen Task',
       requiresReason: false,
-      notePlaceholder: 'Reason for reopening this completed task...',
+      notePlaceholder: isClosedIncompleteTask(task)
+        ? 'Reason for reopening this incomplete task...'
+        : 'Reason for reopening this completed task...',
       tone: 'secondary',
     },
   ];
@@ -225,6 +249,13 @@ export function applyTaskWorkflowTransition(
       dataset,
     };
   }
+  if (params.action === 'close_incomplete' && !cleanNote) {
+    return {
+      ok: false,
+      error: 'A clear reason is required when closing a task as Closed But Incomplete.',
+      dataset,
+    };
+  }
 
   let updated: TaskRecord = { ...existing };
   let actionLabel = '';
@@ -233,6 +264,9 @@ export function applyTaskWorkflowTransition(
   let notifyUserId: string | null = null;
   let notifyCategory = 'Task updated';
   let notifyMessage = '';
+
+  const stampId = Date.now();
+  const closingTime = extractTimeFromTimestamp(params.timestamp);
 
   switch (params.action) {
     case 'start':
@@ -291,7 +325,17 @@ export function applyTaskWorkflowTransition(
       notifyMessage = `${existing.id} (${existing.title}) was submitted by ${params.actorName} for review.`;
       break;
 
-    case 'approve':
+    case 'approve': {
+      const priorHistory = existing.closureHistory ?? [];
+      const closureEvent = createClosureEvent({
+        id: `CLS-${stampId}-${priorHistory.length + 1}`,
+        closedById: params.actorId,
+        closedByName: params.actorName,
+        closedDate: params.todayIso,
+        closedTime: closingTime,
+        closureStatus: 'Completed',
+        closureReason: cleanNote || undefined,
+      });
       updated = {
         ...existing,
         status: 'Completed',
@@ -303,14 +347,22 @@ export function applyTaskWorkflowTransition(
         rejectedReason: undefined,
         rejectedAt: undefined,
         rejectedById: undefined,
+        closedById: closureEvent.closedById,
+        closedByName: closureEvent.closedByName,
+        closedDate: closureEvent.closedDate,
+        closedTime: closureEvent.closedTime,
+        closureStatus: 'Completed',
+        closureReason: closureEvent.closureReason,
+        closureHistory: [...priorHistory, closureEvent],
       };
       actionLabel = 'Approved & Verified';
-      detail = `${existing.id} approved and marked verified${cleanNote ? ` — ${cleanNote}` : '.'}`;
+      detail = `${existing.id} approved and marked verified by ${params.actorName}${cleanNote ? ` — ${cleanNote}` : '.'}`;
       message = `${existing.id} approved and verified.`;
       notifyUserId = existing.assigneeId;
       notifyCategory = 'Task approved';
       notifyMessage = `${existing.id} (${existing.title}) was approved by ${params.actorName}.`;
       break;
+    }
 
     case 'return':
       updated = {
@@ -331,6 +383,42 @@ export function applyTaskWorkflowTransition(
       notifyMessage = `${existing.id} was returned by ${params.actorName}: ${cleanNote}`;
       break;
 
+    case 'close_incomplete': {
+      const priorHistory = existing.closureHistory ?? [];
+      const closureEvent = createClosureEvent({
+        id: `CLS-${stampId}-${priorHistory.length + 1}`,
+        closedById: params.actorId,
+        closedByName: params.actorName,
+        closedDate: params.todayIso,
+        closedTime: closingTime,
+        closureStatus: 'Closed But Incomplete',
+        closureReason: cleanNote,
+      });
+      updated = {
+        ...existing,
+        status: 'Closed But Incomplete',
+        verifiedApproved: false,
+        closedIncomplete: true,
+        rejectedReason: cleanNote,
+        rejectedAt: params.todayIso,
+        rejectedById: params.actorId,
+        closedById: closureEvent.closedById,
+        closedByName: closureEvent.closedByName,
+        closedDate: closureEvent.closedDate,
+        closedTime: closureEvent.closedTime,
+        closureStatus: 'Closed But Incomplete',
+        closureReason: cleanNote,
+        closureHistory: [...priorHistory, closureEvent],
+      };
+      actionLabel = 'Closed But Incomplete';
+      detail = `${existing.id} closed as Closed But Incomplete by ${params.actorName} — ${cleanNote}`;
+      message = `${existing.id} closed as Closed But Incomplete.`;
+      notifyUserId = existing.assigneeId;
+      notifyCategory = 'Task closed incomplete';
+      notifyMessage = `${existing.id} (${existing.title}) was closed as Closed But Incomplete by ${params.actorName}: ${cleanNote}`;
+      break;
+    }
+
     case 'reopen':
       updated = {
         ...existing,
@@ -341,6 +429,13 @@ export function applyTaskWorkflowTransition(
         rejectedReason: undefined,
         rejectedAt: undefined,
         rejectedById: undefined,
+        closedById: undefined,
+        closedByName: undefined,
+        closedDate: undefined,
+        closedTime: undefined,
+        closureStatus: undefined,
+        closureReason: undefined,
+        closureHistory: existing.closureHistory ?? [],
       };
       actionLabel = 'Task Reopened';
       detail = `${existing.id} reopened to In Progress${cleanNote ? ` — ${cleanNote}` : '.'}`;
@@ -350,8 +445,6 @@ export function applyTaskWorkflowTransition(
       notifyMessage = `${existing.id} (${existing.title}) was reopened by ${params.actorName}.`;
       break;
   }
-
-  const stampId = Date.now();
   const nextActivities: ActivityLogRecord[] = [
     {
       id: `ACT-${stampId}`,

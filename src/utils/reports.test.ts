@@ -63,8 +63,11 @@ test('builds overdue report sorted by days overdue descending and exports CSV', 
   assert.ok(csv.includes('Days Overdue'));
   assert.ok(csv.includes('TSK-104'));
 
-  const taskCsv = buildTasksCsv(dataset, dataset.tasks.slice(0, 2));
+  const legacyCompleted = dataset.tasks.find((t) => t.status === 'Completed')!;
+  const taskCsv = buildTasksCsv(dataset, [dataset.tasks[0], legacyCompleted]);
   assert.ok(taskCsv.includes('Verified Approved'));
+  assert.ok(taskCsv.includes('Closed By,Closed Date,Closed Time,Closure Status,Closure Reason'));
+  assert.ok(taskCsv.includes('Not Available'));
   assert.ok(taskCsv.includes('TSK-101'));
 });
 

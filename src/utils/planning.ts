@@ -17,6 +17,7 @@ export const TASK_BOARD_COLUMNS: TaskStatus[] = [
   'Under Review',
   'Changes Requested',
   'On Hold',
+  'Closed But Incomplete',
   'Completed',
 ];
 
@@ -312,7 +313,7 @@ export function getBoardTransitionAction(
     if (fromStatus === 'On Hold') {
       return 'resume';
     }
-    if (fromStatus === 'Completed') {
+    if (fromStatus === 'Completed' || fromStatus === 'Closed But Incomplete') {
       return 'reopen';
     }
   }
@@ -342,6 +343,12 @@ export function getBoardTransitionAction(
   if (toStatus === 'Changes Requested') {
     if (fromStatus === 'Under Review' || fromStatus === 'Completed') {
       return 'return';
+    }
+  }
+
+  if (toStatus === 'Closed But Incomplete') {
+    if (fromStatus === 'Under Review' || fromStatus === 'Changes Requested') {
+      return 'close_incomplete';
     }
   }
 

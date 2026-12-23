@@ -77,10 +77,10 @@ const QUEUE_META: Record<
     emptyDesc: 'Tasks verified through Approve & Complete appear here.',
   },
   'approvals-rejected': {
-    title: 'Rejected / Incomplete Tasks',
-    subtitle: 'Tasks explicitly closed as rejected or incomplete with a recorded reason. Reviewers can reopen them.',
-    emptyTitle: 'No rejected or incomplete tasks',
-    emptyDesc: 'When a reviewer marks a task Rejected / Incomplete, it is tracked here for follow-up.',
+    title: 'Closed But Incomplete Tasks',
+    subtitle: 'Tasks explicitly closed as Closed But Incomplete with a recorded reason and closing identity. Authorised reviewers can reopen them.',
+    emptyTitle: 'No Closed But Incomplete tasks',
+    emptyDesc: 'When a reviewer marks a task Closed But Incomplete, it is tracked here separately from Completed tasks.',
   },
 };
 
@@ -201,7 +201,7 @@ export function ApprovalsQueueView({
 
     if (modal.type === 'reject') {
       if (!note.trim()) {
-        setNoteError('A reason is required when marking a task Rejected / Incomplete.');
+        setNoteError('A reason is required when marking a task Closed But Incomplete.');
         return;
       }
       const ok = onRejectTask(modal.task.id, note.trim());
@@ -220,11 +220,11 @@ export function ApprovalsQueueView({
   }
 
   function renderRowActions(task: TaskRecord, mobile = false) {
-    const canApprove = !task.closedIncomplete && canPerformWorkflowAction(task, 'approve', currentRole, actorId);
-    const canReturn = !task.closedIncomplete && canPerformWorkflowAction(task, 'return', currentRole, actorId);
+    const isClosedIncomplete = task.status === 'Closed But Incomplete' || Boolean(task.closedIncomplete);
+    const canApprove = !isClosedIncomplete && canPerformWorkflowAction(task, 'approve', currentRole, actorId);
+    const canReturn = !isClosedIncomplete && canPerformWorkflowAction(task, 'return', currentRole, actorId);
     const canReject = canRejectOrCloseIncomplete(task, currentRole, actorId);
-    const canReopen =
-      Boolean(task.closedIncomplete) && isReviewerForTask(task, currentRole, actorId);
+    const canReopen = isClosedIncomplete && isReviewerForTask(task, currentRole, actorId);
 
     if (mobile) {
       return (
@@ -509,8 +509,9 @@ export function ApprovalsQueueView({
                   {visibleTasks.map((task) => {
                     const isOverdue = isTaskOverdue(task, todayIso);
                     const activeStage = getApprovalStages(task).find((s) => s.state === 'active' || s.state === 'returned');
-                    const statusLabel = task.closedIncomplete
-                      ? 'Rejected / Incomplete'
+                    const isClosedIncomplete = task.status === 'Closed But Incomplete' || Boolean(task.closedIncomplete);
+                    const statusLabel = isClosedIncomplete
+                      ? 'Closed But Incomplete'
                       : task.status === 'Completed' && !task.verifiedApproved
                       ? 'Completed (Unverified)'
                       : task.verifiedApproved
@@ -576,8 +577,19 @@ export function ApprovalsQueueView({
                             {task.dueDate}
                           </div>
                           <div className="text-[11px] text-sage-700">
-                            {task.rejectedAt ? `Closed ${task.rejectedAt}` : task.submittedAt ? `Sub ${task.submittedAt}` : task.dueTime}
+                            {task.closedDate
+                              ? `Closed ${task.closedDate}${task.closedTime ? ` ${task.closedTime}` : ''}`
+                              : task.rejectedAt
+                              ? `Closed ${task.rejectedAt}`
+                              : task.submittedAt
+                              ? `Sub ${task.submittedAt}`
+                              : task.dueTime}
                           </div>
+                          {(task.closedByName || task.status === 'Completed' || task.closedIncomplete) && (
+                            <div className="text-[10px] text-sage-700">
+                              By: {task.closedByName ?? 'Not Available'}
+                            </div>
+                          )}
                         </td>
                         <td className="whitespace-nowrap pl-2 pr-4 py-3 align-top text-right">
                           {renderRowActions(task, false)}
@@ -592,8 +604,9 @@ export function ApprovalsQueueView({
             {/* Mobile Cards */}
             <ul className="divide-y divide-sage-300/70 md:hidden">
               {visibleTasks.map((task) => {
-                const statusLabel = task.closedIncomplete
-                  ? 'Rejected / Incomplete'
+                const isClosedIncomplete = task.status === 'Closed But Incomplete' || Boolean(task.closedIncomplete);
+                const statusLabel = isClosedIncomplete
+                  ? 'Closed But Incomplete'
                   : task.status === 'Completed' && !task.verifiedApproved
                   ? 'Completed (Unverified)'
                   : task.verifiedApproved
@@ -664,7 +677,7 @@ export function ApprovalsQueueView({
                     : modal.type === 'return'
                     ? `Return ${modal.task.id} for Correction`
                     : modal.type === 'reject'
-                    ? `Mark ${modal.task.id} Rejected / Incomplete`
+                    ? `Mark ${modal.task.id} Closed But Incomplete`
                     : `Reopen ${modal.task.id}`}
                 </h3>
                 <p className="mt-0.5 text-xs text-sage-700">{modal.task.title}</p>
@@ -701,7 +714,7 @@ export function ApprovalsQueueView({
                   modal.type === 'return'
                     ? 'Explain what needs correction (English or Hindi)…'
                     : modal.type === 'reject'
-                    ? 'Explain why this task is being closed as rejected / incomplete…'
+                    ? 'Explain why this task is being closed as Closed But Incomplete…'
                     : 'Optional review note recorded in Approval History…'
                 }
               />
@@ -721,7 +734,7 @@ export function ApprovalsQueueView({
                   : modal.type === 'return'
                   ? 'Confirm Return'
                   : modal.type === 'reject'
-                  ? 'Confirm Rejected / Incomplete'
+                  ? 'Confirm Closed But Incomplete'
                   : 'Confirm Reopen'}
               </Button>
             </div>

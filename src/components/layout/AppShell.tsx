@@ -29,14 +29,17 @@ import {
 } from 'lucide-react';
 import { APP_NAME, COMPANY_NAME } from '../../constants/foundation';
 import { DEMO_USERS } from '../../constants/demoUsers';
+import { useLanguage } from '../../contexts/LanguageContext';
 import type {
   DemoUser,
   NavGroupConfig,
   NavSubItemConfig,
   NotificationRecord,
 } from '../../types/domain';
+import { getNavGroupLabel, getNavItemLabel, getRoleLabel } from '../../utils/i18n';
 import { formatHeaderDate, searchNavigation } from '../../utils/navigation';
 import { CompanyLogo } from '../ui/CompanyLogo';
+import { LanguageSwitcher } from '../ui/LanguageSwitcher';
 import { Tooltip } from '../ui/Tooltip';
 
 const ICON_MAP: Record<NavGroupConfig['iconName'], typeof LayoutDashboard> = {
@@ -90,6 +93,7 @@ export function AppShell({
   onOpenFoundation,
   children,
 }: AppShellProps) {
+  const { language, t } = useLanguage();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [expandedGroupId, setExpandedGroupId] = useState<string | null>(activeGroup.id);
@@ -98,8 +102,13 @@ export function AppShell({
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
 
-  const searchResults = searchNavigation(visibleGroups, searchQuery);
-  const formattedDate = formatHeaderDate(new Date());
+  const searchResults = searchNavigation(visibleGroups, searchQuery, (group, item) =>
+    `${getNavGroupLabel('hi', group)} ${getNavItemLabel('hi', item)}`
+  );
+  const formattedDate = formatHeaderDate(new Date(), language === 'hi' ? 'hi-IN' : 'en-IN');
+  const activeGroupLabel = getNavGroupLabel(language, activeGroup);
+  const activeItemLabel = getNavItemLabel(language, activeItem);
+  const currentRoleLabel = getRoleLabel(language, currentUser.role, currentUser.roleLabel);
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
@@ -156,14 +165,14 @@ export function AppShell({
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-lg focus:bg-dusad-green-900 focus:px-4 focus:py-2.5 focus:text-sm focus:font-semibold focus:text-white focus:shadow-lg"
       >
-        Skip to main content
+        {t('shell.skipToContent')}
       </a>
 
       {/* Click-outside backdrop for header popovers */}
       {hasOpenPopover && (
         <button
           type="button"
-          aria-label="Close open menu"
+          aria-label={t('shell.closeOpenMenu')}
           onClick={closePopovers}
           className="fixed inset-0 z-20 cursor-default bg-transparent"
         />
@@ -173,7 +182,7 @@ export function AppShell({
       {mobileMenuOpen && (
         <button
           type="button"
-          aria-label="Close navigation menu"
+          aria-label={t('shell.closeNavMenu')}
           onClick={() => setMobileMenuOpen(false)}
           className="anim-backdrop-enter fixed inset-0 z-30 bg-dusad-green-900/55 backdrop-blur-[1px] lg:hidden"
         />
@@ -181,7 +190,7 @@ export function AppShell({
 
       {/* Persistent Left Sidebar (Deep Pine Green #0F291A + Soft Mint White #DCECE1) */}
       <aside
-        aria-label="Main navigation"
+        aria-label={t('shell.mainNavAria')}
         className={`no-print fixed inset-y-0 left-0 z-40 flex flex-col bg-dusad-green-900 text-[#DCECE1] transition-[transform,width,visibility] duration-200 ease-out lg:visible lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${
           sidebarCollapsed ? 'w-72 lg:w-[74px]' : 'w-72 lg:w-64'
         } ${mobileMenuOpen ? 'visible translate-x-0' : 'invisible -translate-x-full'}`}
@@ -205,13 +214,13 @@ export function AppShell({
               <p className="truncate font-display text-sm font-semibold tracking-wide text-white">
                 {APP_NAME}
               </p>
-              <p className="truncate text-[11px] text-[#9FC0AA]">Demo Workspace</p>
+              <p className="truncate text-[11px] text-[#9FC0AA]">{t('shell.demoWorkspace')}</p>
             </div>
           </button>
 
           <button
             type="button"
-            aria-label="Close navigation drawer"
+            aria-label={t('shell.closeNavDrawer')}
             onClick={() => setMobileMenuOpen(false)}
             className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[#DCECE1] transition-colors hover:bg-white/10 hover:text-white lg:hidden"
           >
@@ -221,8 +230,8 @@ export function AppShell({
           {!sidebarCollapsed && (
             <button
               type="button"
-              aria-label="Collapse sidebar"
-              title="Collapse sidebar"
+              aria-label={t('shell.collapseSidebar')}
+              title={t('shell.collapseSidebar')}
               onClick={() => setSidebarCollapsed(true)}
               className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#9FC0AA] transition-colors hover:bg-white/10 hover:text-white lg:inline-flex"
             >
@@ -234,10 +243,10 @@ export function AppShell({
         {/* Expand toggle when collapsed on desktop */}
         {sidebarCollapsed && (
           <div className="hidden justify-center border-b border-white/10 py-2 lg:flex">
-            <Tooltip label="Expand sidebar" position="right">
+            <Tooltip label={t('shell.expandSidebar')} position="right">
               <button
                 type="button"
-                aria-label="Expand sidebar"
+                aria-label={t('shell.expandSidebar')}
                 onClick={() => setSidebarCollapsed(false)}
                 className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#9FC0AA] transition-colors hover:bg-white/10 hover:text-white"
               >
@@ -255,6 +264,7 @@ export function AppShell({
               const isExpanded = expandedGroupId === group.id;
               const isGroupActive = group.id === activeGroup.id;
               const submenuId = `nav-group-${group.id}`;
+              const groupLabel = getNavGroupLabel(language, group);
 
               return (
                 <div key={group.id} className="flex flex-col">
@@ -272,9 +282,9 @@ export function AppShell({
                     }}
                     title={
                       sidebarCollapsed
-                        ? group.label
+                        ? groupLabel
                         : isGroupActive && !isExpanded
-                          ? `${group.label} — Active: ${activeItem.label}`
+                          ? `${groupLabel} — ${activeItemLabel}`
                           : undefined
                     }
                     className={`flex min-h-9 items-center rounded-lg px-2.5 py-1.5 text-left text-[13px] font-medium transition-colors ${
@@ -295,14 +305,14 @@ export function AppShell({
                         aria-hidden="true"
                       />
                       <span className={`truncate ${sidebarCollapsed ? 'lg:hidden' : ''}`}>
-                        {group.label}
+                        {groupLabel}
                       </span>
                     </span>
                     <span className={`flex items-center gap-1.5 ${sidebarCollapsed ? 'lg:hidden' : ''}`}>
                       {isGroupActive && !isExpanded && (
                         <span
                           className="h-1.5 w-1.5 shrink-0 rounded-full bg-brand-lime"
-                          aria-label={`Active screen: ${activeItem.label}`}
+                          aria-label={t('shell.activeScreenAria', { label: activeItemLabel })}
                         />
                       )}
                       <ChevronRight
@@ -323,6 +333,7 @@ export function AppShell({
                     >
                       {group.items.map((item) => {
                         const isActive = item.id === activeItem.id;
+                        const itemLabel = getNavItemLabel(language, item);
                         return (
                           <button
                             key={item.id}
@@ -335,7 +346,7 @@ export function AppShell({
                                 : 'text-[#DCECE1]/85 hover:bg-white/7 hover:text-white'
                             }`}
                           >
-                            <span className="truncate">{item.label}</span>
+                            <span className="truncate">{itemLabel}</span>
                           </button>
                         );
                       })}
@@ -355,14 +366,14 @@ export function AppShell({
               setMobileMenuOpen(false);
               onOpenFoundation();
             }}
-            title={sidebarCollapsed ? 'Foundation Archive' : undefined}
+            title={sidebarCollapsed ? t('shell.foundationArchive') : undefined}
             className={`flex min-h-9 w-full items-center rounded-lg px-2 py-1.5 text-xs font-medium text-[#DCECE1]/90 transition-colors hover:bg-white/8 hover:text-white ${
               sidebarCollapsed ? 'gap-2 lg:justify-center' : 'gap-2'
             }`}
           >
             <Layers className="h-3.5 w-3.5 shrink-0 text-brand-lime" aria-hidden="true" />
             <span className={`truncate ${sidebarCollapsed ? 'lg:hidden' : ''}`}>
-              Foundation Archive
+              {t('shell.foundationArchive')}
             </span>
           </button>
           <p
@@ -378,11 +389,11 @@ export function AppShell({
       {/* Main Column */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Top Header */}
-        <header className="no-print sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-sage-500 bg-white px-4 shadow-[0_2px_12px_rgba(15,41,26,0.04)] sm:px-6">
-          <div className="flex min-w-0 items-center gap-3">
+        <header className="no-print sticky top-0 z-20 flex h-16 items-center justify-between gap-2 border-b border-sage-500 bg-white px-3 shadow-[0_2px_12px_rgba(15,41,26,0.04)] sm:gap-3 sm:px-6">
+          <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
             <button
               type="button"
-              aria-label="Open navigation menu"
+              aria-label={t('shell.openNavMenu')}
               onClick={() => {
                 closePopovers();
                 setMobileMenuOpen(true);
@@ -393,7 +404,7 @@ export function AppShell({
             </button>
             <div className="min-w-0">
               <nav
-                aria-label="Breadcrumb"
+                aria-label={t('shell.breadcrumbAria')}
                 className="hidden items-center gap-1.5 text-[11px] text-sage-700 sm:flex"
               >
                 <button
@@ -401,24 +412,24 @@ export function AppShell({
                   onClick={() => handleSelectRoute(activeGroup.items[0].id, activeGroup.id)}
                   className="transition-colors hover:text-brand-green"
                 >
-                  {activeGroup.label}
+                  {activeGroupLabel}
                 </button>
                 <span aria-hidden="true">/</span>
                 <span aria-current="page" className="truncate font-medium text-sage-900">
-                  {activeItem.label}
+                  {activeItemLabel}
                 </span>
               </nav>
-              <h1 className="truncate font-display text-base font-semibold text-sage-900 sm:text-lg">
-                {activeItem.label}
+              <h1 className="truncate font-display text-sm font-semibold text-sage-900 sm:text-lg">
+                {activeItemLabel}
               </h1>
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
             {/* Global Search */}
             <div className="relative hidden md:block">
               <label htmlFor="global-nav-search" className="sr-only">
-                Search screens and modules
+                {t('shell.searchLabel')}
               </label>
               <Search
                 className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-sage-700"
@@ -434,19 +445,19 @@ export function AppShell({
                   setProfileMenuOpen(false);
                 }}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search screens..."
+                placeholder={t('shell.searchPlaceholder')}
                 className="h-9 w-40 rounded-lg border border-sage-500 bg-sage-100 pl-9 pr-3 text-xs text-sage-900 placeholder:text-sage-700/80 transition-colors focus:border-brand-green focus:bg-white focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none lg:w-64"
               />
 
               {searchFocused && searchQuery.trim().length > 0 && (
                 <div
                   role="listbox"
-                  aria-label="Navigation search results"
+                  aria-label={t('shell.searchResultsAria')}
                   className="anim-dropdown-enter absolute right-0 top-11 z-30 w-80 overflow-hidden rounded-xl border border-sage-500 bg-white shadow-[var(--shadow-popover)]"
                 >
                   {searchResults.length === 0 ? (
                     <p className="px-4 py-3 text-xs text-sage-700">
-                      No screens match &ldquo;{searchQuery.trim()}&rdquo; for your role.
+                      {t('shell.searchEmpty', { query: searchQuery.trim() })}
                     </p>
                   ) : (
                     <ul className="max-h-72 divide-y divide-sage-300 overflow-y-auto">
@@ -458,10 +469,10 @@ export function AppShell({
                             className="flex w-full flex-col items-start px-4 py-2.5 text-left transition-colors hover:bg-sage-100"
                           >
                             <span className="text-xs font-semibold text-sage-900">
-                              {item.label}
+                              {getNavItemLabel(language, item)}
                             </span>
                             <span className="mt-0.5 text-[11px] text-sage-700">
-                              {group.label} · {item.phase}
+                              {getNavGroupLabel(language, group)} · {item.phase}
                             </span>
                           </button>
                         </li>
@@ -471,6 +482,9 @@ export function AppShell({
                 </div>
               )}
             </div>
+
+            {/* Always-Visible EN | हिंदी Switcher */}
+            <LanguageSwitcher variant="light" size="sm" showIcon={false} />
 
             {/* Current Date */}
             <span className="hidden whitespace-nowrap rounded-lg border border-sage-300 bg-sage-100 px-2.5 py-1.5 font-mono text-[11px] font-medium tabular-nums text-sage-800 xl:inline">
@@ -483,8 +497,8 @@ export function AppShell({
                 type="button"
                 aria-label={
                   unreadNotificationCount > 0
-                    ? `Notifications (${unreadNotificationCount} unread)`
-                    : 'Notifications'
+                    ? t('shell.notificationsUnreadAria', { count: unreadNotificationCount })
+                    : t('shell.notifications')
                 }
                 aria-expanded={notificationsOpen}
                 onClick={() => {
@@ -506,7 +520,7 @@ export function AppShell({
                 <div className="anim-dropdown-enter fixed left-3 right-3 top-[4.25rem] z-40 overflow-hidden rounded-xl border border-sage-500 bg-white shadow-[var(--shadow-popover)] sm:absolute sm:left-auto sm:right-0 sm:top-12 sm:w-80">
                   <div className="flex items-center justify-between gap-2 border-b border-sage-300 bg-sage-100/70 px-4 py-3">
                     <p className="text-sm font-semibold text-sage-900">
-                      Notifications
+                      {t('shell.notifications')}
                       {unreadNotificationCount > 0 && (
                         <span className="ml-1.5 font-mono text-xs font-medium tabular-nums text-status-danger">
                           ({unreadNotificationCount})
@@ -519,14 +533,14 @@ export function AppShell({
                         onClick={onMarkAllNotificationsRead}
                         className="text-[11px] font-semibold text-brand-green hover:underline"
                       >
-                        Mark all read
+                        {t('shell.markAllRead')}
                       </button>
                     )}
                   </div>
 
                   {notifications.length === 0 ? (
                     <p className="px-4 py-6 text-center text-xs text-sage-700">
-                      No in-session alerts for your demo account yet.
+                      {t('shell.noNotifications')}
                     </p>
                   ) : (
                     <ul className="max-h-72 divide-y divide-sage-300 overflow-y-auto">
@@ -558,7 +572,7 @@ export function AppShell({
                                 }}
                                 className="text-[11px] font-semibold text-brand-green hover:underline"
                               >
-                                Open {item.taskId}
+                                {t('shell.openTask', { taskId: item.taskId })}
                               </button>
                             )}
                             {!item.read && (
@@ -567,7 +581,7 @@ export function AppShell({
                                 onClick={() => onMarkNotificationRead(item.id, true)}
                                 className="text-[11px] font-medium text-sage-700 hover:text-sage-900"
                               >
-                                Mark read
+                                {t('shell.markRead')}
                               </button>
                             )}
                           </div>
@@ -582,7 +596,7 @@ export function AppShell({
                       onClick={() => handleSelectRoute('comm-notifications', 'communication')}
                       className="text-xs font-semibold text-brand-green hover:underline"
                     >
-                      Open Notifications Centre
+                      {t('shell.openNotificationsCentre')}
                     </button>
                   </div>
                 </div>
@@ -593,14 +607,14 @@ export function AppShell({
             <div className="relative">
               <button
                 type="button"
-                aria-label="User profile and role menu"
+                aria-label={t('shell.profileMenuAria')}
                 aria-expanded={profileMenuOpen}
                 onClick={() => {
                   setProfileMenuOpen((prev) => !prev);
                   setNotificationsOpen(false);
                   setSearchFocused(false);
                 }}
-                className="inline-flex h-10 items-center gap-2 rounded-lg border border-sage-500 bg-white px-2.5 text-left transition-colors hover:bg-sage-100"
+                className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-sage-500 bg-white px-2 text-left transition-colors hover:bg-sage-100 sm:gap-2 sm:px-2.5"
               >
                 <span className="bg-grad-primary inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md font-display text-[11px] font-semibold text-white">
                   {currentUser.initials}
@@ -610,7 +624,7 @@ export function AppShell({
                     {currentUser.name}
                   </span>
                   <span className="block max-w-44 truncate text-[11px] text-sage-700">
-                    {currentUser.roleLabel}
+                    {currentRoleLabel}
                   </span>
                 </span>
                 <ChevronDown
@@ -629,14 +643,22 @@ export function AppShell({
                     </p>
                     <p className="truncate text-xs text-sage-700">{currentUser.email}</p>
                     <p className="mt-1 text-[11px] font-semibold text-brand-orange-text">
-                      Demo Role: {currentUser.roleLabel}
+                      {t('shell.demoRoleLabel', { role: currentRoleLabel })}
                     </p>
+                  </div>
+
+                  {/* Language Switcher inside Profile Menu */}
+                  <div className="flex items-center justify-between gap-2 border-b border-sage-300 px-4 py-2.5">
+                    <span className="text-[11px] font-semibold text-sage-700">
+                      {t('language.switcherLabel')}
+                    </span>
+                    <LanguageSwitcher variant="light" size="sm" />
                   </div>
 
                   {/* Quick Role Switcher */}
                   <div className="border-b border-sage-300 px-3 py-2">
                     <p className="px-1 pb-1.5 text-[11px] font-semibold text-sage-700">
-                      Switch Demonstration Role
+                      {t('shell.switchRoleTitle')}
                     </p>
                     <div className="flex flex-col gap-0.5">
                       {DEMO_USERS.map((demoUser) => {
@@ -655,7 +677,9 @@ export function AppShell({
                                 : 'text-sage-800 hover:bg-sage-100'
                             }`}
                           >
-                            <span className="truncate">{demoUser.roleLabel}</span>
+                            <span className="truncate">
+                              {getRoleLabel(language, demoUser.role, demoUser.roleLabel)}
+                            </span>
                             {isCurrent && (
                               <UserCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                             )}
@@ -674,7 +698,7 @@ export function AppShell({
                         className="flex min-h-9 w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-xs text-sage-800 transition-colors hover:bg-sage-100"
                       >
                         <Settings className="h-3.5 w-3.5 text-sage-700" aria-hidden="true" />
-                        <span>Profile &amp; Settings</span>
+                        <span>{t('shell.profileAndSettings')}</span>
                       </button>
                     )}
                     <button
@@ -686,7 +710,7 @@ export function AppShell({
                       className="flex min-h-9 w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-xs text-brand-orange-text transition-colors hover:bg-brand-orange-soft"
                     >
                       <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Simulate Session Expiry</span>
+                      <span>{t('shell.simulateSessionExpiry')}</span>
                     </button>
                     <button
                       type="button"
@@ -697,7 +721,7 @@ export function AppShell({
                       className="flex min-h-9 w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-xs text-status-danger transition-colors hover:bg-status-danger/8"
                     >
                       <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Sign Out</span>
+                      <span>{t('shell.signOut')}</span>
                     </button>
                   </div>
                 </div>
@@ -714,7 +738,7 @@ export function AppShell({
         >
           <div className="relative">
             <label htmlFor="mobile-nav-search" className="sr-only">
-              Search screens and modules
+              {t('shell.searchLabel')}
             </label>
             <Search
               className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-sage-700"
@@ -730,14 +754,14 @@ export function AppShell({
                 setProfileMenuOpen(false);
               }}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search screens..."
+              placeholder={t('shell.searchPlaceholder')}
               className="h-9 w-full rounded-lg border border-sage-500 bg-sage-100 pl-9 pr-3 text-xs text-sage-900 placeholder:text-sage-700/80 focus:border-brand-green focus:bg-white focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none"
             />
             {searchFocused && searchQuery.trim().length > 0 && (
               <div className="anim-dropdown-enter absolute left-0 right-0 top-10 z-30 overflow-hidden rounded-xl border border-sage-500 bg-white shadow-[var(--shadow-popover)]">
                 {searchResults.length === 0 ? (
                   <p className="px-4 py-3 text-xs text-sage-700">
-                    No screens match &ldquo;{searchQuery.trim()}&rdquo;.
+                    {t('shell.searchEmptyMobile', { query: searchQuery.trim() })}
                   </p>
                 ) : (
                   <ul className="max-h-60 divide-y divide-sage-300 overflow-y-auto">
@@ -749,10 +773,10 @@ export function AppShell({
                           className="flex w-full flex-col items-start px-4 py-2.5 text-left transition-colors hover:bg-sage-100"
                         >
                           <span className="text-xs font-semibold text-sage-900">
-                            {item.label}
+                            {getNavItemLabel(language, item)}
                           </span>
                           <span className="text-[11px] text-sage-700">
-                            {group.label} · {item.phase}
+                            {getNavGroupLabel(language, group)} · {item.phase}
                           </span>
                         </button>
                       </li>

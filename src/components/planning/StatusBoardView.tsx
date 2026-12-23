@@ -36,6 +36,7 @@ const COLUMN_ACCENT_BAR: Record<TaskStatus, string> = {
   'Under Review': 'bg-dusad-warm-500',
   'Changes Requested': 'bg-status-danger',
   'On Hold': 'bg-sage-700/60',
+  'Closed But Incomplete': 'bg-[#9E470A]',
   Completed: 'bg-brand-green',
 };
 
@@ -107,7 +108,7 @@ export function StatusBoardView({
     if (!action) {
       return;
     }
-    if (action === 'return') {
+    if (action === 'return' || action === 'close_incomplete') {
       setPendingReturn({ task, action });
       setReturnReason('');
       setReturnError(null);
@@ -214,9 +215,9 @@ export function StatusBoardView({
         )}
       </Surface>
 
-      {/* Scrollable 7-Column Board */}
+      {/* Scrollable 8-Column Board */}
       <div className="overflow-x-auto pb-2">
-        <div className="grid min-w-[1480px] grid-cols-7 gap-3">
+        <div className="grid min-w-[1680px] grid-cols-8 gap-3">
           {TASK_BOARD_COLUMNS.map((status) => {
             const colTasks = filteredTasks.filter((t) => t.status === status);
             return (
@@ -242,15 +243,13 @@ export function StatusBoardView({
                     ) : (
                       colTasks.map((task) => {
                         const overdue = isTaskOverdue(task, todayIso);
-                        const validTargets = task.closedIncomplete
-                          ? []
-                          : getValidBoardDestinations(task.status).filter((dest) => {
-                              const action = getBoardTransitionAction(task.status, dest);
-                              return (
-                                action !== null &&
-                                canPerformWorkflowAction(task, action, currentUser.role, actorId)
-                              );
-                            });
+                        const validTargets = getValidBoardDestinations(task.status).filter((dest) => {
+                          const action = getBoardTransitionAction(task.status, dest);
+                          return (
+                            action !== null &&
+                            canPerformWorkflowAction(task, action, currentUser.role, actorId)
+                          );
+                        });
 
                         return (
                           <article
@@ -280,8 +279,8 @@ export function StatusBoardView({
                                   : 'text-sage-700/80'
                               }`}
                             >
-                              {task.closedIncomplete
-                                ? 'Rejected / Incomplete'
+                              {task.closedIncomplete || task.status === 'Closed But Incomplete'
+                                ? 'Closed But Incomplete'
                                 : `Due ${task.dueDate}${overdue ? ' · Overdue' : ''}`}
                             </p>
 
@@ -331,11 +330,15 @@ export function StatusBoardView({
             className="anim-modal-enter w-full max-w-md rounded-xl border border-sage-500 bg-white p-6 shadow-xl"
           >
             <h3 id="board-return-title" className="font-display text-lg font-semibold text-sage-900">
-              Return {pendingReturn.task.id} for Correction
+              {pendingReturn.action === 'close_incomplete'
+                ? `Close ${pendingReturn.task.id} But Incomplete`
+                : `Return ${pendingReturn.task.id} for Correction`}
             </h3>
             <p className="mt-1 text-xs text-sage-700">{pendingReturn.task.title}</p>
             <label htmlFor="board-return-reason" className="mt-4 block text-sm font-medium text-sage-900">
-              Return Reason (Required)
+              {pendingReturn.action === 'close_incomplete'
+                ? 'Reason for Closing But Incomplete (Required)'
+                : 'Return Reason (Required)'}
             </label>
             <textarea
               id="board-return-reason"

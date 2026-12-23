@@ -1,16 +1,22 @@
 import type {
+  ActivityLogRecord,
   AssignmentModel,
   DemoDataset,
   EmployeeRecord,
+  NotificationRecord,
   RecurrenceFrequency,
   TaskAttachmentMeta,
   TaskCategory,
+  TaskFieldChange,
+  TaskFieldChangeEvent,
   TaskPriority,
   TaskRecord,
   TaskStatus,
   UserRole,
 } from '../types/domain';
+import type { PermissionMatrix } from './admin';
 import { isTaskOverdue, isValidIsoDate } from './dashboard';
+import { isClosedIncompleteTask, migrateLegacyTaskClosure } from './foundationSchema';
 
 export const DATASET_STORAGE_KEY = 'dusad_taskpad_dataset_v1';
 
@@ -240,6 +246,411 @@ export function applyTaskUpdate(
   };
 }
 
+export const CRITICAL_EDIT_FIELDS = new Set<string>([
+  'departmentId',
+  'assigneeId',
+  'additionalAssigneeIds',
+  'assignmentModel',
+  'reviewerId',
+  'dueDate',
+  'dueTime',
+  'approvalChain',
+]);
+
+export function canEditTask(
+  task: TaskRecord,
+  role: UserRole,
+  permissionMatrix: PermissionMatrix,
+  employeeId?: string
+): boolean {
+  const matrixAllowsAny = Boolean(permissionMatrix[role]?.edit_any_task);
+  if (role === 'director' || role === 'super_admin' || role === 'reviewer') {
+    return matrixAllowsAny;
+  }
+  const isCreator = Boolean(employeeId && task.creatorId === employeeId);
+  const isVerifiedClosed = task.status === 'Completed' && task.verifiedApproved;
+  if (role === 'department_manager' || role === 'team_leader') {
+    return matrixAllowsAny || (isCreator && !isVerifiedClosed);
+  }
+  return matrixAllowsAny || (isCreator && !isVerifiedClosed);
+}
+
+export function buildTaskFormInput(task: TaskRecord): TaskFormInput {
+  return {
+    title: task.title,
+    instructions: task.instructions,
+    departmentId: task.departmentId,
+    subDepartment: task.subDepartment ?? '',
+    category: task.category,
+    taskType: task.taskType ?? 'Operational',
+    priority: task.priority,
+    startDate: task.startDate,
+    dueDate: task.dueDate,
+    dueTime: task.dueTime,
+    assignmentModel: task.assignmentModel,
+    assigneeId: task.assigneeId,
+    additionalAssigneeIds: [...task.additionalAssigneeIds],
+    reviewerId: task.reviewerId,
+    approvalChain: [...(task.approvalChain ?? ['Department Manager'])],
+    recurrenceFrequency: task.recurrenceFrequency ?? 'None',
+    requiredEvidence: task.requiredEvidence ?? 'Written Summary',
+    attachmentMeta: task.attachmentMeta ? { ...task.attachmentMeta } : null,
+    notes: task.notes ?? '',
+  };
+}
+
+function sameStringList(a: string[], b: string[]): boolean {
+  if (a.length !== b.length) {
+    return false;
+  }
+  const sortedA = [...a].sort();
+  const sortedB = [...b].sort();
+  return sortedA.every((item, idx) => item === sortedB[idx]);
+}
+
+function sameAttachmentMeta(
+  a: TaskAttachmentMeta | null,
+  b: TaskAttachmentMeta | null
+): boolean {
+  if (!a && !b) {
+    return true;
+  }
+  if (!a || !b) {
+    return false;
+  }
+  return a.name === b.name && a.sizeBytes === b.sizeBytes && a.mimeType === b.mimeType;
+}
+
+export function isTaskFormDirty(
+  initial: TaskFormInput,
+  current: TaskFormInput
+): boolean {
+  return (
+    initial.title.trim() !== current.title.trim() ||
+    initial.instructions.trim() !== current.instructions.trim() ||
+    initial.departmentId !== current.departmentId ||
+    initial.subDepartment.trim() !== current.subDepartment.trim() ||
+    initial.category !== current.category ||
+    initial.taskType !== current.taskType ||
+    initial.priority !== current.priority ||
+    initial.startDate !== current.startDate ||
+    initial.dueDate !== current.dueDate ||
+    initial.dueTime !== current.dueTime ||
+    initial.assignmentModel !== current.assignmentModel ||
+    initial.assigneeId !== current.assigneeId ||
+    !sameStringList(initial.additionalAssigneeIds, current.additionalAssigneeIds) ||
+    initial.reviewerId !== current.reviewerId ||
+    !sameStringList(initial.approvalChain, current.approvalChain) ||
+    initial.recurrenceFrequency !== current.recurrenceFrequency ||
+    initial.requiredEvidence !== current.requiredEvidence ||
+    !sameAttachmentMeta(initial.attachmentMeta, current.attachmentMeta) ||
+    initial.notes.trim() !== current.notes.trim()
+  );
+}
+
+function formatDisplay(val: string | undefined | null): string {
+  const clean = (val ?? '').trim();
+  return clean.length > 0 ? clean : '—';
+}
+
+export function computeTaskFieldChanges(
+  existing: TaskRecord,
+  input: TaskFormInput,
+  dataset: Pick<DemoDataset, 'departments' | 'employees'>
+): TaskFieldChange[] {
+  const deptName = (id: string) =>
+    dataset.departments.find((d) => d.id === id)?.name ?? (id || '—');
+  const empName = (id: string) =>
+    dataset.employees.find((e) => e.id === id)?.name ?? (id || '—');
+  const empList = (ids: string[]) =>
+    ids.length > 0
+      ? [...ids].sort().map((id) => empName(id)).join(', ')
+      : '—';
+
+  const normalizedModel: AssignmentModel =
+    input.assignmentModel === 'shared' &&
+    input.additionalAssigneeIds.filter((id) => id && id !== input.assigneeId).length > 0
+      ? 'shared'
+      : input.assignmentModel === 'individual'
+        ? 'individual'
+        : 'single';
+  const normalizedAdditional =
+    normalizedModel === 'shared'
+      ? Array.from(new Set(input.additionalAssigneeIds.filter((id) => id && id !== input.assigneeId)))
+      : [];
+
+  const changes: TaskFieldChange[] = [];
+  const check = (
+    field: string,
+    label: string,
+    oldVal: string | undefined,
+    newVal: string | undefined
+  ) => {
+    const o = formatDisplay(oldVal);
+    const n = formatDisplay(newVal);
+    if (o !== n) {
+      changes.push({ field, label, oldValue: o, newValue: n });
+    }
+  };
+
+  check('title', 'Title', existing.title, input.title.trim());
+  check('instructions', 'Instructions', existing.instructions, input.instructions.trim());
+  check('departmentId', 'Department', deptName(existing.departmentId), deptName(input.departmentId));
+  check('subDepartment', 'Sub-Department', existing.subDepartment, input.subDepartment.trim());
+  check('category', 'Category', existing.category, input.category);
+  check('taskType', 'Task Type', existing.taskType ?? 'Operational', input.taskType);
+  check('priority', 'Priority', existing.priority, input.priority);
+  check('startDate', 'Start Date', existing.startDate, input.startDate);
+  check('dueDate', 'Deadline Date', existing.dueDate, input.dueDate);
+  check('dueTime', 'Deadline Time', existing.dueTime, input.dueTime);
+  check('assignmentModel', 'Assignment Model', existing.assignmentModel, normalizedModel);
+  check('assigneeId', 'Primary Assignee', empName(existing.assigneeId), empName(input.assigneeId));
+  check(
+    'additionalAssigneeIds',
+    'Additional Assignees',
+    empList(existing.additionalAssigneeIds),
+    empList(normalizedAdditional)
+  );
+  check('reviewerId', 'Primary Reviewer', empName(existing.reviewerId), empName(input.reviewerId));
+  check(
+    'approvalChain',
+    'Approval Sequence',
+    (existing.approvalChain ?? ['Department Manager']).join(' → '),
+    input.approvalChain.join(' → ')
+  );
+  check(
+    'recurrenceFrequency',
+    'Recurrence',
+    existing.recurrenceFrequency ?? 'None',
+    input.recurrenceFrequency
+  );
+  check(
+    'requiredEvidence',
+    'Required Evidence',
+    existing.requiredEvidence ?? 'Written Summary',
+    input.requiredEvidence
+  );
+  check(
+    'attachmentMeta',
+    'Attachment Reference',
+    existing.attachmentMeta?.name ?? '',
+    input.attachmentMeta?.name ?? ''
+  );
+  check('notes', 'Notes', existing.notes, input.notes.trim());
+
+  return changes;
+}
+
+export function hasCriticalTaskChanges(changes: TaskFieldChange[]): boolean {
+  return changes.some((c) => CRITICAL_EDIT_FIELDS.has(c.field));
+}
+
+export interface AuditedTaskUpdateResult {
+  dataset: DemoDataset;
+  updatedTask: TaskRecord;
+  changes: TaskFieldChange[];
+  event: TaskFieldChangeEvent | null;
+  notificationCount: number;
+}
+
+export function applyAuditedTaskUpdate(
+  dataset: DemoDataset,
+  params: {
+    existing: TaskRecord;
+    input: TaskFormInput;
+    editorId: string;
+    editorName: string;
+    timestamp: string;
+    reason?: string;
+  }
+): AuditedTaskUpdateResult {
+  const { existing, input, editorId, editorName, timestamp } = params;
+  const cleanReason = (params.reason ?? '').trim();
+  const changes = computeTaskFieldChanges(existing, input, dataset);
+
+  if (changes.length === 0) {
+    return {
+      dataset,
+      updatedTask: existing,
+      changes: [],
+      event: null,
+      notificationCount: 0,
+    };
+  }
+
+  const stampId = Date.now();
+  const event: TaskFieldChangeEvent = {
+    id: `EDT-${stampId}`,
+    editorId,
+    editorName,
+    changedAt: timestamp,
+    reason: cleanReason || undefined,
+    changes,
+  };
+
+  const baseUpdated = applyTaskUpdate(existing, input);
+  // Strictly preserve existing uploaded attachments & workflow/closure history
+  const updatedTask: TaskRecord = {
+    ...baseUpdated,
+    attachments: existing.attachments,
+    editHistory: [event, ...(existing.editHistory ?? [])],
+  };
+
+  const summaryList = changes.map((c) => `${c.label}: ${c.oldValue} → ${c.newValue}`).join('; ');
+  const detailText = `Edited ${existing.id} (${changes.length} ${
+    changes.length === 1 ? 'field' : 'fields'
+  }): ${summaryList}${cleanReason ? ` · Reason: ${cleanReason}` : ''}`;
+
+  const activity: ActivityLogRecord = {
+    id: `ACT-${stampId}`,
+    taskId: existing.id,
+    actorId: editorId,
+    actorName: editorName,
+    departmentId: updatedTask.departmentId,
+    action: 'Task Edited',
+    detail: detailText,
+    timestamp,
+  };
+
+  // Notify affected assignees and reviewer (skipping the editor themselves)
+  const recipientIds = new Set<string>();
+  recipientIds.add(updatedTask.assigneeId);
+  updatedTask.additionalAssigneeIds.forEach((id) => recipientIds.add(id));
+  recipientIds.add(updatedTask.reviewerId);
+  if (existing.assigneeId !== updatedTask.assigneeId) {
+    recipientIds.add(existing.assigneeId);
+  }
+  if (existing.reviewerId !== updatedTask.reviewerId) {
+    recipientIds.add(existing.reviewerId);
+  }
+  recipientIds.delete(editorId);
+
+  const changedLabels = changes.map((c) => c.label).join(', ');
+  const newNotifications: NotificationRecord[] = Array.from(recipientIds).map((userId, idx) => {
+    let message = `${editorName} updated ${existing.id} (${changedLabels}).`;
+    let category = 'Task edited';
+    if (existing.assigneeId !== updatedTask.assigneeId && userId === existing.assigneeId) {
+      category = 'Task reassigned';
+      message = `${existing.id} was reassigned away from you by ${editorName}.`;
+    } else if (existing.assigneeId !== updatedTask.assigneeId && userId === updatedTask.assigneeId) {
+      category = 'Task reassigned';
+      message = `${existing.id} (${updatedTask.title}) was assigned to you by ${editorName}.`;
+    } else if (
+      changes.some((c) => c.field === 'dueDate' || c.field === 'dueTime')
+    ) {
+      category = 'Deadline changed';
+      message = `${existing.id} deadline updated to ${updatedTask.dueDate} ${updatedTask.dueTime} by ${editorName}.`;
+    }
+    return {
+      id: `NTF-${stampId}-${idx}`,
+      userId,
+      category,
+      message,
+      taskId: existing.id,
+      read: false,
+      createdAt: timestamp,
+    };
+  });
+
+  return {
+    dataset: {
+      ...dataset,
+      tasks: dataset.tasks.map((t) => (t.id === existing.id ? updatedTask : t)),
+      activities: [activity, ...dataset.activities],
+      notifications: [...newNotifications, ...dataset.notifications],
+    },
+    updatedTask,
+    changes,
+    event,
+    notificationCount: newNotifications.length,
+  };
+}
+
+export function duplicateTaskRecord(
+  dataset: DemoDataset,
+  params: {
+    sourceTask: TaskRecord;
+    actorId: string;
+    actorName: string;
+    timestamp: string;
+  }
+): { dataset: DemoDataset; duplicatedTask: TaskRecord } {
+  const { sourceTask, actorId, actorName, timestamp } = params;
+  const nextNum = generateNextTaskNumber(dataset.tasks);
+  const newId = `TSK-${nextNum}`;
+  const cleanTitle = sourceTask.title.endsWith('(Copy)')
+    ? sourceTask.title
+    : `${sourceTask.title} (Copy)`;
+
+  const duplicatedTask: TaskRecord = {
+    id: newId,
+    title: cleanTitle,
+    instructions: sourceTask.instructions,
+    departmentId: sourceTask.departmentId,
+    subDepartment: sourceTask.subDepartment,
+    category: sourceTask.category,
+    taskType: sourceTask.taskType,
+    priority: sourceTask.priority,
+    status: 'Assigned',
+    assignmentModel: sourceTask.assignmentModel,
+    creatorId: actorId,
+    assigneeId: sourceTask.assigneeId,
+    additionalAssigneeIds: [...sourceTask.additionalAssigneeIds],
+    reviewerId: sourceTask.reviewerId,
+    approvalChain: sourceTask.approvalChain ? [...sourceTask.approvalChain] : undefined,
+    recurrenceFrequency: sourceTask.recurrenceFrequency,
+    requiredEvidence: sourceTask.requiredEvidence,
+    attachmentMeta: null,
+    attachments: [],
+    notes: sourceTask.notes,
+    startDate: sourceTask.startDate,
+    dueDate: sourceTask.dueDate,
+    dueTime: sourceTask.dueTime,
+    verifiedApproved: false,
+    progressPercent: 0,
+    closureHistory: [],
+    editHistory: [],
+  };
+
+  const stampId = Date.now();
+  const activity: ActivityLogRecord = {
+    id: `ACT-${stampId}`,
+    taskId: newId,
+    actorId,
+    actorName,
+    departmentId: duplicatedTask.departmentId,
+    action: 'Task Duplicated',
+    detail: `Duplicated ${sourceTask.id} into new task ${newId}: ${duplicatedTask.title} (clean history, no prior comments or attachments copied).`,
+    timestamp,
+  };
+
+  const notifications: NotificationRecord[] =
+    duplicatedTask.assigneeId && duplicatedTask.assigneeId !== actorId
+      ? [
+          {
+            id: `NTF-${stampId}`,
+            userId: duplicatedTask.assigneeId,
+            category: 'Task assigned',
+            message: `${actorName} assigned duplicated task ${newId} (${duplicatedTask.title}) to you.`,
+            taskId: newId,
+            read: false,
+            createdAt: timestamp,
+          },
+          ...dataset.notifications,
+        ]
+      : dataset.notifications;
+
+  return {
+    dataset: {
+      ...dataset,
+      tasks: [duplicatedTask, ...dataset.tasks],
+      activities: [activity, ...dataset.activities],
+      notifications,
+    },
+    duplicatedTask,
+  };
+}
+
 export function getAuthorisedTasksForRole(
   tasks: TaskRecord[],
   role: UserRole,
@@ -296,9 +707,9 @@ export function getTasksForRoute(
     case 'tasks-assigned-by-me':
       return empId ? tasks.filter((t) => t.creatorId === empId) : authorised;
     case 'tasks-submitted':
-      return authorised.filter((t) => t.status === 'Under Review' && !t.closedIncomplete);
+      return authorised.filter((t) => t.status === 'Under Review' && !isClosedIncompleteTask(t));
     case 'tasks-returned':
-      return authorised.filter((t) => t.status === 'Changes Requested' && !t.closedIncomplete);
+      return authorised.filter((t) => t.status === 'Changes Requested' && !isClosedIncompleteTask(t));
     case 'tasks-completed':
       return authorised.filter((t) => t.status === 'Completed');
     case 'tasks-overdue':
@@ -359,7 +770,7 @@ export function normalizeDataset(raw: unknown): DemoDataset | null {
   return {
     departments: parsed.departments,
     employees: parsed.employees,
-    tasks: parsed.tasks,
+    tasks: parsed.tasks.map((task) => migrateLegacyTaskClosure(task)),
     recurringTemplates: Array.isArray(parsed.recurringTemplates)
       ? parsed.recurringTemplates
       : [],

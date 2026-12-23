@@ -182,9 +182,9 @@ export const APP_NAVIGATION: NavGroupConfig[] = [
       },
       {
         id: 'approvals-rejected',
-        label: 'Rejected / Incomplete Tasks',
+        label: 'Closed But Incomplete Tasks',
         phase: 'F9',
-        description: 'Tasks closed as incomplete or rejected by an authorised reviewer.',
+        description: 'Tasks closed as Closed But Incomplete by an authorised reviewer.',
       },
       {
         id: 'approvals-history',

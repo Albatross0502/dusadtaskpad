@@ -21,7 +21,7 @@ export function ApprovalsSubNav({
     { id: 'approvals-pending', label: 'Pending Approvals', count: counts.pending, visible: canSeePending },
     { id: 'approvals-returned', label: 'Returned', count: counts.returned, visible: true },
     { id: 'approvals-approved', label: 'Approved', count: counts.approved, visible: true },
-    { id: 'approvals-rejected', label: 'Rejected / Incomplete', count: counts.rejected, visible: true },
+    { id: 'approvals-rejected', label: 'Closed But Incomplete', count: counts.rejected, visible: true },
     { id: 'approvals-history', label: 'Approval History', count: counts.history, visible: true },
   ];
 

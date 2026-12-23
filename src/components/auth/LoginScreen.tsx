@@ -12,16 +12,19 @@ import {
   Mail,
   ShieldCheck,
 } from 'lucide-react';
-import { APP_NAME, APP_SUBTITLE, COMPANY_NAME } from '../../constants/foundation';
+import { APP_NAME, COMPANY_NAME } from '../../constants/foundation';
 import { DEMO_PASSWORD, DEMO_USERS } from '../../constants/demoUsers';
+import { useLanguage } from '../../contexts/LanguageContext';
 import type { DemoUser } from '../../types/domain';
 import {
   authenticateDemoUser,
   validateLoginInputs,
   type LoginValidationErrors,
 } from '../../utils/auth';
+import { getRoleLabel, translateLoginError } from '../../utils/i18n';
 import { CompanyLogo } from '../ui/CompanyLogo';
 import { Button } from '../ui/Button';
+import { LanguageSwitcher } from '../ui/LanguageSwitcher';
 
 interface LoginScreenProps {
   onLoginSuccess: (user: DemoUser, rememberMe: boolean) => void;
@@ -32,18 +35,18 @@ interface LoginScreenProps {
 const CAPABILITY_HIGHLIGHTS = [
   {
     icon: CheckSquare,
-    title: 'Structured task & approval workflows',
-    detail: 'Daily, weekly, monthly, and recurring assignments with verified sign-off.',
+    titleKey: 'login.highlight1Title',
+    detailKey: 'login.highlight1Detail',
   },
   {
     icon: ShieldCheck,
-    title: 'Six role-based demonstration views',
-    detail: 'Director, Super Admin, Department Manager, Team Leader, Employee, and Reviewer.',
+    titleKey: 'login.highlight2Title',
+    detailKey: 'login.highlight2Detail',
   },
   {
     icon: BarChart3,
-    title: 'Live browser-side workspace metrics',
-    detail: 'Provisional scores, CSV exports, and backups stored locally in your browser.',
+    titleKey: 'login.highlight3Title',
+    detailKey: 'login.highlight3Detail',
   },
 ];
 
@@ -52,6 +55,7 @@ export function LoginScreen({
   sessionExpired = false,
   onDismissSessionNotice,
 }: LoginScreenProps) {
+  const { language, t } = useLanguage();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -119,40 +123,42 @@ export function LoginScreen({
 
         <div className="relative flex flex-1 flex-col justify-between px-6 py-6 sm:px-10 sm:py-8 lg:px-12 lg:py-12">
           <div>
-            {/* Exact Company Logo & Name */}
-            <div className="flex items-center gap-3.5 sm:gap-4">
-              <CompanyLogo size="md" className="shadow-sm" />
-              <div className="min-w-0">
-                <p className="font-display text-lg font-semibold tracking-wide text-white">
-                  {APP_NAME}
-                </p>
-                <p className="text-xs font-medium text-[#9FC0AA]">{COMPANY_NAME}</p>
+            {/* Exact Company Logo, Name & Always-Visible EN | हिंदी Switcher */}
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-3.5 sm:gap-4">
+                <CompanyLogo size="md" className="shadow-sm" />
+                <div className="min-w-0">
+                  <p className="font-display text-lg font-semibold tracking-wide text-white">
+                    {APP_NAME}
+                  </p>
+                  <p className="text-xs font-medium text-[#9FC0AA]">{COMPANY_NAME}</p>
+                </div>
               </div>
+              <LanguageSwitcher variant="dark" size="sm" />
             </div>
 
             <div className="mt-5 sm:mt-8 lg:mt-14">
               <p className="text-xs font-semibold uppercase tracking-wider text-brand-lime">
-                Frontend Demonstration Environment
+                {t('login.environmentTag')}
               </p>
               <h1 className="mt-2 font-display text-xl font-semibold leading-tight text-white sm:text-3xl">
-                {APP_SUBTITLE}
+                {t('login.subtitle')}
               </h1>
               <p className="mt-2.5 max-w-md text-xs leading-relaxed text-[#DCECE1]/85 sm:mt-3.5 sm:text-sm">
-                Organise daily operations, manage approvals, track department workloads, and review
-                employee performance from one unified workspace.
+                {t('login.heroDescription')}
               </p>
             </div>
 
             {/* Quiet capability overview (desktop & tablet) */}
             <ul className="mt-8 hidden flex-col gap-4 sm:flex lg:mt-10">
-              {CAPABILITY_HIGHLIGHTS.map(({ icon: Icon, title, detail }) => (
-                <li key={title} className="flex items-start gap-3">
+              {CAPABILITY_HIGHLIGHTS.map(({ icon: Icon, titleKey, detailKey }) => (
+                <li key={titleKey} className="flex items-start gap-3">
                   <span className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/8 text-brand-lime ring-1 ring-white/10">
                     <Icon className="h-4 w-4" aria-hidden="true" />
                   </span>
                   <div className="min-w-0">
-                    <p className="text-xs font-semibold text-white">{title}</p>
-                    <p className="mt-0.5 text-xs leading-relaxed text-[#9FC0AA]">{detail}</p>
+                    <p className="text-xs font-semibold text-white">{t(titleKey)}</p>
+                    <p className="mt-0.5 text-xs leading-relaxed text-[#9FC0AA]">{t(detailKey)}</p>
                   </div>
                 </li>
               ))}
@@ -162,11 +168,10 @@ export function LoginScreen({
           {/* Honest Demonstration Notice */}
           <div className="mt-5 border-t border-white/10 pt-3.5 sm:mt-8 sm:pt-5 lg:mt-12">
             <p className="text-xs font-semibold text-[#DCECE1]">
-              Important Demonstration Notice
+              {t('login.noticeTitle')}
             </p>
             <p className="mt-1 text-[11px] leading-relaxed text-[#9FC0AA] sm:mt-1.5 sm:text-xs">
-              This sign-in simulates role-based navigation inside your browser only. It does not
-              provide real password security, server authentication, or cross-device sync.
+              {t('login.noticeBody')}
             </p>
           </div>
         </div>
@@ -180,11 +185,10 @@ export function LoginScreen({
           <div className="p-6 sm:p-8">
             <div>
               <h2 className="font-display text-xl font-semibold text-sage-900 sm:text-[22px]">
-                Sign in to demonstration workspace
+                {t('login.formTitle')}
               </h2>
               <p className="mt-1.5 text-sm leading-relaxed text-sage-700">
-                Enter a demo account email and password, or select a role below to pre-fill
-                credentials instantly.
+                {t('login.formSubtitle')}
               </p>
             </div>
 
@@ -198,9 +202,9 @@ export function LoginScreen({
                   aria-hidden="true"
                 />
                 <div>
-                  <p className="font-semibold">Session expired (demonstration)</p>
+                  <p className="font-semibold">{t('login.sessionExpiredTitle')}</p>
                   <p className="mt-0.5 text-xs leading-relaxed text-[#9E470A]">
-                    Your simulated session ended. Sign in again to return to the application shell.
+                    {t('login.sessionExpiredBody')}
                   </p>
                 </div>
               </div>
@@ -213,9 +217,9 @@ export function LoginScreen({
               >
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                 <div>
-                  <p className="font-semibold">Sign-in failed</p>
+                  <p className="font-semibold">{t('login.signInFailedTitle')}</p>
                   <p className="mt-0.5 text-xs leading-relaxed text-status-danger/90">
-                    {authError}
+                    {translateLoginError(language, authError)}
                   </p>
                 </div>
               </div>
@@ -225,7 +229,7 @@ export function LoginScreen({
               {/* Email Input */}
               <div className="flex flex-col gap-1.5">
                 <label htmlFor="login-email" className="text-sm font-medium text-sage-900">
-                  Email / Account ID <span className="text-status-danger">*</span>
+                  {t('login.emailLabel')} <span className="text-status-danger">*</span>
                 </label>
                 <div className="relative">
                   <Mail
@@ -252,7 +256,7 @@ export function LoginScreen({
                     }}
                     aria-invalid={Boolean(fieldErrors.email)}
                     aria-describedby={fieldErrors.email ? 'login-email-error' : undefined}
-                    placeholder="director@dusad-demo.local"
+                    placeholder={t('login.emailPlaceholder')}
                     className={`min-h-11 w-full rounded-lg border py-2 pl-10 pr-3.5 text-sm text-sage-900 placeholder:text-sage-700/70 transition-colors focus-visible:outline-none disabled:cursor-not-allowed disabled:bg-sage-300/60 disabled:text-sage-700 ${
                       fieldErrors.email
                         ? 'border-status-danger bg-status-danger/5 focus:border-status-danger focus:ring-2 focus:ring-status-danger/20'
@@ -267,7 +271,7 @@ export function LoginScreen({
                     className="flex items-center gap-1.5 text-xs font-medium text-status-danger"
                   >
                     <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span>{fieldErrors.email}</span>
+                    <span>{translateLoginError(language, fieldErrors.email)}</span>
                   </p>
                 )}
               </div>
@@ -275,7 +279,7 @@ export function LoginScreen({
               {/* Password Input */}
               <div className="flex flex-col gap-1.5">
                 <label htmlFor="login-password" className="text-sm font-medium text-sage-900">
-                  Password <span className="text-status-danger">*</span>
+                  {t('login.passwordLabel')} <span className="text-status-danger">*</span>
                 </label>
                 <div className="relative">
                   <Lock
@@ -302,7 +306,7 @@ export function LoginScreen({
                     }}
                     aria-invalid={Boolean(fieldErrors.password)}
                     aria-describedby={fieldErrors.password ? 'login-password-error' : undefined}
-                    placeholder={`Enter demo password (${DEMO_PASSWORD})`}
+                    placeholder={t('login.passwordPlaceholder', { password: DEMO_PASSWORD })}
                     className={`min-h-11 w-full rounded-lg border py-2 pl-10 pr-12 text-sm text-sage-900 placeholder:text-sage-700/70 transition-colors focus-visible:outline-none disabled:cursor-not-allowed disabled:bg-sage-300/60 disabled:text-sage-700 ${
                       fieldErrors.password
                         ? 'border-status-danger bg-status-danger/5 focus:border-status-danger focus:ring-2 focus:ring-status-danger/20'
@@ -313,7 +317,7 @@ export function LoginScreen({
                     type="button"
                     disabled={submitting}
                     onClick={() => setShowPassword((prev) => !prev)}
-                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    aria-label={showPassword ? t('login.hidePassword') : t('login.showPassword')}
                     aria-pressed={showPassword}
                     className="absolute right-1.5 top-1/2 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md text-sage-700 transition-colors hover:bg-sage-300/70 hover:text-sage-900 disabled:opacity-50"
                   >
@@ -331,7 +335,7 @@ export function LoginScreen({
                     className="flex items-center gap-1.5 text-xs font-medium text-status-danger"
                   >
                     <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span>{fieldErrors.password}</span>
+                    <span>{translateLoginError(language, fieldErrors.password)}</span>
                   </p>
                 )}
               </div>
@@ -346,9 +350,11 @@ export function LoginScreen({
                     onChange={(e) => setRememberMe(e.target.checked)}
                     className="h-4 w-4 rounded border-sage-500 accent-brand-green"
                   />
-                  <span>Remember me on this browser</span>
+                  <span>{t('login.rememberMe')}</span>
                 </label>
-                <span className="text-[11px] font-medium text-sage-700">Local demo only</span>
+                <span className="text-[11px] font-medium text-sage-700">
+                  {t('login.localDemoOnly')}
+                </span>
               </div>
 
               {/* Submit Button */}
@@ -359,7 +365,7 @@ export function LoginScreen({
                 icon={<LogIn className="h-4 w-4" aria-hidden="true" />}
                 className="mt-1.5 min-h-11 w-full"
               >
-                {submitting ? 'Signing in to workspace...' : 'Sign In'}
+                {submitting ? t('login.signingIn') : t('login.signIn')}
               </Button>
             </form>
 
@@ -367,10 +373,10 @@ export function LoginScreen({
             <div className="mt-7 border-t border-sage-300 pt-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs font-semibold text-sage-900">
-                  Quick-Fill Demonstration Roles
+                  {t('login.quickFillTitle')}
                 </p>
                 <span className="rounded-md border border-sage-500 bg-sage-100 px-2 py-0.5 font-mono text-[11px] font-medium text-sage-800">
-                  Password: {DEMO_PASSWORD}
+                  {t('login.passwordChip', { password: DEMO_PASSWORD })}
                 </span>
               </div>
 
@@ -392,7 +398,7 @@ export function LoginScreen({
                     >
                       <div className="flex w-full items-center justify-between gap-1.5">
                         <p className="truncate text-xs font-semibold text-sage-900">
-                          {demoUser.roleLabel}
+                          {getRoleLabel(language, demoUser.role, demoUser.roleLabel)}
                         </p>
                         {isSelected && (
                           <Check
@@ -411,7 +417,7 @@ export function LoginScreen({
                 <p className="mt-2.5 flex items-center gap-1.5 text-[11px] font-medium text-dusad-green-700">
                   <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span>
-                    Selected: <strong>{selectedDemoUser.name}</strong> ({selectedDemoUser.email})
+                    {t('login.selectedPrefix')} <strong>{selectedDemoUser.name}</strong> ({selectedDemoUser.email})
                   </span>
                 </p>
               )}

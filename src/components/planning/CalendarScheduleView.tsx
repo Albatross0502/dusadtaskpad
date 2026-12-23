@@ -244,8 +244,8 @@ export function CalendarScheduleView({
                             <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px]">
                               <PriorityText priority={task.priority} />
                               <span className="text-sage-500">·</span>
-                              {task.closedIncomplete ? (
-                                <span className="font-semibold text-status-danger">Rejected / Incomplete</span>
+                              {task.closedIncomplete || task.status === 'Closed But Incomplete' ? (
+                                <StatusText status="Closed But Incomplete" closedIncomplete />
                               ) : (
                                 <StatusText status={task.status} overdue={isTaskOverdue(task, todayIso)} />
                               )}
@@ -317,8 +317,8 @@ export function CalendarScheduleView({
                       <div className="mt-1 flex flex-wrap items-center gap-x-2 text-[11px]">
                         <PriorityText priority={task.priority} />
                         <span className="text-sage-500">·</span>
-                        {task.closedIncomplete ? (
-                          <span className="font-semibold text-status-danger">Rejected / Incomplete</span>
+                        {task.closedIncomplete || task.status === 'Closed But Incomplete' ? (
+                          <StatusText status="Closed But Incomplete" closedIncomplete />
                         ) : (
                           <StatusText status={task.status} overdue={isTaskOverdue(task, todayIso)} />
                         )}

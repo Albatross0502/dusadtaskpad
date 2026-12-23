@@ -5,6 +5,8 @@ import {
   Check,
   CheckCircle2,
   Clock,
+  Copy,
+  FileDiff,
   MessageSquare,
   PauseCircle,
   Pencil,
@@ -13,6 +15,8 @@ import {
   Send,
   ShieldCheck,
   Trash2,
+  UserCheck,
+  XCircle,
 } from 'lucide-react';
 import type {
   DemoDataset,
@@ -20,7 +24,19 @@ import type {
   TaskAttachmentRecord,
   TaskRecord,
 } from '../../types/domain';
+import { useLanguage } from '../../contexts/LanguageContext';
 import { isTaskOverdue } from '../../utils/dashboard';
+import {
+  NOT_AVAILABLE_LABEL,
+  isClosedIncompleteTask,
+  resolveClosureDisplay,
+} from '../../utils/foundationSchema';
+import {
+  getRecurrenceFrequencyLabel,
+  getRoleLabel,
+  getTaskCategoryLabel,
+  getTaskStatusLabel,
+} from '../../utils/i18n';
 import {
   getApprovalStages,
   getAvailableWorkflowActions,
@@ -44,9 +60,12 @@ interface TaskWorkspaceProps {
   actorName: string;
   todayIso: string;
   timestamp: string;
+  canEdit?: boolean;
+  canCreate?: boolean;
   onSelectTask: (task: TaskRecord) => void;
   onBack: () => void;
   onEdit: (task: TaskRecord) => void;
+  onDuplicate?: (task: TaskRecord) => void;
   onDelete: (task: TaskRecord) => void;
   onWorkflowAction: (taskId: string, action: TaskWorkflowAction, note: string) => void;
   onUpdateProgress: (taskId: string, progressPercent: number) => void;
@@ -75,6 +94,8 @@ function ActionIcon({ action }: { action: TaskWorkflowAction }) {
     case 'return':
     case 'reopen':
       return <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />;
+    case 'close_incomplete':
+      return <XCircle className="h-3.5 w-3.5" aria-hidden="true" />;
   }
 }
 
@@ -87,9 +108,12 @@ export function TaskWorkspace({
   actorName,
   todayIso,
   timestamp,
+  canEdit = true,
+  canCreate = true,
   onSelectTask,
   onBack,
   onEdit,
+  onDuplicate,
   onDelete,
   onWorkflowAction,
   onUpdateProgress,
@@ -97,6 +121,7 @@ export function TaskWorkspace({
   onAddAttachment,
   onRemoveAttachment,
 }: TaskWorkspaceProps) {
+  const { language, t } = useLanguage();
   const [progressDraft, setProgressDraft] = useState<number>(task?.progressPercent ?? 0);
   const [commentText, setCommentText] = useState('');
   const [commentError, setCommentError] = useState<string | null>(null);
@@ -123,14 +148,16 @@ export function TaskWorkspace({
       <div className="flex flex-col gap-5">
         <Surface className="p-6">
           <EmptyState
-            title="Select a task to open its workspace"
-            description="Choose an authorised task below to update status, review approvals, post bilingual comments, and manage attachments."
-            actionLabel="Back to Task List"
+            title={t('tasks.workspace.emptyTitle')}
+            description={t('tasks.workspace.emptyDesc')}
+            actionLabel={t('tasks.workspace.emptyBack')}
             onAction={onBack}
           />
           {authorisedTasks.length > 0 && (
             <div className="mt-6 border-t border-sage-500/60 pt-5">
-              <p className="text-xs font-semibold text-sage-800">Quick Select</p>
+              <p className="text-xs font-semibold text-sage-800">
+                {t('tasks.workspace.quickSelect')}
+              </p>
               <ul className="mt-3 divide-y divide-sage-500/45 rounded-lg border border-sage-500/80">
                 {authorisedTasks.slice(0, 6).map((item) => (
                   <li key={item.id}>
@@ -147,7 +174,11 @@ export function TaskWorkspace({
                           {item.title}
                         </p>
                       </div>
-                      <StatusText status={item.status} overdue={isTaskOverdue(item, todayIso)} />
+                      <StatusText
+                        status={item.status}
+                        overdue={isTaskOverdue(item, todayIso)}
+                        closedIncomplete={item.closedIncomplete}
+                      />
                     </button>
                   </li>
                 ))}
@@ -159,15 +190,35 @@ export function TaskWorkspace({
     );
   }
 
-  const dept = dataset.departments.find((d) => d.id === task.departmentId)?.name ?? 'Department';
+  const dept =
+    dataset.departments.find((d) => d.id === task.departmentId)?.name ??
+    t('tasks.common.department');
   const empName = (id: string) =>
-    dataset.employees.find((e) => e.id === id)?.name ?? 'Unassigned';
+    dataset.employees.find((e) => e.id === id)?.name ?? t('tasks.common.unassigned');
   const overdue = isTaskOverdue(task, todayIso);
   const actions = getAvailableWorkflowActions(task, currentUser.role, actorId);
   const stages = getApprovalStages(task);
   const comments = getTaskComments(dataset, task.id);
   const activities = getTaskActivities(dataset, task.id);
-  const progressLocked = task.status === 'Completed' && task.verifiedApproved;
+  const editHistory = task.editHistory ?? [];
+  const closureHistory = task.closureHistory ?? [];
+  const closureSummary = resolveClosureDisplay(task);
+  const isClosedIncomplete = isClosedIncompleteTask(task);
+  const progressLocked = (task.status === 'Completed' && task.verifiedApproved) || isClosedIncomplete;
+
+  function formatClosureValue(val: string): string {
+    return val === NOT_AVAILABLE_LABEL ? t('tasks.workspace.notAvailable') : val;
+  }
+
+  function getLocalizedActionLabel(meta: WorkflowActionMeta): string {
+    if (meta.action === 'submit' && task?.status === 'Changes Requested') {
+      return t('tasks.workspace.actions.resubmit');
+    }
+    if (meta.action === 'approve' && task?.status === 'Completed' && !task?.verifiedApproved) {
+      return t('tasks.workspace.actions.verify');
+    }
+    return t(`tasks.workspace.actions.${meta.action}`);
+  }
 
   function openActionModal(meta: WorkflowActionMeta) {
     setPendingAction(meta);
@@ -181,7 +232,11 @@ export function TaskWorkspace({
       return;
     }
     if (pendingAction.requiresReason && !actionNote.trim()) {
-      setActionError('Please enter a clear reason before returning this task for correction.');
+      setActionError(
+        pendingAction.action === 'close_incomplete'
+          ? 'Please enter a clear reason before closing this task as Closed But Incomplete.'
+          : 'Please enter a clear reason before returning this task for correction.'
+      );
       return;
     }
     onWorkflowAction(task.id, pendingAction.action, actionNote);
@@ -214,24 +269,36 @@ export function TaskWorkspace({
           icon={<ArrowLeft className="h-4 w-4" aria-hidden="true" />}
           onClick={onBack}
         >
-          Back to Tasks
+          {t('tasks.common.backToTasks')}
         </Button>
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={<Pencil className="h-3.5 w-3.5" aria-hidden="true" />}
-            onClick={() => onEdit(task)}
-          >
-            Edit Task
-          </Button>
+          {canEdit && (
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<Pencil className="h-3.5 w-3.5" aria-hidden="true" />}
+              onClick={() => onEdit(task)}
+            >
+              {t('tasks.common.editTask')}
+            </Button>
+          )}
+          {canCreate && onDuplicate && (
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<Copy className="h-3.5 w-3.5" aria-hidden="true" />}
+              onClick={() => onDuplicate(task)}
+            >
+              {t('tasks.workspace.duplicateTask')}
+            </Button>
+          )}
           <Button
             variant="danger"
             size="sm"
             icon={<Trash2 className="h-3.5 w-3.5" aria-hidden="true" />}
             onClick={() => setConfirmDeleteOpen(true)}
           >
-            Delete
+            {t('tasks.common.delete')}
           </Button>
         </div>
       </div>
@@ -244,81 +311,115 @@ export function TaskWorkspace({
           <Surface className="overflow-hidden">
             <div className="bg-grad-leaf h-[3px] w-full" aria-hidden="true" />
             <div className="p-6">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="min-w-0">
-                <p className="font-mono text-xs font-semibold tabular-nums text-dusad-green-700">{task.id}</p>
-                <h2 className="mt-1 font-display text-xl font-semibold text-sage-900">
-                  {task.title}
-                </h2>
-              </div>
-              {task.verifiedApproved && (
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-green">
-                  <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-                  Verified &amp; Approved
-                </span>
-              )}
-            </div>
-
-            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-              <PriorityText priority={task.priority} />
-              <span className="text-sage-500" aria-hidden="true">·</span>
-              <StatusText status={task.status} overdue={overdue} />
-              <span className="text-sage-500" aria-hidden="true">·</span>
-              <span className="text-sage-700">{task.category}</span>
-              <span className="text-sage-500" aria-hidden="true">·</span>
-              <span className="text-sage-700">
-                {dept}
-                {task.subDepartment ? ` / ${task.subDepartment}` : ''}
-              </span>
-            </div>
-
-            <p className="mt-4 text-sm leading-relaxed text-sage-800">{task.instructions}</p>
-
-            {task.returnReason && (
-              <div
-                role="alert"
-                className="mt-4 flex items-start gap-2.5 rounded-lg border border-dusad-warm-200 bg-brand-orange-soft px-4 py-3 text-xs text-[#7A3B08]"
-              >
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-dusad-warm-700" aria-hidden="true" />
-                <div>
-                  <p className="font-semibold">Returned for Correction</p>
-                  <p className="mt-0.5 leading-relaxed">{task.returnReason}</p>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="font-mono text-xs font-semibold tabular-nums text-dusad-green-700">
+                    {task.id}
+                  </p>
+                  <h2 className="mt-1 font-display text-xl font-semibold text-sage-900">
+                    {task.title}
+                  </h2>
                 </div>
+                {task.verifiedApproved && (
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-green">
+                    <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+                    {t('tasks.workspace.verifiedApproved')}
+                  </span>
+                )}
               </div>
-            )}
 
-            {/* Approval Chain Stepper */}
-            <div className="mt-5 border-t border-sage-500/60 pt-5">
-              <p className="text-xs font-semibold text-sage-800">Simulated Approval Sequence</p>
-              <ol className="mt-3 flex flex-wrap items-center gap-2">
-                {stages.map((stage, idx) => (
-                  <li key={`${stage.label}-${idx}`} className="flex items-center gap-2">
-                    <div
-                      className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium ${
-                        stage.state === 'done'
-                          ? 'border-brand-green/30 bg-dusad-green-100 text-dusad-green-700'
-                          : stage.state === 'active'
-                            ? 'border-dusad-warm-500 bg-brand-orange-soft text-[#7A3B08]'
-                            : stage.state === 'returned'
-                              ? 'border-status-danger/30 bg-status-danger/8 text-status-danger'
-                              : 'border-sage-500 bg-sage-100 text-sage-700'
-                      }`}
-                    >
-                      {stage.state === 'done' && (
-                        <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                      )}
-                      {stage.state === 'returned' && (
-                        <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                      )}
-                      <span>{stage.label}</span>
-                    </div>
-                    {idx < stages.length - 1 && (
-                      <span className="text-xs text-sage-500" aria-hidden="true">→</span>
+              <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                <PriorityText priority={task.priority} />
+                <span className="text-sage-500" aria-hidden="true">·</span>
+                <StatusText
+                  status={task.status}
+                  overdue={overdue}
+                  closedIncomplete={task.closedIncomplete}
+                />
+                <span className="text-sage-500" aria-hidden="true">·</span>
+                <span className="text-sage-700">
+                  {getTaskCategoryLabel(language, task.category)}
+                </span>
+                <span className="text-sage-500" aria-hidden="true">·</span>
+                <span className="text-sage-700">
+                  {dept}
+                  {task.subDepartment ? ` / ${task.subDepartment}` : ''}
+                </span>
+              </div>
+
+              <p className="mt-4 text-sm leading-relaxed text-sage-800">{task.instructions}</p>
+
+              {task.returnReason && (
+                <div
+                  role="alert"
+                  className="mt-4 flex items-start gap-2.5 rounded-lg border border-dusad-warm-200 bg-brand-orange-soft px-4 py-3 text-xs text-[#7A3B08]"
+                >
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-dusad-warm-700" aria-hidden="true" />
+                  <div>
+                    <p className="font-semibold">{t('tasks.workspace.returnedTitle')}</p>
+                    <p className="mt-0.5 leading-relaxed">{task.returnReason}</p>
+                  </div>
+                </div>
+              )}
+
+              {isClosedIncomplete && (
+                <div
+                  role="alert"
+                  className="mt-4 flex items-start gap-2.5 rounded-lg border border-status-danger/35 bg-status-danger/8 px-4 py-3 text-xs text-status-danger"
+                >
+                  <XCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                  <div className="min-w-0">
+                    <p className="font-semibold">{t('tasks.workspace.closedIncompleteTitle')}</p>
+                    {(task.closureReason || task.rejectedReason) && (
+                      <p className="mt-0.5 leading-relaxed">
+                        {task.closureReason ?? task.rejectedReason}
+                      </p>
                     )}
-                  </li>
-                ))}
-              </ol>
-            </div>
+                    {closureSummary && (
+                      <p className="mt-1 font-mono text-[11px] tabular-nums text-sage-800">
+                        {t('tasks.workspace.closureByLabel')} {formatClosureValue(closureSummary.closedByName)} ·{' '}
+                        {formatClosureValue(closureSummary.closedDate)}{' '}
+                        {formatClosureValue(closureSummary.closedTime)}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Approval Chain Stepper */}
+              <div className="mt-5 border-t border-sage-500/60 pt-5">
+                <p className="text-xs font-semibold text-sage-800">
+                  {t('tasks.workspace.approvalSequence')}
+                </p>
+                <ol className="mt-3 flex flex-wrap items-center gap-2">
+                  {stages.map((stage, idx) => (
+                    <li key={`${stage.label}-${idx}`} className="flex items-center gap-2">
+                      <div
+                        className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium ${
+                          stage.state === 'done'
+                            ? 'border-brand-green/30 bg-dusad-green-100 text-dusad-green-700'
+                            : stage.state === 'active'
+                              ? 'border-dusad-warm-500 bg-brand-orange-soft text-[#7A3B08]'
+                              : stage.state === 'returned'
+                                ? 'border-status-danger/30 bg-status-danger/8 text-status-danger'
+                                : 'border-sage-500 bg-sage-100 text-sage-700'
+                        }`}
+                      >
+                        {stage.state === 'done' && (
+                          <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                        )}
+                        {stage.state === 'returned' && (
+                          <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                        )}
+                        <span>{stage.label}</span>
+                      </div>
+                      {idx < stages.length - 1 && (
+                        <span className="text-xs text-sage-500" aria-hidden="true">→</span>
+                      )}
+                    </li>
+                  ))}
+                </ol>
+              </div>
             </div>
           </Surface>
 
@@ -327,10 +428,12 @@ export function TaskWorkspace({
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <h3 className="text-base font-semibold text-sage-900">
-                  Workflow Actions &amp; Progress
+                  {t('tasks.workspace.workflowTitle')}
                 </h3>
                 <p className="mt-0.5 text-xs text-sage-700">
-                  Simulated role controls for <strong className="text-sage-900">{currentUser.roleLabel}</strong>. Does not enforce real server security.
+                  {t('tasks.workspace.workflowDesc', {
+                    role: getRoleLabel(language, currentUser.role, currentUser.roleLabel),
+                  })}
                 </p>
               </div>
               <span className="shrink-0 font-mono text-lg font-semibold tabular-nums text-sage-900">
@@ -380,7 +483,7 @@ export function TaskWorkspace({
                   disabled={progressLocked || progressDraft === task.progressPercent}
                   onClick={() => onUpdateProgress(task.id, progressDraft)}
                 >
-                  Save Progress
+                  {t('tasks.workspace.saveProgress')}
                 </Button>
               </div>
             </div>
@@ -388,9 +491,7 @@ export function TaskWorkspace({
             {/* Action Buttons */}
             <div className="mt-5 border-t border-sage-500/60 pt-4">
               {actions.length === 0 ? (
-                <p className="text-xs text-sage-700">
-                  No workflow transitions are currently available for your active demo role on this status.
-                </p>
+                <p className="text-xs text-sage-700">{t('tasks.workspace.noWorkflowActions')}</p>
               ) : (
                 <div className="flex flex-wrap gap-2">
                   {actions.map((meta) => (
@@ -407,7 +508,7 @@ export function TaskWorkspace({
                       icon={<ActionIcon action={meta.action} />}
                       onClick={() => openActionModal(meta)}
                     >
-                      {meta.label}
+                      {getLocalizedActionLabel(meta)}
                     </Button>
                   ))}
                 </div>
@@ -421,17 +522,17 @@ export function TaskWorkspace({
               <div className="flex items-center gap-2">
                 <MessageSquare className="h-4 w-4 shrink-0 text-sage-700" aria-hidden="true" />
                 <h3 className="text-base font-semibold text-sage-900">
-                  Discussion &amp; Remarks ({comments.length})
+                  {t('tasks.workspace.discussionTitle', { count: comments.length })}
                 </h3>
               </div>
               <span className="shrink-0 whitespace-nowrap text-[11px] text-sage-700">
-                English / हिन्दी supported
+                {t('tasks.workspace.discussionLangNote')}
               </span>
             </div>
 
             {comments.length === 0 ? (
               <p className="mt-4 rounded-lg border border-dashed border-sage-500 bg-sage-100/60 px-4 py-4 text-xs text-sage-700">
-                No discussion entries yet. Post an update, question, or review note below.
+                {t('tasks.workspace.discussionEmpty')}
               </p>
             ) : (
               <ul className="mt-4 space-y-3">
@@ -456,9 +557,13 @@ export function TaskWorkspace({
               </ul>
             )}
 
-            <form onSubmit={handleCommentSubmit} noValidate className="mt-4 border-t border-sage-500/60 pt-4">
+            <form
+              onSubmit={handleCommentSubmit}
+              noValidate
+              className="mt-4 border-t border-sage-500/60 pt-4"
+            >
               <label htmlFor="ws-comment-input" className="sr-only">
-                Add comment in English or Hindi
+                {t('tasks.workspace.commentPlaceholder')}
               </label>
               <textarea
                 id="ws-comment-input"
@@ -470,7 +575,7 @@ export function TaskWorkspace({
                     setCommentError(null);
                   }
                 }}
-                placeholder="Write a comment or remark in English or Hindi... / अंग्रेजी या हिंदी में टिप्पणी लिखें..."
+                placeholder={t('tasks.workspace.commentPlaceholder')}
                 className="w-full rounded-lg border border-sage-500 bg-white px-3 py-2.5 text-sm text-sage-900 placeholder:text-sage-700/75 transition-colors focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
               />
               {commentError && (
@@ -487,7 +592,7 @@ export function TaskWorkspace({
                       onClick={() => setCommentText(snippet)}
                       className="rounded-md border border-sage-500 bg-white px-2 py-1 text-[11px] text-sage-800 transition-colors hover:bg-sage-100 hover:text-sage-900"
                     >
-                      Quick reply {idx + 1}
+                      {t('tasks.workspace.quickReply', { num: idx + 1 })}
                     </button>
                   ))}
                 </div>
@@ -497,10 +602,172 @@ export function TaskWorkspace({
                   size="sm"
                   icon={<Send className="h-3.5 w-3.5" aria-hidden="true" />}
                 >
-                  Post Comment
+                  {t('tasks.workspace.postComment')}
                 </Button>
               </div>
             </form>
+          </Surface>
+
+          {/* Closing Identity & Append-Only Closure History (Phase 5 C-03 / C-05) */}
+          <Surface className="p-6" data-testid="task-closure-history">
+            <div className="flex items-center gap-2">
+              <UserCheck className="h-4 w-4 text-dusad-green-700" aria-hidden="true" />
+              <h3 className="text-base font-semibold text-sage-900">
+                {t('tasks.workspace.closureHistoryTitle', { count: closureHistory.length })}
+              </h3>
+            </div>
+
+            {closureSummary && (
+              <div
+                className={`mt-3 rounded-lg border px-4 py-3 text-xs ${
+                  closureSummary.status === 'Closed But Incomplete'
+                    ? 'border-status-danger/30 bg-status-danger/6'
+                    : 'border-brand-green/25 bg-dusad-green-100/55'
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold text-sage-900">
+                    {t('tasks.workspace.closureCurrentLabel')}
+                  </span>
+                  <span
+                    className={`font-semibold ${
+                      closureSummary.status === 'Closed But Incomplete'
+                        ? 'text-status-danger'
+                        : 'text-dusad-green-700'
+                    }`}
+                  >
+                    {getTaskStatusLabel(language, closureSummary.status)}
+                  </span>
+                </div>
+                <dl className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-3">
+                  <div>
+                    <dt className="text-[11px] text-sage-700">{t('tasks.workspace.closureByLabel')}</dt>
+                    <dd className="font-semibold text-sage-900">
+                      {formatClosureValue(closureSummary.closedByName)}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[11px] text-sage-700">{t('tasks.workspace.closureDateLabel')}</dt>
+                    <dd className="font-mono font-medium tabular-nums text-sage-900">
+                      {formatClosureValue(closureSummary.closedDate)}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[11px] text-sage-700">{t('tasks.workspace.closureTimeLabel')}</dt>
+                    <dd className="font-mono font-medium tabular-nums text-sage-900">
+                      {formatClosureValue(closureSummary.closedTime)}
+                    </dd>
+                  </div>
+                </dl>
+                {closureSummary.closureReason && (
+                  <p className="mt-2 text-sage-800">
+                    <span className="font-semibold">{t('tasks.workspace.closureReasonLabel')}</span>{' '}
+                    {closureSummary.closureReason}
+                  </p>
+                )}
+                {closureSummary.isHistoricalUnknown && (
+                  <p className="mt-2 text-[11px] italic text-sage-700">
+                    {t('tasks.workspace.closureLegacyNotice')}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {closureHistory.length === 0 ? (
+              !closureSummary && (
+                <p className="mt-3 rounded-lg border border-dashed border-sage-500 bg-sage-100/60 px-4 py-3 text-xs text-sage-700">
+                  {t('tasks.workspace.closureHistoryEmpty')}
+                </p>
+              )
+            ) : (
+              <ol className="mt-4 space-y-2.5">
+                {closureHistory.map((ev, idx) => (
+                  <li
+                    key={ev.id}
+                    className="rounded-lg border border-sage-500/70 bg-sage-100/50 px-4 py-3 text-xs"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold text-sage-900">
+                        {t('tasks.workspace.closureEntryLabel', { num: idx + 1 })} ·{' '}
+                        {formatClosureValue(ev.closedByName)}
+                      </span>
+                      <span
+                        className={`font-semibold ${
+                          ev.closureStatus === 'Closed But Incomplete'
+                            ? 'text-status-danger'
+                            : 'text-dusad-green-700'
+                        }`}
+                      >
+                        {getTaskStatusLabel(language, ev.closureStatus)}
+                      </span>
+                    </div>
+                    <p className="mt-1 font-mono text-[11px] tabular-nums text-sage-700">
+                      {formatClosureValue(ev.closedDate)} · {formatClosureValue(ev.closedTime)}
+                    </p>
+                    {ev.closureReason && (
+                      <p className="mt-1 text-sage-800">
+                        <span className="font-semibold">{t('tasks.workspace.closureReasonLabel')}</span>{' '}
+                        {ev.closureReason}
+                      </p>
+                    )}
+                  </li>
+                ))}
+              </ol>
+            )}
+          </Surface>
+
+          {/* Field-Level Edit History (Phase 4 Audited Editing) */}
+          <Surface className="p-6" data-testid="task-edit-history">
+            <div className="flex items-center gap-2">
+              <FileDiff className="h-4 w-4 text-dusad-green-700" aria-hidden="true" />
+              <h3 className="text-base font-semibold text-sage-900">
+                {t('tasks.workspace.editHistoryTitle', { count: editHistory.length })}
+              </h3>
+            </div>
+            {editHistory.length === 0 ? (
+              <p className="mt-3 rounded-lg border border-dashed border-sage-500 bg-sage-100/60 px-4 py-3 text-xs text-sage-700">
+                {t('tasks.workspace.editHistoryEmpty')}
+              </p>
+            ) : (
+              <ol className="mt-4 space-y-3">
+                {editHistory.map((ev) => (
+                  <li
+                    key={ev.id}
+                    className="rounded-lg border border-sage-500/70 bg-sage-100/50 px-4 py-3 text-xs"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold text-sage-900">{ev.editorName}</span>
+                      <span className="font-mono text-[11px] tabular-nums text-sage-700">
+                        {ev.changedAt}
+                      </span>
+                    </div>
+                    {ev.reason && (
+                      <p className="mt-1 text-sage-800">
+                        <span className="font-semibold">
+                          {t('tasks.workspace.editReasonPrefix')}
+                        </span>{' '}
+                        {ev.reason}
+                      </p>
+                    )}
+                    <ul className="mt-2 space-y-1 border-t border-sage-400/60 pt-2">
+                      {ev.changes.map((chg) => (
+                        <li
+                          key={`${ev.id}-${chg.field}`}
+                          className="flex flex-wrap items-center gap-1.5"
+                        >
+                          <span className="font-semibold text-sage-800">{chg.label}:</span>
+                          <span className="text-sage-700 line-through">{chg.oldValue}</span>
+                          <span aria-hidden="true" className="text-sage-500">→</span>
+                          <span className="font-semibold text-dusad-green-700">
+                            {chg.newValue}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </li>
+                ))}
+              </ol>
+            )}
           </Surface>
         </div>
 
@@ -508,73 +775,79 @@ export function TaskWorkspace({
         <div className="flex flex-col gap-5">
           {/* Task Specification Summary */}
           <Surface className="p-5">
-            <h3 className="text-sm font-semibold text-sage-900">Task Details</h3>
+            <h3 className="text-sm font-semibold text-sage-900">
+              {t('tasks.workspace.detailsTitle')}
+            </h3>
             <dl className="mt-3.5 space-y-3 text-xs">
               <div className="flex justify-between gap-3">
-                <dt className="text-sage-700">Primary Assignee</dt>
+                <dt className="text-sage-700">{t('tasks.workspace.primaryAssignee')}</dt>
                 <dd className="text-right font-medium text-sage-900">{empName(task.assigneeId)}</dd>
               </div>
               {task.additionalAssigneeIds.length > 0 && (
                 <div className="flex justify-between gap-3">
-                  <dt className="text-sage-700">Additional</dt>
+                  <dt className="text-sage-700">{t('tasks.workspace.additional')}</dt>
                   <dd className="text-right text-sage-900">
                     {task.additionalAssigneeIds.map((id) => empName(id)).join(', ')}
                   </dd>
                 </div>
               )}
               <div className="flex justify-between gap-3">
-                <dt className="text-sage-700">Reviewer</dt>
+                <dt className="text-sage-700">{t('tasks.workspace.reviewer')}</dt>
                 <dd className="text-right font-medium text-sage-900">{empName(task.reviewerId)}</dd>
               </div>
               <div className="flex justify-between gap-3">
-                <dt className="text-sage-700">Created By</dt>
+                <dt className="text-sage-700">{t('tasks.workspace.createdBy')}</dt>
                 <dd className="text-right text-sage-800">{empName(task.creatorId)}</dd>
               </div>
               <div className="flex justify-between gap-3 border-t border-sage-500/60 pt-3">
-                <dt className="text-sage-700">Start Date</dt>
+                <dt className="text-sage-700">{t('tasks.workspace.startDate')}</dt>
                 <dd className="font-mono tabular-nums text-sage-900">{task.startDate}</dd>
               </div>
               <div className="flex justify-between gap-3">
-                <dt className="text-sage-700">Deadline</dt>
+                <dt className="text-sage-700">{t('tasks.workspace.deadline')}</dt>
                 <dd className="font-mono tabular-nums text-sage-900">
                   {task.dueDate} {task.dueTime}
                 </dd>
               </div>
               {task.submittedAt && (
                 <div className="flex justify-between gap-3">
-                  <dt className="text-sage-700">Submitted</dt>
+                  <dt className="text-sage-700">{t('tasks.workspace.submitted')}</dt>
                   <dd className="font-mono tabular-nums text-sage-900">{task.submittedAt}</dd>
                 </div>
               )}
               {task.completedAt && (
                 <div className="flex justify-between gap-3">
-                  <dt className="text-sage-700">Completed</dt>
+                  <dt className="text-sage-700">{t('tasks.workspace.completed')}</dt>
                   <dd className="font-mono tabular-nums text-sage-900">{task.completedAt}</dd>
                 </div>
               )}
               <div className="flex justify-between gap-3 border-t border-sage-500/60 pt-3">
-                <dt className="text-sage-700">Assignment</dt>
+                <dt className="text-sage-700">{t('tasks.workspace.assignment')}</dt>
                 <dd className="capitalize text-sage-900">{task.assignmentModel}</dd>
               </div>
               {task.taskType && (
                 <div className="flex justify-between gap-3">
-                  <dt className="text-sage-700">Task Type</dt>
+                  <dt className="text-sage-700">{t('tasks.workspace.taskType')}</dt>
                   <dd className="text-sage-900">{task.taskType}</dd>
                 </div>
               )}
               <div className="flex justify-between gap-3">
-                <dt className="text-sage-700">Recurrence</dt>
-                <dd className="text-sage-900">{task.recurrenceFrequency ?? 'None'}</dd>
+                <dt className="text-sage-700">{t('tasks.workspace.recurrence')}</dt>
+                <dd className="text-sage-900">
+                  {task.recurrenceFrequency && task.recurrenceFrequency !== 'None'
+                    ? getRecurrenceFrequencyLabel(language, task.recurrenceFrequency)
+                    : t('tasks.form.recurrenceNone')}
+                </dd>
               </div>
               {task.requiredEvidence && (
                 <div className="flex justify-between gap-3">
-                  <dt className="text-sage-700">Evidence</dt>
+                  <dt className="text-sage-700">{t('tasks.workspace.evidence')}</dt>
                   <dd className="text-right text-sage-900">{task.requiredEvidence}</dd>
                 </div>
               )}
               {task.notes && (
                 <div className="border-t border-sage-500/60 pt-3">
-                  <dt className="text-sage-700">Additional Notes</dt>
+                  <dt className="text-sage-700">{t('tasks.workspace.additionalNotes')}</dt>
                   <dd className="mt-1 leading-relaxed text-sage-800">{task.notes}</dd>
                 </div>
               )}
@@ -596,13 +869,11 @@ export function TaskWorkspace({
             <div className="flex items-center gap-2">
               <Clock className="h-4 w-4 text-sage-700" aria-hidden="true" />
               <h3 className="text-sm font-semibold text-sage-900">
-                Activity Timeline ({activities.length})
+                {t('tasks.workspace.activityTitle', { count: activities.length })}
               </h3>
             </div>
             {activities.length === 0 ? (
-              <p className="mt-3 text-xs text-sage-700">
-                No activity logged for this task yet. Status changes, comments, and edits will appear here.
-              </p>
+              <p className="mt-3 text-xs text-sage-700">{t('tasks.workspace.activityEmpty')}</p>
             ) : (
               <ol className="mt-4 space-y-3 border-l border-sage-500 pl-4">
                 {activities.map((entry) => (
@@ -629,14 +900,14 @@ export function TaskWorkspace({
       {/* Workflow Action Modal */}
       <Modal
         open={Boolean(pendingAction)}
-        title={pendingAction?.label ?? 'Confirm Action'}
+        title={pendingAction ? getLocalizedActionLabel(pendingAction) : 'Confirm Action'}
         subtitle={`${task.id} · ${task.title}`}
         onClose={() => setPendingAction(null)}
         maxWidthClass="max-w-md"
         footer={
           <>
             <Button variant="secondary" size="sm" onClick={() => setPendingAction(null)}>
-              Cancel
+              {t('tasks.common.cancel')}
             </Button>
             <Button
               type="submit"
@@ -644,7 +915,9 @@ export function TaskWorkspace({
               variant={pendingAction?.tone === 'danger' ? 'danger' : 'primary'}
               size="sm"
             >
-              Confirm {pendingAction?.label}
+              {t('tasks.workspace.actionConfirm', {
+                label: pendingAction ? getLocalizedActionLabel(pendingAction) : '',
+              })}
             </Button>
           </>
         }
@@ -655,7 +928,11 @@ export function TaskWorkspace({
               htmlFor="ws-action-note"
               className="block text-sm font-medium text-sage-900"
             >
-              {pendingAction.requiresReason ? 'Return Reason (Required)' : 'Remark / Note (Optional)'}
+              {pendingAction.action === 'close_incomplete'
+                ? t('tasks.workspace.actionCloseIncompleteRequired')
+                : pendingAction.requiresReason
+                  ? t('tasks.workspace.actionReturnRequired')
+                  : t('tasks.workspace.actionOptionalNote')}
             </label>
             <textarea
               id="ws-action-note"
@@ -682,13 +959,13 @@ export function TaskWorkspace({
       {/* Delete Confirmation Modal */}
       <Modal
         open={confirmDeleteOpen}
-        title={`Delete Task ${task.id}?`}
+        title={t('tasks.workspace.deleteTitle', { id: task.id })}
         onClose={() => setConfirmDeleteOpen(false)}
         maxWidthClass="max-w-md"
         footer={
           <>
             <Button variant="secondary" size="sm" onClick={() => setConfirmDeleteOpen(false)}>
-              Cancel
+              {t('tasks.common.cancel')}
             </Button>
             <Button
               variant="danger"
@@ -698,14 +975,13 @@ export function TaskWorkspace({
                 onDelete(task);
               }}
             >
-              Confirm Delete
+              {t('tasks.common.confirmDelete')}
             </Button>
           </>
         }
       >
         <p className="text-sm text-sage-800">
-          Remove <span className="font-medium text-sage-900">&ldquo;{task.title}&rdquo;</span>{' '}
-          from your local browser demonstration records? This cannot be undone.
+          {t('tasks.workspace.deleteBody', { title: task.title })}
         </p>
       </Modal>
     </div>

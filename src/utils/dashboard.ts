@@ -5,6 +5,7 @@ import type {
   EmployeeRecord,
   TaskRecord,
 } from '../types/domain';
+import { isClosedIncompleteTask } from './foundationSchema';
 
 export interface TaskSummaryMetrics {
   total: number;
@@ -14,6 +15,7 @@ export interface TaskSummaryMetrics {
   awaitingApproval: number;
   returned: number;
   onHold: number;
+  closedIncomplete: number;
   completed: number;
   verifiedCompleted: number;
   overdue: number;
@@ -79,7 +81,7 @@ export function addDaysIso(baseIso: string, days: number): string {
 }
 
 export function isTaskOverdue(task: TaskRecord, todayIso: string): boolean {
-  if (task.status === 'Completed' || task.closedIncomplete) {
+  if (task.status === 'Completed' || isClosedIncompleteTask(task)) {
     return false;
   }
   if (!isValidIsoDate(task.dueDate) || !isValidIsoDate(todayIso)) {
@@ -89,7 +91,7 @@ export function isTaskOverdue(task: TaskRecord, todayIso: string): boolean {
 }
 
 export function isTaskDueToday(task: TaskRecord, todayIso: string): boolean {
-  if (task.status === 'Completed' || task.closedIncomplete) {
+  if (task.status === 'Completed' || isClosedIncompleteTask(task)) {
     return false;
   }
   if (!isValidIsoDate(task.dueDate) || !isValidIsoDate(todayIso)) {
@@ -99,7 +101,7 @@ export function isTaskDueToday(task: TaskRecord, todayIso: string): boolean {
 }
 
 export function isTaskUpcoming(task: TaskRecord, todayIso: string, windowDays = 7): boolean {
-  if (task.status === 'Completed' || task.closedIncomplete) {
+  if (task.status === 'Completed' || isClosedIncompleteTask(task)) {
     return false;
   }
   if (!isValidIsoDate(task.dueDate) || !isValidIsoDate(todayIso)) {
@@ -164,7 +166,12 @@ export function computeTaskSummary(tasks: TaskRecord[], todayIso: string): TaskS
   const notStarted = tasks.filter(
     (t) => t.status === 'Assigned' || t.status === 'Not Started'
   ).length;
-  const onHold = tasks.filter((t) => t.status === 'On Hold').length;
+  const closedIncomplete = tasks.filter(
+    (t) => isClosedIncompleteTask(t) && t.status !== 'Completed'
+  ).length;
+  const onHold = tasks.filter(
+    (t) => t.status === 'On Hold' && !isClosedIncompleteTask(t)
+  ).length;
   const overdue = tasks.filter((t) => isTaskOverdue(t, todayIso)).length;
   const dueToday = tasks.filter((t) => isTaskDueToday(t, todayIso)).length;
   const open = total - completed;
@@ -177,6 +184,7 @@ export function computeTaskSummary(tasks: TaskRecord[], todayIso: string): TaskS
     awaitingApproval,
     returned,
     onHold,
+    closedIncomplete,
     completed,
     verifiedCompleted,
     overdue,

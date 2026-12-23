@@ -6,6 +6,7 @@ import type {
   TaskStatus,
 } from '../types/domain';
 import { isTaskOverdue, isValidIsoDate } from './dashboard';
+import { isClosedIncompleteTask } from './foundationSchema';
 
 export type PerformanceRouteId =
   | 'perf-my'
@@ -121,7 +122,7 @@ export function computeEntityPerformance(
   let open = 0;
 
   for (const task of tasks) {
-    if (task.closedIncomplete) {
+    if (isClosedIncompleteTask(task)) {
       rejectedIncomplete += 1;
       continue;
     }
@@ -341,6 +342,7 @@ export function computeCompanyPerformanceBreakdown(
     { key: 'Assigned', tone: 'slate' },
     { key: 'Not Started', tone: 'slate' },
     { key: 'On Hold', tone: 'slate' },
+    { key: 'Closed But Incomplete', tone: 'danger' },
   ]);
 
   const priorityDistribution = toDistribution<TaskPriority>(priorityCounts, windowedTasks.length, [

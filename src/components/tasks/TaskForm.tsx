@@ -1,24 +1,37 @@
-import { useState, type ChangeEvent, type FormEvent } from 'react';
-import { ArrowLeft, Paperclip, Save, UserPlus, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { ArrowLeft, AlertTriangle, Paperclip, Save, ShieldCheck, UserPlus, X } from 'lucide-react';
 import type {
   AssignmentModel,
   DemoDataset,
   EmployeeRecord,
   RecurrenceFrequency,
   TaskCategory,
+  TaskFieldChange,
   TaskPriority,
   TaskRecord,
 } from '../../types/domain';
+import { useLanguage } from '../../contexts/LanguageContext';
+import {
+  getRecurrenceFrequencyLabel,
+  getTaskCategoryLabel,
+  getTaskPriorityLabel,
+} from '../../utils/i18n';
 import {
   APPROVAL_CHAIN_OPTIONS,
   EVIDENCE_OPTIONS,
   TASK_TYPE_OPTIONS,
+  buildTaskFormInput,
+  computeTaskFieldChanges,
+  hasCriticalTaskChanges,
+  isTaskFormDirty,
   validateTaskForm,
   type TaskFormErrors,
   type TaskFormInput,
 } from '../../utils/tasks';
 import { Button } from '../ui/Button';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { SelectInput, TextArea, TextInput } from '../ui/FormField';
+import { Modal } from '../ui/Modal';
 import { Surface } from '../ui/StateDisplay';
 
 interface TaskFormProps {
@@ -26,8 +39,9 @@ interface TaskFormProps {
   activeEmployee?: EmployeeRecord;
   todayIso: string;
   editingTask?: TaskRecord | null;
-  onSave: (input: TaskFormInput, editingTask?: TaskRecord | null) => void;
+  onSave: (input: TaskFormInput, editingTask?: TaskRecord | null, editReason?: string) => void;
   onCancel: () => void;
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 function buildInitialInput(
@@ -37,27 +51,7 @@ function buildInitialInput(
   editingTask?: TaskRecord | null
 ): TaskFormInput {
   if (editingTask) {
-    return {
-      title: editingTask.title,
-      instructions: editingTask.instructions,
-      departmentId: editingTask.departmentId,
-      subDepartment: editingTask.subDepartment ?? '',
-      category: editingTask.category,
-      taskType: editingTask.taskType ?? 'Operational',
-      priority: editingTask.priority,
-      startDate: editingTask.startDate,
-      dueDate: editingTask.dueDate,
-      dueTime: editingTask.dueTime,
-      assignmentModel: editingTask.assignmentModel,
-      assigneeId: editingTask.assigneeId,
-      additionalAssigneeIds: editingTask.additionalAssigneeIds,
-      reviewerId: editingTask.reviewerId,
-      approvalChain: editingTask.approvalChain ?? ['Department Manager'],
-      recurrenceFrequency: editingTask.recurrenceFrequency ?? 'None',
-      requiredEvidence: editingTask.requiredEvidence ?? 'Written Summary',
-      attachmentMeta: editingTask.attachmentMeta ?? null,
-      notes: editingTask.notes ?? '',
-    };
+    return buildTaskFormInput(editingTask);
   }
 
   return {
@@ -94,17 +88,48 @@ export function TaskForm({
   editingTask,
   onSave,
   onCancel,
+  onDirtyChange,
 }: TaskFormProps) {
-  const [form, setForm] = useState<TaskFormInput>(() =>
+  const { language, t } = useLanguage();
+  const initialRef = useRef<TaskFormInput>(
     buildInitialInput(dataset, todayIso, activeEmployee, editingTask)
   );
+  const [form, setForm] = useState<TaskFormInput>(initialRef.current);
+  const [editReason, setEditReason] = useState('');
   const [errors, setErrors] = useState<TaskFormErrors>({});
+  const [noChangesNotice, setNoChangesNotice] = useState(false);
+  const [unsavedDialogOpen, setUnsavedDialogOpen] = useState(false);
+  const [criticalChanges, setCriticalChanges] = useState<TaskFieldChange[] | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const submittingRef = useRef(false);
+
+  const isDirty = useMemo(() => isTaskFormDirty(initialRef.current, form), [form]);
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+    return () => {
+      onDirtyChange?.(false);
+    };
+  }, [isDirty, onDirtyChange]);
+
+  useEffect(() => {
+    if (!isDirty) {
+      return;
+    }
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [isDirty]);
 
   const selectedDepartment = dataset.departments.find((d) => d.id === form.departmentId);
   const subDepartments = selectedDepartment?.subDepartments ?? [];
   const deptEmployees = dataset.employees.filter((e) => e.departmentId === form.departmentId);
 
   function updateField<K extends keyof TaskFormInput>(key: K, value: TaskFormInput[K]) {
+    setNoChangesNotice(false);
     setForm((prev) => {
       if (key === 'assigneeId' && typeof value === 'string') {
         return {
@@ -125,6 +150,7 @@ export function TaskForm({
   }
 
   function toggleAdditionalAssignee(empId: string) {
+    setNoChangesNotice(false);
     setForm((prev) => {
       const exists = prev.additionalAssigneeIds.includes(empId);
       return {
@@ -137,6 +163,7 @@ export function TaskForm({
   }
 
   function selectWholeDepartmentTeam() {
+    setNoChangesNotice(false);
     const others = deptEmployees
       .map((e) => e.id)
       .filter((id) => id !== form.assigneeId);
@@ -148,6 +175,7 @@ export function TaskForm({
   }
 
   function toggleApprovalStep(step: string) {
+    setNoChangesNotice(false);
     setForm((prev) => {
       const exists = prev.approvalChain.includes(step);
       return {
@@ -171,14 +199,57 @@ export function TaskForm({
     });
   }
 
+  function performSave(reasonText: string) {
+    // Duplicate submission prevention (B-03)
+    if (submittingRef.current) {
+      return;
+    }
+    submittingRef.current = true;
+    setIsSubmitting(true);
+    setCriticalChanges(null);
+    onDirtyChange?.(false);
+    try {
+      onSave(form, editingTask, reasonText);
+    } finally {
+      window.setTimeout(() => {
+        submittingRef.current = false;
+        setIsSubmitting(false);
+      }, 300);
+    }
+  }
+
+  function handleCancelClick() {
+    if (isDirty) {
+      setUnsavedDialogOpen(true);
+      return;
+    }
+    onCancel();
+  }
+
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submittingRef.current) {
+      return;
+    }
     const validationErrors = validateTaskForm(form);
     setErrors(validationErrors);
     if (Object.keys(validationErrors).length > 0) {
       return;
     }
-    onSave(form, editingTask);
+
+    if (editingTask) {
+      const diffs = computeTaskFieldChanges(editingTask, form, dataset);
+      if (diffs.length === 0) {
+        setNoChangesNotice(true);
+        return;
+      }
+      if (hasCriticalTaskChanges(diffs)) {
+        setCriticalChanges(diffs);
+        return;
+      }
+    }
+
+    performSave(editReason);
   }
 
   return (
@@ -186,22 +257,22 @@ export function TaskForm({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="text-xs font-semibold text-dusad-green-700">
-            {editingTask ? `Editing ${editingTask.id}` : 'New Task Record'}
+            {editingTask
+              ? t('tasks.form.editingEyebrow', { id: editingTask.id })
+              : t('tasks.form.newEyebrow')}
           </p>
           <h2 className="mt-0.5 font-display text-xl font-semibold text-sage-900">
-            {editingTask ? 'Edit Task Details' : 'Create Task'}
+            {editingTask ? t('tasks.form.editTitle') : t('tasks.form.createTitle')}
           </h2>
-          <p className="mt-1 text-sm text-sage-700">
-            Saved directly in your browser LocalStorage and reflected immediately in dashboards.
-          </p>
+          <p className="mt-1 text-sm text-sage-700">{t('tasks.form.subtitle')}</p>
         </div>
         <Button
           variant="secondary"
           size="sm"
           icon={<ArrowLeft className="h-4 w-4" aria-hidden="true" />}
-          onClick={onCancel}
+          onClick={handleCancelClick}
         >
-          Back to Tasks
+          {t('tasks.common.backToTasks')}
         </Button>
       </div>
 
@@ -212,17 +283,17 @@ export function TaskForm({
             <span className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-dusad-green-100 font-mono text-xs font-semibold text-dusad-green-700">
               01
             </span>
-            <span>Task Details &amp; Classification</span>
+            <span>{t('tasks.form.sec1Title')}</span>
           </h3>
           <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
             <div className="md:col-span-2">
               <TextInput
                 id="task-title"
-                label="Task Title"
+                label={t('tasks.form.titleLabel')}
                 required
                 value={form.title}
                 onChange={(e) => updateField('title', e.target.value)}
-                placeholder="e.g. Reconcile monthly TDS deduction register"
+                placeholder={t('tasks.form.titlePlaceholder')}
                 error={errors.title}
               />
             </div>
@@ -230,19 +301,19 @@ export function TaskForm({
             <div className="md:col-span-2">
               <TextArea
                 id="task-instructions"
-                label="Detailed Instructions"
+                label={t('tasks.form.instructionsLabel')}
                 required
                 rows={3}
                 value={form.instructions}
                 onChange={(e) => updateField('instructions', e.target.value)}
-                placeholder="Describe expected deliverables, checks, and submission format..."
+                placeholder={t('tasks.form.instructionsPlaceholder')}
                 error={errors.instructions}
               />
             </div>
 
             <SelectInput
               id="task-department"
-              label="Department"
+              label={t('tasks.form.departmentLabel')}
               required
               value={form.departmentId}
               error={errors.departmentId}
@@ -256,59 +327,56 @@ export function TaskForm({
             {subDepartments.length > 0 ? (
               <SelectInput
                 id="task-subdept"
-                label="Sub-Department"
+                label={t('tasks.form.subDepartmentLabel')}
                 value={form.subDepartment}
                 onChange={(e) => updateField('subDepartment', e.target.value)}
                 options={[
-                  { value: '', label: 'None / General' },
+                  { value: '', label: t('tasks.common.noneGeneral') },
                   ...subDepartments.map((sub) => ({ value: sub, label: sub })),
                 ]}
               />
             ) : (
               <SelectInput
                 id="task-type"
-                label="Task Type"
+                label={t('tasks.form.taskTypeLabel')}
                 value={form.taskType}
                 onChange={(e) => updateField('taskType', e.target.value)}
-                options={TASK_TYPE_OPTIONS.map((t) => ({ value: t, label: t }))}
+                options={TASK_TYPE_OPTIONS.map((opt) => ({ value: opt, label: opt }))}
               />
             )}
 
             {subDepartments.length > 0 && (
               <SelectInput
                 id="task-type"
-                label="Task Type"
+                label={t('tasks.form.taskTypeLabel')}
                 value={form.taskType}
                 onChange={(e) => updateField('taskType', e.target.value)}
-                options={TASK_TYPE_OPTIONS.map((t) => ({ value: t, label: t }))}
+                options={TASK_TYPE_OPTIONS.map((opt) => ({ value: opt, label: opt }))}
               />
             )}
 
             <SelectInput
               id="task-category"
-              label="Task Category"
+              label={t('tasks.form.categoryLabel')}
               value={form.category}
               onChange={(e) => updateField('category', e.target.value as TaskCategory)}
-              options={[
-                { value: 'Daily', label: 'Daily' },
-                { value: 'Weekly', label: 'Weekly' },
-                { value: 'Monthly', label: 'Monthly' },
-                { value: 'Other', label: 'Other' },
-              ]}
-              helperText="Separate from recurrence frequency."
+              options={(['Daily', 'Weekly', 'Monthly', 'Other'] as TaskCategory[]).map((c) => ({
+                value: c,
+                label: getTaskCategoryLabel(language, c),
+              }))}
+              helperText={t('tasks.form.categoryHelper')}
             />
 
             <SelectInput
               id="task-priority"
-              label="Priority"
+              label={t('tasks.form.priorityLabel')}
               value={form.priority}
               onChange={(e) => updateField('priority', e.target.value as TaskPriority)}
-              options={[
-                { value: 'High', label: 'High' },
-                { value: 'Medium', label: 'Medium' },
-                { value: 'Low', label: 'Low' },
-              ]}
-              helperText="Urgent priority awaits company confirmation."
+              options={(['High', 'Medium', 'Low'] as TaskPriority[]).map((p) => ({
+                value: p,
+                label: getTaskPriorityLabel(language, p),
+              }))}
+              helperText={t('tasks.form.priorityHelper')}
             />
           </div>
         </Surface>
@@ -319,12 +387,12 @@ export function TaskForm({
             <span className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-dusad-green-100 font-mono text-xs font-semibold text-dusad-green-700">
               02
             </span>
-            <span>Schedule &amp; Recurrence</span>
+            <span>{t('tasks.form.sec2Title')}</span>
           </h3>
           <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <TextInput
               id="task-start-date"
-              label="Start Date"
+              label={t('tasks.form.startDateLabel')}
               type="date"
               required
               value={form.startDate}
@@ -333,7 +401,7 @@ export function TaskForm({
             />
             <TextInput
               id="task-due-date"
-              label="Deadline Date"
+              label={t('tasks.form.dueDateLabel')}
               type="date"
               required
               value={form.dueDate}
@@ -342,7 +410,7 @@ export function TaskForm({
             />
             <TextInput
               id="task-due-time"
-              label="Exact Deadline Time"
+              label={t('tasks.form.dueTimeLabel')}
               type="time"
               required
               value={form.dueTime}
@@ -351,19 +419,19 @@ export function TaskForm({
             />
             <SelectInput
               id="task-recurrence"
-              label="Recurrence Frequency"
+              label={t('tasks.form.recurrenceLabel')}
               value={form.recurrenceFrequency}
               onChange={(e) =>
                 updateField('recurrenceFrequency', e.target.value as 'None' | RecurrenceFrequency)
               }
               options={[
-                { value: 'None', label: 'One-Time (None)' },
-                { value: 'Daily', label: 'Daily' },
-                { value: 'Weekly', label: 'Weekly' },
-                { value: 'Monthly', label: 'Monthly' },
-                { value: 'Yearly', label: 'Yearly' },
+                { value: 'None', label: t('tasks.form.recurrenceNone') },
+                ...(['Daily', 'Weekly', 'Monthly', 'Yearly'] as RecurrenceFrequency[]).map((f) => ({
+                  value: f,
+                  label: getRecurrenceFrequencyLabel(language, f),
+                })),
               ]}
-              helperText="Independent of Task Category."
+              helperText={t('tasks.form.recurrenceHelper')}
             />
           </div>
         </Surface>
@@ -375,7 +443,7 @@ export function TaskForm({
               <span className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-dusad-green-100 font-mono text-xs font-semibold text-dusad-green-700">
                 03
               </span>
-              <span>Assignment Model &amp; Approval Chain</span>
+              <span>{t('tasks.form.sec3Title')}</span>
             </h3>
             {activeEmployee && (
               <Button
@@ -384,7 +452,7 @@ export function TaskForm({
                 icon={<UserPlus className="h-3.5 w-3.5" aria-hidden="true" />}
                 onClick={() => updateField('assigneeId', activeEmployee.id)}
               >
-                Assign to Myself
+                {t('tasks.form.assignToSelf')}
               </Button>
             )}
           </div>
@@ -392,7 +460,7 @@ export function TaskForm({
           <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
             <SelectInput
               id="task-assignee"
-              label="Primary Assignee"
+              label={t('tasks.form.primaryAssigneeLabel')}
               required
               value={form.assigneeId}
               error={errors.assigneeId}
@@ -405,7 +473,7 @@ export function TaskForm({
 
             <SelectInput
               id="task-reviewer"
-              label="Primary Reviewer"
+              label={t('tasks.form.primaryReviewerLabel')}
               required
               value={form.reviewerId}
               error={errors.reviewerId}
@@ -419,24 +487,26 @@ export function TaskForm({
 
           {/* Explicit Assignment Model Selector */}
           <div className="mt-5 border-t border-sage-500/60 pt-5">
-            <p className="text-sm font-medium text-sage-900">Assignment Model</p>
+            <p className="text-sm font-medium text-sage-900">
+              {t('tasks.form.assignmentModelLabel')}
+            </p>
             <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
               {(
                 [
                   {
                     id: 'single',
-                    label: 'Single Assignee',
-                    desc: 'One employee owns the task.',
+                    label: t('tasks.form.modelSingleTitle'),
+                    desc: t('tasks.form.modelSingleDesc'),
                   },
                   {
                     id: 'shared',
-                    label: 'Shared Responsibility',
-                    desc: 'One task shared across selected employees.',
+                    label: t('tasks.form.modelSharedTitle'),
+                    desc: t('tasks.form.modelSharedDesc'),
                   },
                   {
                     id: 'individual',
-                    label: 'Individual Tasks',
-                    desc: 'Creates a separate tracked task per employee.',
+                    label: t('tasks.form.modelIndividualTitle'),
+                    desc: t('tasks.form.modelIndividualDesc'),
                   },
                 ] as { id: AssignmentModel; label: string; desc: string }[]
               ).map((option) => (
@@ -461,7 +531,9 @@ export function TaskForm({
               <div className="mt-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-xs font-semibold text-sage-800">
-                    Additional Assignees ({form.additionalAssigneeIds.length} selected)
+                    {t('tasks.form.additionalAssignees', {
+                      count: form.additionalAssigneeIds.length,
+                    })}
                   </p>
                   {deptEmployees.length > 1 && (
                     <button
@@ -469,7 +541,9 @@ export function TaskForm({
                       onClick={selectWholeDepartmentTeam}
                       className="text-xs font-medium text-brand-green hover:underline"
                     >
-                      Select {selectedDepartment?.name ?? 'Department'} Team
+                      {t('tasks.form.selectDeptTeam', {
+                        dept: selectedDepartment?.name ?? t('tasks.common.department'),
+                      })}
                     </button>
                   )}
                 </div>
@@ -504,10 +578,10 @@ export function TaskForm({
 
           {/* Approval Chain */}
           <div className="mt-5 border-t border-sage-500/60 pt-5">
-            <p className="text-sm font-medium text-sage-900">Approval Sequence</p>
-            <p className="mt-0.5 text-xs text-sage-700">
-              Select the simulated review stages for this task (configurable example chain).
+            <p className="text-sm font-medium text-sage-900">
+              {t('tasks.form.approvalSeqLabel')}
             </p>
+            <p className="mt-0.5 text-xs text-sage-700">{t('tasks.form.approvalSeqHelper')}</p>
             <div className="mt-3 flex flex-wrap gap-2">
               {APPROVAL_CHAIN_OPTIONS.map((stage) => {
                 const active = form.approvalChain.includes(stage);
@@ -536,12 +610,12 @@ export function TaskForm({
             <span className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-dusad-green-100 font-mono text-xs font-semibold text-dusad-green-700">
               04
             </span>
-            <span>Evidence, Attachment &amp; Notes</span>
+            <span>{t('tasks.form.sec4Title')}</span>
           </h3>
           <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
             <SelectInput
               id="task-evidence"
-              label="Required Completion Evidence"
+              label={t('tasks.form.evidenceLabel')}
               value={form.requiredEvidence}
               onChange={(e) => updateField('requiredEvidence', e.target.value)}
               options={EVIDENCE_OPTIONS.map((ev) => ({ value: ev, label: ev }))}
@@ -549,7 +623,7 @@ export function TaskForm({
 
             <div className="flex flex-col gap-1.5">
               <label htmlFor="task-attachment" className="text-sm font-medium text-sage-900">
-                Attachment Reference (Optional)
+                {t('tasks.form.attachmentLabel')}
               </label>
               <label
                 htmlFor="task-attachment"
@@ -559,7 +633,7 @@ export function TaskForm({
                 <span className="truncate">
                   {form.attachmentMeta
                     ? `${form.attachmentMeta.name} (${(form.attachmentMeta.sizeBytes / 1024).toFixed(1)} KB)`
-                    : 'Choose file (PDF, Excel, Word, Image)'}
+                    : t('tasks.form.attachmentChoose')}
                 </span>
                 <input
                   id="task-attachment"
@@ -574,42 +648,146 @@ export function TaskForm({
                   onClick={() => updateField('attachmentMeta', null)}
                   className="inline-flex w-fit items-center gap-1 text-[11px] text-status-danger hover:underline"
                 >
-                  <X className="h-3 w-3" aria-hidden="true" /> Remove file reference
+                  <X className="h-3 w-3" aria-hidden="true" /> {t('tasks.form.attachmentRemove')}
                 </button>
               )}
-              <p className="text-[11px] text-sage-700">
-                Upload full files (≤ 350 KB LocalStorage, up to 5 MB IndexedDB) inside Task Details
-                after saving.
-              </p>
+              <p className="text-[11px] text-sage-700">{t('tasks.form.attachmentHelper')}</p>
             </div>
 
             <div className="md:col-span-2">
               <TextArea
                 id="task-notes"
-                label="Additional Notes"
+                label={t('tasks.form.notesLabel')}
                 rows={2}
                 value={form.notes}
                 onChange={(e) => updateField('notes', e.target.value)}
-                placeholder="Optional internal notes or instructions..."
+                placeholder={t('tasks.form.notesPlaceholder')}
               />
             </div>
           </div>
         </Surface>
 
+        {/* Section 5: Edit Audit Reason (Edit Mode Only) */}
+        {editingTask && (
+          <Surface className="border-brand-green/35 bg-dusad-green-100/25 p-6">
+            <h3 className="flex items-center gap-2 text-base font-semibold text-sage-900">
+              <ShieldCheck className="h-4 w-4 text-dusad-green-700" aria-hidden="true" />
+              <span>{t('tasks.form.editAuditSection')}</span>
+            </h3>
+            <p className="mt-1 text-xs leading-relaxed text-sage-700">
+              {t('tasks.form.editPreserveNote')}
+            </p>
+            <div className="mt-4">
+              <TextArea
+                id="task-edit-reason"
+                label={t('tasks.form.editReasonLabel')}
+                rows={2}
+                value={editReason}
+                onChange={(e) => setEditReason(e.target.value)}
+                placeholder={t('tasks.form.editReasonPlaceholder')}
+              />
+            </div>
+          </Surface>
+        )}
+
+        {noChangesNotice && (
+          <p
+            role="status"
+            className="rounded-lg border border-sage-500 bg-sage-100 px-4 py-2.5 text-xs font-medium text-sage-800"
+          >
+            {t('tasks.form.noChangesNotice')}
+          </p>
+        )}
+
         {/* Actions Footer */}
         <div className="flex flex-wrap items-center justify-end gap-3">
-          <Button variant="secondary" onClick={onCancel}>
-            Cancel
+          <Button variant="secondary" onClick={handleCancelClick} disabled={isSubmitting}>
+            {t('tasks.common.cancel')}
           </Button>
           <Button
             type="submit"
             variant="primary"
+            loading={isSubmitting}
+            disabled={isSubmitting}
             icon={<Save className="h-4 w-4" aria-hidden="true" />}
           >
-            {editingTask ? 'Save Changes' : 'Create Task'}
+            {isSubmitting
+              ? t('tasks.form.saving')
+              : editingTask
+                ? t('tasks.common.saveChanges')
+                : t('tasks.form.createTitle')}
           </Button>
         </div>
       </form>
+
+      {/* Unsaved-Change Warning Dialog */}
+      <ConfirmDialog
+        open={unsavedDialogOpen}
+        title={t('tasks.form.unsavedTitle')}
+        description={t('tasks.form.unsavedDesc')}
+        confirmLabel={t('tasks.form.unsavedConfirm')}
+        cancelLabel={t('tasks.form.unsavedCancel')}
+        tone="warning"
+        onConfirm={() => {
+          setUnsavedDialogOpen(false);
+          onDirtyChange?.(false);
+          onCancel();
+        }}
+        onClose={() => setUnsavedDialogOpen(false)}
+      />
+
+      {/* Critical Edit Diff Confirmation Modal */}
+      <Modal
+        open={Boolean(criticalChanges)}
+        title={t('tasks.form.criticalEditTitle')}
+        subtitle={editingTask ? `${editingTask.id} · ${editingTask.title}` : undefined}
+        onClose={() => setCriticalChanges(null)}
+        maxWidthClass="max-w-lg"
+        footer={
+          <>
+            <Button variant="secondary" size="sm" onClick={() => setCriticalChanges(null)}>
+              {t('tasks.common.cancel')}
+            </Button>
+            <Button
+              variant="orange"
+              size="sm"
+              loading={isSubmitting}
+              onClick={() => performSave(editReason)}
+            >
+              {t('tasks.form.criticalEditConfirm')}
+            </Button>
+          </>
+        }
+      >
+        {criticalChanges && (
+          <div className="flex flex-col gap-4">
+            <div className="flex items-start gap-2.5 rounded-lg border border-dusad-warm-200 bg-brand-orange-soft px-3.5 py-2.5 text-xs text-[#7A3B08]">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-dusad-warm-700" aria-hidden="true" />
+              <p className="leading-relaxed">{t('tasks.form.criticalEditDesc')}</p>
+            </div>
+            <ul className="divide-y divide-sage-300 rounded-lg border border-sage-400 bg-sage-100/50 text-xs">
+              {criticalChanges.map((change) => (
+                <li key={change.field} className="px-3.5 py-2.5">
+                  <p className="font-semibold text-sage-900">{change.label}</p>
+                  <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-sage-700">
+                    <span className="line-through opacity-80">{change.oldValue}</span>
+                    <span aria-hidden="true">→</span>
+                    <span className="font-semibold text-dusad-green-700">{change.newValue}</span>
+                  </p>
+                </li>
+              ))}
+            </ul>
+            <TextArea
+              id="critical-edit-reason"
+              label={t('tasks.form.criticalEditReasonLabel')}
+              rows={2}
+              value={editReason}
+              onChange={(e) => setEditReason(e.target.value)}
+              placeholder={t('tasks.form.criticalEditReasonPlaceholder')}
+            />
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }

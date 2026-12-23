@@ -8,6 +8,7 @@ import {
   HardDrive,
   Users,
 } from 'lucide-react';
+import { useLanguage } from '../../contexts/LanguageContext';
 import type { DemoDataset } from '../../types/domain';
 import { computeTaskSummary, inspectLocalStorageHealth } from '../../utils/dashboard';
 import { Surface } from '../ui/StateDisplay';
@@ -26,6 +27,7 @@ export function AdminDashboard({
   todayIso,
   onNavigate,
 }: AdminDashboardProps) {
+  const { t } = useLanguage();
   const summary = useMemo(
     () => computeTaskSummary(dataset.tasks, todayIso),
     [dataset.tasks, todayIso]
@@ -45,46 +47,49 @@ export function AdminDashboard({
   return (
     <div className="flex flex-col gap-5">
       <DashboardHero
-        eyebrow="Administrator Console (Frontend-Only)"
-        title="System & Organisation Overview"
-        description="Browser-local data health, active directory counts, and recent demonstration audit entries."
+        eyebrow={t('dashboard.admin.eyebrow')}
+        title={t('dashboard.admin.title')}
+        description={t('dashboard.admin.description')}
       />
 
       {/* Admin KPI Strip */}
       <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-5">
         <KpiCard
-          label="Active Users"
+          label={t('dashboard.admin.kpiActiveUsers')}
           value={activeUsers}
-          subtext={`${dataset.employees.length} total demo`}
+          subtext={t('dashboard.admin.kpiActiveUsersSub', { count: dataset.employees.length })}
           icon={<Users className="h-3.5 w-3.5" />}
           onClick={() => onNavigate('org-employees')}
         />
         <KpiCard
-          label="Active Departments"
+          label={t('dashboard.admin.kpiActiveDepts')}
           value={activeDepartments}
-          subtext={`${accountsSubDeptCount} Accounts sub-units`}
+          subtext={t('dashboard.admin.kpiActiveDeptsSub', { count: accountsSubDeptCount })}
           icon={<Building2 className="h-3.5 w-3.5" />}
           onClick={() => onNavigate('org-departments')}
         />
         <KpiCard
-          label="Total Tasks"
+          label={t('dashboard.admin.kpiTotalTasks')}
           value={summary.total}
-          subtext={`${summary.completed} completed`}
+          subtext={t('dashboard.admin.kpiTotalTasksSub', { count: summary.completed })}
           icon={<ClipboardList className="h-3.5 w-3.5" />}
           onClick={() => onNavigate('tasks-all')}
         />
         <KpiCard
-          label="Pending Tasks"
+          label={t('dashboard.admin.kpiPendingTasks')}
           value={summary.open}
-          subtext={`${summary.awaitingApproval} awaiting review`}
+          subtext={t('dashboard.admin.kpiPendingTasksSub', {
+            review: summary.awaitingApproval,
+            incomplete: summary.closedIncomplete,
+          })}
           tone="warning"
           icon={<Clock className="h-3.5 w-3.5" />}
           onClick={() => onNavigate('approvals-pending')}
         />
         <KpiCard
-          label="Overdue Tasks"
+          label={t('dashboard.admin.kpiOverdueTasks')}
           value={summary.overdue}
-          subtext="Past deadline"
+          subtext={t('dashboard.admin.kpiOverdueTasksSub')}
           tone="danger"
           icon={<AlertCircle className="h-3.5 w-3.5" />}
           onClick={() => onNavigate('tasks-overdue')}
@@ -95,8 +100,8 @@ export function AdminDashboard({
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <Surface className="overflow-hidden">
           <PanelHeader
-            title="Browser-Side Data Status"
-            subtitle="Local browser storage only — no shared database or server backup exists."
+            title={t('dashboard.admin.storageTitle')}
+            subtitle={t('dashboard.admin.storageSubtitle')}
             icon={<HardDrive className="h-4 w-4" />}
             action={
               <button
@@ -104,13 +109,13 @@ export function AdminDashboard({
                 onClick={() => onNavigate('system-data')}
                 className="text-xs font-semibold text-brand-green hover:underline"
               >
-                Data Status
+                {t('dashboard.admin.storageLink')}
               </button>
             }
           />
           <div className="px-5 pt-4">
             <div className="flex items-baseline justify-between gap-2 text-xs">
-              <span className="font-medium text-sage-800">Estimated Quota Usage</span>
+              <span className="font-medium text-sage-800">{t('dashboard.admin.quotaLabel')}</span>
               <span className="font-mono text-[11px] tabular-nums text-sage-700">
                 {(storage.approxBytes / 1024).toFixed(2)} KB / 5,120 KB
               </span>
@@ -124,31 +129,33 @@ export function AdminDashboard({
           </div>
           <dl className="mt-2 divide-y divide-sage-300/80 text-sm">
             <div className="flex items-center justify-between px-5 py-3">
-              <dt className="text-sage-700">LocalStorage Availability</dt>
+              <dt className="text-sage-700">{t('dashboard.admin.lsAvailability')}</dt>
               <dd
                 className={`text-xs font-semibold ${
                   storage.available ? 'text-status-success' : 'text-status-danger'
                 }`}
               >
-                {storage.available ? 'Available in this browser' : 'Unavailable'}
+                {storage.available
+                  ? t('dashboard.admin.lsAvailable')
+                  : t('dashboard.admin.lsUnavailable')}
               </dd>
             </div>
             <div className="flex items-center justify-between px-5 py-3">
-              <dt className="text-sage-700">Stored Browser Keys</dt>
+              <dt className="text-sage-700">{t('dashboard.admin.storedKeys')}</dt>
               <dd className="font-mono text-xs font-semibold tabular-nums text-sage-900">
                 {storage.keysCount}
               </dd>
             </div>
             <div className="flex items-center justify-between px-5 py-3">
-              <dt className="text-sage-700">Estimated Storage Used</dt>
+              <dt className="text-sage-700">{t('dashboard.admin.storageUsed')}</dt>
               <dd className="font-mono text-xs font-semibold tabular-nums text-sage-900">
                 {(storage.approxBytes / 1024).toFixed(2)} KB
               </dd>
             </div>
             <div className="flex items-center justify-between px-5 py-3">
-              <dt className="text-sage-700">Server Backup Status</dt>
+              <dt className="text-sage-700">{t('dashboard.admin.serverBackup')}</dt>
               <dd className="text-xs font-semibold text-sage-700">
-                Not connected (frontend-only)
+                {t('dashboard.admin.notConnectedFrontend')}
               </dd>
             </div>
           </dl>
@@ -156,8 +163,8 @@ export function AdminDashboard({
 
         <Surface className="overflow-hidden">
           <PanelHeader
-            title="Notification & Demonstration Indicators"
-            subtitle="In-session evaluation only — no background delivery when tab is closed."
+            title={t('dashboard.admin.notifTitle')}
+            subtitle={t('dashboard.admin.notifSubtitle')}
             icon={<Bell className="h-4 w-4" />}
             action={
               <button
@@ -165,31 +172,33 @@ export function AdminDashboard({
                 onClick={() => onNavigate('comm-notifications')}
                 className="text-xs font-semibold text-brand-green hover:underline"
               >
-                Notifications
+                {t('dashboard.admin.notifLink')}
               </button>
             }
           />
           <dl className="divide-y divide-sage-300/80 text-sm">
             <div className="flex items-center justify-between px-5 py-3.5">
-              <dt className="text-sage-700">Unread Demo Notifications</dt>
+              <dt className="text-sage-700">{t('dashboard.admin.unreadNotifs')}</dt>
               <dd className="font-mono text-xs font-semibold tabular-nums text-dusad-warm-700">
                 {unreadNotifications} / {dataset.notifications.length}
               </dd>
             </div>
             <div className="flex items-center justify-between px-5 py-3.5">
-              <dt className="text-sage-700">Active Recurring Templates</dt>
+              <dt className="text-sage-700">{t('dashboard.admin.activeRecurring')}</dt>
               <dd className="font-mono text-xs font-semibold tabular-nums text-sage-900">
                 {dataset.recurringTemplates.filter((r) => r.active).length}
               </dd>
             </div>
             <div className="flex items-center justify-between px-5 py-3.5">
-              <dt className="text-sage-700">External Backend Integrations</dt>
-              <dd className="text-xs font-semibold text-sage-700">Not connected</dd>
+              <dt className="text-sage-700">{t('dashboard.admin.externalIntegrations')}</dt>
+              <dd className="text-xs font-semibold text-sage-700">
+                {t('dashboard.admin.notConnected')}
+              </dd>
             </div>
             <div className="flex items-center justify-between px-5 py-3.5">
-              <dt className="text-sage-700">Role Security Enforcement</dt>
+              <dt className="text-sage-700">{t('dashboard.admin.roleSecurity')}</dt>
               <dd className="text-xs font-semibold text-brand-orange-text">
-                Simulated UI only
+                {t('dashboard.admin.simulatedUiOnly')}
               </dd>
             </div>
           </dl>
@@ -199,15 +208,15 @@ export function AdminDashboard({
       {/* System & Recent User Activity */}
       <Surface className="overflow-hidden">
         <PanelHeader
-          title="Recent System & User Activity"
-          subtitle="Local demonstration activity entries across departments"
+          title={t('dashboard.admin.activityTitle')}
+          subtitle={t('dashboard.admin.activitySubtitle')}
           action={
             <button
               type="button"
               onClick={() => onNavigate('activity-audit')}
               className="text-xs font-semibold text-brand-green hover:underline"
             >
-              Audit History
+              {t('dashboard.admin.auditHistory')}
             </button>
           }
         />
@@ -215,10 +224,10 @@ export function AdminDashboard({
           <table className="w-full min-w-[640px] border-collapse text-left text-sm">
             <thead>
               <tr className="border-b border-sage-300 bg-sage-100/75 text-xs font-semibold text-sage-800">
-                <th className="px-5 py-2.5">Timestamp</th>
-                <th className="px-4 py-2.5">Action</th>
-                <th className="px-4 py-2.5">User</th>
-                <th className="px-5 py-2.5">Details</th>
+                <th className="px-5 py-2.5">{t('dashboard.shared.colTimestamp')}</th>
+                <th className="px-4 py-2.5">{t('dashboard.shared.colAction')}</th>
+                <th className="px-4 py-2.5">{t('dashboard.shared.colUser')}</th>
+                <th className="px-5 py-2.5">{t('dashboard.shared.colDetails')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-sage-300/75">

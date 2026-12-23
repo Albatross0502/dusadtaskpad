@@ -1,8 +1,10 @@
 import type { ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
+import { useLanguage } from '../../contexts/LanguageContext';
 import type { TaskPriority, TaskRecord, TaskStatus } from '../../types/domain';
 import { isTaskOverdue } from '../../utils/dashboard';
 import type { DepartmentSummaryRow, TaskSummaryMetrics } from '../../utils/dashboard';
+import { getTaskPriorityLabel, getTaskStatusLabel } from '../../utils/i18n';
 import { Surface } from '../ui/StateDisplay';
 
 interface KpiCardProps {
@@ -96,6 +98,7 @@ export function DashboardHero({
   description: string;
   actions?: ReactNode;
 }) {
+  const { t } = useLanguage();
   return (
     <div className="bg-grad-hero flex flex-col gap-3 rounded-xl border border-sage-500 px-5 py-4 shadow-[0_4px_16px_rgba(15,41,26,0.04)] sm:flex-row sm:items-center sm:justify-between">
       <div className="min-w-0">
@@ -106,7 +109,9 @@ export function DashboardHero({
           <span className="hidden text-sage-700 sm:inline" aria-hidden="true">
             ·
           </span>
-          <span className="font-medium text-brand-orange-text">Demonstration Data</span>
+          <span className="font-medium text-brand-orange-text">
+            {t('dashboard.shared.demoDataBadge')}
+          </span>
         </div>
         <h2 className="mt-1 font-display text-lg font-semibold text-sage-900 sm:text-xl">
           {title}
@@ -119,10 +124,13 @@ export function DashboardHero({
 }
 
 export function DemoDataNote({ scopeLabel }: { scopeLabel: string }) {
+  const { t } = useLanguage();
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-sage-500 bg-white px-4 py-2.5 text-xs text-sage-800 shadow-[0_2px_10px_rgba(15,41,26,0.03)]">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="font-semibold text-brand-orange-text">Demonstration Data</span>
+        <span className="font-semibold text-brand-orange-text">
+          {t('dashboard.shared.demoDataBadge')}
+        </span>
         <span aria-hidden="true" className="text-sage-500">
           ·
         </span>
@@ -135,6 +143,7 @@ export function DemoDataNote({ scopeLabel }: { scopeLabel: string }) {
 }
 
 export function PriorityText({ priority }: { priority: TaskPriority }) {
+  const { language } = useLanguage();
   const style =
     priority === 'High'
       ? 'text-status-danger bg-status-danger/8 border-status-danger/20'
@@ -146,33 +155,47 @@ export function PriorityText({ priority }: { priority: TaskPriority }) {
     <span
       className={`inline-flex items-center rounded-md border px-1.5 py-0.5 text-[11px] font-semibold leading-none ${style}`}
     >
-      {priority}
+      {getTaskPriorityLabel(language, priority)}
     </span>
   );
 }
 
-export function StatusText({ status, overdue }: { status: TaskStatus; overdue?: boolean }) {
+export function StatusText({
+  status,
+  overdue,
+  closedIncomplete,
+}: {
+  status: TaskStatus;
+  overdue?: boolean;
+  closedIncomplete?: boolean;
+}) {
+  const { language, t } = useLanguage();
+  const isIncompleteClosed = status === 'Closed But Incomplete' || Boolean(closedIncomplete);
+  const displayKey = isIncompleteClosed ? 'Closed But Incomplete' : status;
+  const label = getTaskStatusLabel(language, displayKey);
   const color = overdue
     ? 'text-status-danger'
-    : status === 'Completed'
-      ? 'text-status-success'
-      : status === 'Under Review' || status === 'Changes Requested'
-        ? 'text-dusad-warm-700'
-        : status === 'In Progress'
-          ? 'text-dusad-green-700'
-          : 'text-sage-800';
+    : isIncompleteClosed
+      ? 'text-[#7A3B08]'
+      : status === 'Completed'
+        ? 'text-status-success'
+        : status === 'Under Review' || status === 'Changes Requested'
+          ? 'text-dusad-warm-700'
+          : status === 'In Progress'
+            ? 'text-dusad-green-700'
+            : 'text-sage-800';
 
   return (
     <span className={`text-xs font-semibold ${color}`}>
-      {overdue ? `${status} (Overdue)` : status}
+      {overdue ? `${label} (${t('taskMeta.overdueSuffix')})` : label}
     </span>
   );
 }
 
 export function TaskStatusBreakdownBar({
   summary,
-  title = 'Task Status Distribution',
-  subtitle = 'Live breakdown across workflow statuses',
+  title,
+  subtitle,
   columns = 3,
 }: {
   summary: TaskSummaryMetrics;
@@ -180,13 +203,15 @@ export function TaskStatusBreakdownBar({
   subtitle?: string;
   columns?: 2 | 3;
 }) {
+  const { t } = useLanguage();
   const segments = [
-    { key: 'completed', label: 'Completed', count: summary.completed, color: '#008A2E' },
-    { key: 'progress', label: 'In Progress', count: summary.inProgress, color: '#7BC943' },
-    { key: 'review', label: 'Under Review', count: summary.awaitingApproval, color: '#F58634' },
-    { key: 'returned', label: 'Returned', count: summary.returned, color: '#ED3237' },
-    { key: 'hold', label: 'On Hold', count: summary.onHold, color: '#647A6D' },
-    { key: 'open', label: 'Not Started', count: summary.notStarted, color: '#CFE0D4' },
+    { key: 'completed', label: t('dashboard.shared.segCompleted'), count: summary.completed, color: '#008A2E' },
+    { key: 'progress', label: t('dashboard.shared.segInProgress'), count: summary.inProgress, color: '#7BC943' },
+    { key: 'review', label: t('dashboard.shared.segUnderReview'), count: summary.awaitingApproval, color: '#F58634' },
+    { key: 'returned', label: t('dashboard.shared.segReturned'), count: summary.returned, color: '#ED3237' },
+    { key: 'hold', label: t('dashboard.shared.segOnHold'), count: summary.onHold, color: '#647A6D' },
+    { key: 'incomplete', label: t('dashboard.shared.segClosedIncomplete'), count: summary.closedIncomplete, color: '#9E470A' },
+    { key: 'open', label: t('dashboard.shared.segNotStarted'), count: summary.notStarted, color: '#CFE0D4' },
   ];
 
   const total = summary.total;
@@ -194,11 +219,11 @@ export function TaskStatusBreakdownBar({
   return (
     <Surface className="flex h-full flex-col overflow-hidden">
       <PanelHeader
-        title={title}
-        subtitle={subtitle}
+        title={title ?? t('dashboard.shared.statusDistributionTitle')}
+        subtitle={subtitle ?? t('dashboard.shared.statusDistributionSubtitle')}
         action={
           <span className="font-mono text-xs font-semibold tabular-nums text-dusad-green-700">
-            {summary.completionRate}% complete
+            {t('dashboard.shared.completePct', { pct: summary.completionRate })}
           </span>
         }
       />
@@ -206,12 +231,12 @@ export function TaskStatusBreakdownBar({
         <div>
           {total === 0 ? (
             <div className="flex h-4 w-full items-center justify-center rounded-full bg-sage-300/70 text-[10px] font-medium text-sage-700">
-              No tasks in scope
+              {t('dashboard.shared.noTasksInScope')}
             </div>
           ) : (
             <div
               role="img"
-              aria-label={`Task breakdown across ${total} ${total === 1 ? 'task' : 'tasks'}`}
+              aria-label={t('dashboard.shared.breakdownAria', { count: total })}
               className="flex h-3.5 w-full overflow-hidden rounded-full bg-sage-300/70"
             >
               {segments.map((seg) => {
@@ -231,7 +256,7 @@ export function TaskStatusBreakdownBar({
 
           <dl
             className={`mt-4 grid gap-x-4 gap-y-2.5 ${
-              columns === 2 ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-2 sm:grid-cols-3'
+              columns === 2 ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4'
             }`}
           >
             {segments.map((seg) => {
@@ -239,7 +264,11 @@ export function TaskStatusBreakdownBar({
               return (
                 <div
                   key={seg.key}
-                  className="flex items-center justify-between gap-2 rounded-lg border border-sage-300/80 bg-sage-100/60 px-2.5 py-2"
+                  className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-2 ${
+                    seg.key === 'incomplete'
+                      ? 'border-dusad-warm-200 bg-brand-orange-soft/55'
+                      : 'border-sage-300/80 bg-sage-100/60'
+                  }`}
                 >
                   <dt className="flex min-w-0 items-center gap-2 text-xs text-sage-800">
                     <span
@@ -259,21 +288,26 @@ export function TaskStatusBreakdownBar({
           </dl>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-sage-300 pt-3 text-[11px] text-sage-700">
-          <span>
-            Verified completions:{' '}
-            <strong className="font-mono tabular-nums text-status-success">
-              {summary.verifiedCompleted}
-            </strong>{' '}
-            of{' '}
-            <strong className="font-mono tabular-nums text-sage-900">{summary.completed}</strong>
-          </span>
-          <span>
-            Past deadline:{' '}
-            <strong className="font-mono tabular-nums text-status-danger">
-              {summary.overdue}
-            </strong>
-          </span>
+        <div className="flex flex-col gap-1.5 border-t border-sage-300 pt-3 text-[11px] text-sage-700">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>
+              {t('dashboard.shared.verifiedCompletions')}{' '}
+              <strong className="font-mono tabular-nums text-status-success">
+                {summary.verifiedCompleted}
+              </strong>{' '}
+              {t('dashboard.shared.ofCount')}{' '}
+              <strong className="font-mono tabular-nums text-sage-900">{summary.completed}</strong>
+            </span>
+            <span>
+              {t('dashboard.shared.pastDeadline')}{' '}
+              <strong className="font-mono tabular-nums text-status-danger">
+                {summary.overdue}
+              </strong>
+            </span>
+          </div>
+          <p className="text-[11px] text-sage-700/90">
+            {t('dashboard.shared.closureSummaryNote')}
+          </p>
         </div>
       </div>
     </Surface>
@@ -287,11 +321,12 @@ export function DepartmentCompletionChart({
   rows: DepartmentSummaryRow[];
   onViewAll?: () => void;
 }) {
+  const { t } = useLanguage();
   return (
     <Surface className="flex h-full flex-col overflow-hidden">
       <PanelHeader
-        title="Department Completion Snapshot"
-        subtitle="Percentage of completed tasks by department"
+        title={t('dashboard.shared.deptCompletionTitle')}
+        subtitle={t('dashboard.shared.deptCompletionSubtitle')}
         action={
           onViewAll && (
             <button
@@ -299,14 +334,16 @@ export function DepartmentCompletionChart({
               onClick={onViewAll}
               className="inline-flex min-h-8 items-center text-xs font-semibold text-brand-green hover:underline"
             >
-              View Performance
+              {t('dashboard.shared.viewPerformance')}
             </button>
           )
         }
       />
       <div className="flex flex-1 flex-col justify-center gap-3 p-5">
         {rows.length === 0 ? (
-          <p className="py-4 text-center text-xs text-sage-700">No department data matches.</p>
+          <p className="py-4 text-center text-xs text-sage-700">
+            {t('dashboard.shared.noDepartmentData')}
+          </p>
         ) : (
           rows.map((row) => (
             <div key={row.departmentId} className="flex flex-col gap-1">
@@ -344,6 +381,7 @@ export function TaskCompactList({
   getSubtitle: (task: TaskRecord) => string;
   onSelectTask: (task: TaskRecord) => void;
 }) {
+  const { t } = useLanguage();
   if (tasks.length === 0) {
     return <p className="px-5 py-7 text-center text-xs text-sage-700">{emptyText}</p>;
   }
@@ -370,13 +408,17 @@ export function TaskCompactList({
                 </div>
                 <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs">
                   <PriorityText priority={task.priority} />
-                  <StatusText status={task.status} overdue={overdue} />
+                  <StatusText
+                    status={task.status}
+                    overdue={overdue}
+                    closedIncomplete={Boolean(task.closedIncomplete)}
+                  />
                   <span
                     className={`font-mono text-[11px] tabular-nums ${
                       overdue ? 'font-semibold text-status-danger' : 'text-sage-700'
                     }`}
                   >
-                    Due {task.dueDate}
+                    {t('dashboard.shared.duePrefix', { date: task.dueDate })}
                   </span>
                 </div>
               </div>
