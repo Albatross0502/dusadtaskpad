@@ -267,14 +267,14 @@ export function DirectorDashboard({
             </select>
           </div>
 
-          <div className="flex items-end">
+          <div className="flex items-end sm:col-span-2 sm:justify-end lg:col-span-1">
             <Button
               variant="secondary"
               size="sm"
               disabled={!isFiltered}
               icon={<RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />}
               onClick={() => setFilters(DEFAULT_FILTERS)}
-              className="h-9 w-full"
+              className="h-9 w-full sm:w-auto lg:w-full"
             >
               Reset Filters
             </Button>

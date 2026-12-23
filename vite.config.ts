@@ -39,6 +39,59 @@ export default defineConfig(() => {
         '@': path.resolve(import.meta.dirname, '.'),
       },
     },
+    build: {
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            groups: [
+              {
+                debugName: 'dusad-chunks',
+                name(moduleId) {
+                  const id = moduleId.replaceAll('\\', '/');
+                  if (id.includes('/node_modules/')) {
+                    if (id.includes('/lucide-react/')) {
+                      return 'vendor-icons';
+                    }
+                    return 'vendor-react';
+                  }
+                  if (id.includes('/src/components/f1/') || id.includes('/src/constants/foundation')) {
+                    return 'module-foundation';
+                  }
+                  if (
+                    id.includes('/src/components/reports/') ||
+                    id.includes('/src/components/performance/') ||
+                    id.includes('/src/utils/reports') ||
+                    id.includes('/src/utils/performance')
+                  ) {
+                    return 'module-analytics';
+                  }
+                  if (
+                    id.includes('/src/components/admin/') ||
+                    id.includes('/src/components/system/') ||
+                    id.includes('/src/components/activity/') ||
+                    id.includes('/src/utils/admin') ||
+                    id.includes('/src/utils/system')
+                  ) {
+                    return 'module-admin-system';
+                  }
+                  if (
+                    id.includes('/src/components/organisation/') ||
+                    id.includes('/src/components/documents/') ||
+                    id.includes('/src/components/communication/') ||
+                    id.includes('/src/utils/organisation') ||
+                    id.includes('/src/utils/documents') ||
+                    id.includes('/src/utils/communication')
+                  ) {
+                    return 'module-org-docs-comm';
+                  }
+                  return null;
+                },
+              },
+            ],
+          },
+        },
+      },
+    },
     server: {
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
       // Do not modify—file watching is disabled to prevent flickering during agent edits.

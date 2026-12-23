@@ -20,6 +20,7 @@ import {
   filterLinkedDocuments,
   flattenTaskAttachments,
   getLinkedDocumentsList,
+  isSafeHttpUrl,
   validateLinkedDocumentInput,
   type DocumentsRouteId,
   type LinkedDocumentFormInput,
@@ -81,14 +82,19 @@ export function LinkedDocumentsView({
     return getLinkedDocumentsList(dataset).filter((d) => allowedIds.has(d.taskId));
   }, [dataset, authorisedTasks]);
 
+  const effectiveDepartmentId =
+    departmentId === 'All' || dataset.departments.some((d) => d.id === departmentId)
+      ? departmentId
+      : 'All';
+
   const filtered = useMemo(
     () =>
       filterLinkedDocuments(allDocs, dataset, authorisedTasks, {
         query,
-        departmentId,
+        departmentId: effectiveDepartmentId,
         category,
       }),
-    [allDocs, dataset, authorisedTasks, query, departmentId, category]
+    [allDocs, dataset, authorisedTasks, query, effectiveDepartmentId, category]
   );
 
   const attachmentCount = useMemo(
@@ -227,7 +233,7 @@ export function LinkedDocumentsView({
             </label>
             <select
               id="linked-docs-dept"
-              value={departmentId}
+              value={effectiveDepartmentId}
               onChange={(e) => setDepartmentId(e.target.value)}
               className="h-9 rounded-lg border border-sage-500 bg-white px-2.5 text-xs text-sage-800 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
             >
@@ -246,10 +252,26 @@ export function LinkedDocumentsView({
       <Surface className="overflow-hidden">
         {filtered.length === 0 ? (
           <EmptyState
-            title="No matching linked documents"
-            description="Add a new reference link or adjust your active filters."
-            actionLabel="Add Document Link"
-            onAction={openCreate}
+            title={
+              allDocs.length === 0
+                ? 'No linked documents yet'
+                : 'No matching linked documents'
+            }
+            description={
+              allDocs.length === 0
+                ? 'Add a reference URL for an SOP, sheet, or compliance document linked to a task.'
+                : 'No document links match your active search or filters.'
+            }
+            actionLabel={allDocs.length === 0 ? 'Add Document Link' : 'Reset filters'}
+            onAction={() => {
+              if (allDocs.length === 0) {
+                openCreate();
+              } else {
+                setQuery('');
+                setDepartmentId('All');
+                setCategory('All');
+              }
+            }}
           />
         ) : (
           <ul className="divide-y divide-sage-500/45">
@@ -297,15 +319,21 @@ export function LinkedDocumentsView({
                   </div>
 
                   <div className="flex shrink-0 flex-wrap items-center gap-1.5 pl-11 sm:pl-0">
-                    <a
-                      href={doc.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-sage-500/80 bg-white px-3 text-xs font-medium text-sage-800 transition-colors hover:bg-sage-100 hover:text-sage-900"
-                    >
-                      <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                      Open Link
-                    </a>
+                    {isSafeHttpUrl(doc.url) ? (
+                      <a
+                        href={doc.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-sage-500/80 bg-white px-3 text-xs font-medium text-sage-800 transition-colors hover:bg-sage-100 hover:text-sage-900"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                        Open Link
+                      </a>
+                    ) : (
+                      <span className="inline-flex h-9 items-center rounded-lg border border-sage-500/60 bg-sage-100 px-3 text-xs text-sage-700">
+                        Invalid URL
+                      </span>
+                    )}
                     {task && (
                       <Button variant="secondary" size="sm" onClick={() => onOpenTask(task)}>
                         {task.id}

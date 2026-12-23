@@ -147,3 +147,52 @@ test('validates safe HTTP/HTTPS URLs and manages linked document CRUD', () => {
     DEFAULT_DEMO_LINKED_DOCUMENTS.length
   );
 });
+
+test('guards attachment size totals against negative or non-finite values', () => {
+  const dataset = createDemoDataset(FIXED_TODAY);
+  dataset.tasks[0] = {
+    ...dataset.tasks[0],
+    attachments: [
+      {
+        id: 'ATT-GOOD',
+        name: 'good.txt',
+        sizeBytes: 512,
+        mimeType: 'text/plain',
+        uploadedById: 'emp-001',
+        uploadedByName: 'Rajesh Sharma (Demo)',
+        uploadedAt: '2026-12-20 10:00',
+        storageKind: 'metadata',
+      },
+      {
+        id: 'ATT-BAD-NEG',
+        name: 'neg.txt',
+        sizeBytes: -200,
+        mimeType: 'text/plain',
+        uploadedById: 'emp-001',
+        uploadedByName: 'Rajesh Sharma (Demo)',
+        uploadedAt: '2026-12-20 10:01',
+        storageKind: 'metadata',
+      },
+      {
+        id: 'ATT-BAD-NAN',
+        name: 'nan.txt',
+        sizeBytes: Number.NaN,
+        mimeType: 'text/plain',
+        uploadedById: 'emp-001',
+        uploadedByName: 'Rajesh Sharma (Demo)',
+        uploadedAt: '2026-12-20 10:02',
+        storageKind: 'metadata',
+      },
+    ],
+  };
+
+  const items = flattenTaskAttachments(dataset, dataset.tasks, {
+    query: '',
+    departmentId: 'All',
+    fileGroup: 'All',
+    storageKind: 'All',
+  });
+  const summary = summarizeAttachmentLibrary(items);
+  assert.equal(summary.totalFiles, 3);
+  assert.equal(summary.totalBytes, 512);
+});

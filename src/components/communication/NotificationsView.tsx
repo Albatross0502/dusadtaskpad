@@ -83,8 +83,8 @@ export function NotificationsView({
     [dataset.employees]
   );
   const taskMap = useMemo(
-    () => new Map(dataset.tasks.map((t) => [t.id, t])),
-    [dataset.tasks]
+    () => new Map(authorisedTasks.map((t) => [t.id, t])),
+    [authorisedTasks]
   );
 
   const myUnreadCount = useMemo(

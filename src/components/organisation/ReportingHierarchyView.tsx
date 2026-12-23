@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   AlertTriangle,
   ChevronDown,
@@ -70,6 +70,13 @@ export function ReportingHierarchyView({
   useEscapeKey(Boolean(editingEmp), () => setEditingEmp(null));
   const [formError, setFormError] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!canEdit) {
+      setEditingEmp(null);
+      setFormError(null);
+    }
+  }, [canEdit]);
+
   const deptById = useMemo(
     () => new Map(dataset.departments.map((d) => [d.id, d])),
     [dataset.departments]
@@ -96,11 +103,16 @@ export function ReportingHierarchyView({
     [dataset.employees, editingEmp]
   );
 
+  const effectiveDepartmentFilter =
+    departmentFilter !== 'All' && deptById.has(departmentFilter)
+      ? departmentFilter
+      : 'All';
+
   const needle = searchQuery.trim().toLowerCase();
-  const hasFilter = Boolean(needle) || departmentFilter !== 'All';
+  const hasFilter = Boolean(needle) || effectiveDepartmentFilter !== 'All';
 
   function isMatch(emp: EmployeeRecord): boolean {
-    if (departmentFilter !== 'All' && emp.departmentId !== departmentFilter) {
+    if (effectiveDepartmentFilter !== 'All' && emp.departmentId !== effectiveDepartmentFilter) {
       return false;
     }
     if (!needle) {
@@ -114,6 +126,13 @@ export function ReportingHierarchyView({
       deptName.toLowerCase().includes(needle)
     );
   }
+
+  const matchCount = useMemo(() => {
+    if (!hasFilter) {
+      return dataset.employees.length;
+    }
+    return dataset.employees.filter((emp) => isMatch(emp)).length;
+  }, [dataset.employees, hasFilter, effectiveDepartmentFilter, needle, deptById]);
 
   function toggleCollapse(empId: string) {
     setCollapsedIds((prev) => {
@@ -453,7 +472,7 @@ export function ReportingHierarchyView({
             </label>
             <select
               id="org-dept-filter"
-              value={departmentFilter}
+              value={effectiveDepartmentFilter}
               onChange={(e) => setDepartmentFilter(e.target.value)}
               className="min-h-10 w-full rounded-lg border border-sage-500 bg-white px-3 text-sm text-sage-900 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
             >
@@ -475,6 +494,24 @@ export function ReportingHierarchyView({
             </Button>
           </div>
         </div>
+
+        {hasFilter && (
+          <div className="mt-3 flex items-center justify-between border-t border-sage-500/60 pt-3 text-xs text-sage-700">
+            <span>
+              {matchCount} {matchCount === 1 ? 'employee' : 'employees'} highlighted
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setSearchQuery('');
+                setDepartmentFilter('All');
+              }}
+              className="font-medium text-dusad-green-700 hover:underline"
+            >
+              Clear highlight
+            </button>
+          </div>
+        )}
       </Surface>
 
       {/* Hierarchy Canvas */}

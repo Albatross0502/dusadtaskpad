@@ -211,7 +211,7 @@ export function TaskStatusBreakdownBar({
           ) : (
             <div
               role="img"
-              aria-label={`Task breakdown across ${total} tasks`}
+              aria-label={`Task breakdown across ${total} ${total === 1 ? 'task' : 'tasks'}`}
               className="flex h-3.5 w-full overflow-hidden rounded-full bg-sage-300/70"
             >
               {segments.map((seg) => {

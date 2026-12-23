@@ -22,8 +22,9 @@ export function RoadmapSection() {
               Controlled 16-Phase Development Plan
             </h2>
             <p className="mt-1 text-sm text-sage-700">
-              Only Phase F1 is active and complete. Phases F2–F16 remain queued until you give
-              explicit approval after each phase report.
+              {summary.queued === 0
+                ? 'All 16 frontend demonstration phases (F1–F16) are implemented and verified in browser-local storage.'
+                : `${summary.complete} of ${summary.total} phases complete. ${summary.queued} remain queued for future approval.`}
             </p>
           </div>
           <div className="shrink-0 text-left sm:text-right">
@@ -69,62 +70,68 @@ export function RoadmapSection() {
         </div>
 
         <div className="divide-y divide-sage-500/45">
-          {visiblePhases.map((phase) => {
-            const isExpanded = expandedId === phase.id;
-            return (
-              <div key={phase.id}>
-                <button
-                  type="button"
-                  aria-expanded={isExpanded}
-                  onClick={() => setExpandedId(isExpanded ? '' : phase.id)}
-                  className="flex w-full items-center justify-between gap-4 px-6 py-4 text-left transition-colors hover:bg-sage-100/70"
-                >
-                  <div className="flex min-w-0 items-baseline gap-4">
-                    <span className="w-8 shrink-0 font-mono text-xs font-semibold tabular-nums text-brand-orange-text">
-                      {phase.code}
-                    </span>
-                    <div className="min-w-0">
-                      <p className="font-medium text-sage-900">{phase.title}</p>
-                      <p className="mt-0.5 line-clamp-1 text-xs text-sage-700">
-                        {phase.objective}
-                      </p>
+          {visiblePhases.length === 0 ? (
+            <p className="px-6 py-8 text-center text-sm text-sage-700">
+              No phases currently match the &ldquo;{filter}&rdquo; filter.
+            </p>
+          ) : (
+            visiblePhases.map((phase) => {
+              const isExpanded = expandedId === phase.id;
+              return (
+                <div key={phase.id}>
+                  <button
+                    type="button"
+                    aria-expanded={isExpanded}
+                    onClick={() => setExpandedId(isExpanded ? '' : phase.id)}
+                    className="flex w-full items-center justify-between gap-4 px-6 py-4 text-left transition-colors hover:bg-sage-100/70"
+                  >
+                    <div className="flex min-w-0 items-baseline gap-4">
+                      <span className="w-8 shrink-0 font-mono text-xs font-semibold tabular-nums text-brand-orange-text">
+                        {phase.code}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="font-medium text-sage-900">{phase.title}</p>
+                        <p className="mt-0.5 line-clamp-1 text-xs text-sage-700">
+                          {phase.objective}
+                        </p>
+                      </div>
                     </div>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-4">
-                    <span
-                      className={`text-xs font-semibold ${
-                        phase.status === 'complete'
-                          ? 'text-status-success'
-                          : 'text-sage-700'
-                      }`}
-                    >
-                      {phase.status === 'complete' ? 'Complete' : 'Queued'}
-                    </span>
-                    <ChevronDown
-                      className={`h-4 w-4 text-sage-700 transition-transform duration-150 ${
-                        isExpanded ? 'rotate-180' : ''
-                      }`}
-                      aria-hidden="true"
-                    />
-                  </div>
-                </button>
+                    <div className="flex shrink-0 items-center gap-4">
+                      <span
+                        className={`text-xs font-semibold ${
+                          phase.status === 'complete'
+                            ? 'text-status-success'
+                            : 'text-sage-700'
+                        }`}
+                      >
+                        {phase.status === 'complete' ? 'Complete' : 'Queued'}
+                      </span>
+                      <ChevronDown
+                        className={`h-4 w-4 text-sage-700 transition-transform duration-150 ${
+                          isExpanded ? 'rotate-180' : ''
+                        }`}
+                        aria-hidden="true"
+                      />
+                    </div>
+                  </button>
 
-                {isExpanded && (
-                  <div className="anim-collapse-enter border-t border-sage-500/45 bg-sage-100/70 px-6 py-4 sm:pl-[4.5rem]">
-                    <p className="text-sm text-sage-800">{phase.objective}</p>
-                    <p className="mt-3 text-xs font-semibold text-sage-900">
-                      Planned Deliverables
-                    </p>
-                    <ul className="mt-1.5 list-disc space-y-1 pl-4 text-xs text-sage-800">
-                      {phase.deliverables.map((item) => (
-                        <li key={item}>{item}</li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-              </div>
-            );
-          })}
+                  {isExpanded && (
+                    <div className="anim-collapse-enter border-t border-sage-500/45 bg-sage-100/70 px-6 py-4 sm:pl-[4.5rem]">
+                      <p className="text-sm text-sage-800">{phase.objective}</p>
+                      <p className="mt-3 text-xs font-semibold text-sage-900">
+                        {phase.status === 'complete' ? 'Delivered Scope' : 'Planned Deliverables'}
+                      </p>
+                      <ul className="mt-1.5 list-disc space-y-1 pl-4 text-xs text-sage-800">
+                        {phase.deliverables.map((item) => (
+                          <li key={item}>{item}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              );
+            })
+          )}
         </div>
       </Surface>
     </div>

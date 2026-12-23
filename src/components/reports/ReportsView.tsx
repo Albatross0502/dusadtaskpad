@@ -105,58 +105,90 @@ export function ReportsView({
     [dataset.tasks]
   );
 
+  const effectiveDepartmentId =
+    filters.departmentId !== 'All' && deptMap.has(filters.departmentId)
+      ? filters.departmentId
+      : 'All';
+
+  const departmentEmployees = useMemo(
+    () =>
+      effectiveDepartmentId === 'All'
+        ? dataset.employees
+        : dataset.employees.filter((e) => e.departmentId === effectiveDepartmentId),
+    [dataset.employees, effectiveDepartmentId]
+  );
+
+  const effectiveEmployeeId =
+    filters.employeeId !== 'All' &&
+    departmentEmployees.some((e) => e.id === filters.employeeId)
+      ? filters.employeeId
+      : 'All';
+
+  const effectiveFilters: ReportFilters = useMemo(
+    () => ({
+      ...filters,
+      departmentId: effectiveDepartmentId,
+      employeeId: effectiveEmployeeId,
+    }),
+    [filters, effectiveDepartmentId, effectiveEmployeeId]
+  );
+
+  const hasInvalidDateRange = Boolean(
+    filters.dateFrom && filters.dateTo && filters.dateFrom > filters.dateTo
+  );
+
   // Scoped dataset for performance-based reports (employee/department)
   const scopedDateTasks = useMemo(
     () =>
       authorisedTasks.filter((t) => {
-        if (filters.dateFrom && t.dueDate < filters.dateFrom) return false;
-        if (filters.dateTo && t.dueDate > filters.dateTo) return false;
+        if (effectiveFilters.dateFrom && t.dueDate < effectiveFilters.dateFrom) return false;
+        if (effectiveFilters.dateTo && t.dueDate > effectiveFilters.dateTo) return false;
         return true;
       }),
-    [authorisedTasks, filters.dateFrom, filters.dateTo]
+    [authorisedTasks, effectiveFilters.dateFrom, effectiveFilters.dateTo]
   );
 
   const taskRows = useMemo(
-    () => filterTasksForReport(authorisedTasks, dataset, filters),
-    [authorisedTasks, dataset, filters]
+    () => filterTasksForReport(authorisedTasks, dataset, effectiveFilters),
+    [authorisedTasks, dataset, effectiveFilters]
   );
 
   const employeeRows = useMemo(() => {
     const scopedDataset: DemoDataset = { ...dataset, tasks: scopedDateTasks };
     return computeEmployeePerformanceRows(scopedDataset, todayIso, {
-      query: filters.query,
-      departmentId: filters.departmentId === 'All' ? 'all' : filters.departmentId,
+      query: effectiveFilters.query,
+      departmentId: effectiveFilters.departmentId === 'All' ? 'all' : effectiveFilters.departmentId,
       dateWindow: 'all',
       sortBy: 'overdue_desc',
     });
-  }, [dataset, scopedDateTasks, todayIso, filters.query, filters.departmentId]);
+  }, [dataset, scopedDateTasks, todayIso, effectiveFilters.query, effectiveFilters.departmentId]);
 
   const departmentRows = useMemo(() => {
     const scopedDataset: DemoDataset = { ...dataset, tasks: scopedDateTasks };
-    const q = filters.query.trim().toLowerCase();
+    const q = effectiveFilters.query.trim().toLowerCase();
     return computeDepartmentPerformanceRows(scopedDataset, todayIso, {
       dateWindow: 'all',
       sortBy: 'overdue_desc',
     }).filter((r) => {
-      if (filters.departmentId !== 'All' && r.departmentId !== filters.departmentId) return false;
+      if (effectiveFilters.departmentId !== 'All' && r.departmentId !== effectiveFilters.departmentId) return false;
       if (q && !`${r.departmentName} ${r.headName}`.toLowerCase().includes(q)) return false;
       return true;
     });
-  }, [dataset, scopedDateTasks, todayIso, filters.departmentId, filters.query]);
+  }, [dataset, scopedDateTasks, todayIso, effectiveFilters.departmentId, effectiveFilters.query]);
 
   const overdueRows = useMemo(
-    () => getOverdueReportRows(dataset, authorisedTasks, todayIso, filters),
-    [dataset, authorisedTasks, todayIso, filters]
+    () => getOverdueReportRows(dataset, authorisedTasks, todayIso, effectiveFilters),
+    [dataset, authorisedTasks, todayIso, effectiveFilters]
   );
 
   const approvalQueueRows = useMemo(
-    () => getApprovalQueueReportRows(dataset, authorisedTasks, filters),
-    [dataset, authorisedTasks, filters]
+    () => getApprovalQueueReportRows(dataset, authorisedTasks, effectiveFilters),
+    [dataset, authorisedTasks, effectiveFilters]
   );
 
   const approvalHistoryRows = useMemo(
-    () => getApprovalLogReportRows(dataset, filters),
-    [dataset, filters]
+    () => getApprovalLogReportRows(dataset, effectiveFilters),
+    [dataset, effectiveFilters]
   );
 
   function handleExportCsv() {
@@ -260,12 +292,13 @@ export function ReportsView({
   const kpis = useMemo(() => {
     switch (routeId) {
       case 'reports-tasks': {
-        const completed = taskRows.filter((t) => t.status === 'Completed').length;
-        const verified = taskRows.filter((t) => t.status === 'Completed' && t.verifiedApproved).length;
-        const high = taskRows.filter((t) => t.priority === 'High' && t.status !== 'Completed').length;
+        const completed = taskRows.filter((t) => t.status === 'Completed' && !t.closedIncomplete).length;
+        const verified = taskRows.filter((t) => t.status === 'Completed' && t.verifiedApproved && !t.closedIncomplete).length;
+        const openActive = taskRows.filter((t) => t.status !== 'Completed' && !t.closedIncomplete).length;
+        const high = taskRows.filter((t) => t.priority === 'High' && t.status !== 'Completed' && !t.closedIncomplete).length;
         return [
           { label: 'Matching Tasks', value: String(taskRows.length), sub: 'Current filter set', bar: 'bg-brand-green' },
-          { label: 'Open / Active', value: String(taskRows.length - completed), sub: 'Not yet completed', bar: 'bg-sage-700' },
+          { label: 'Open / Active', value: String(openActive), sub: 'Excl. completed & closed', bar: 'bg-sage-700' },
           { label: 'Completed / Verified', value: `${completed} / ${verified}`, sub: 'Submitted vs approved', bar: 'bg-brand-lime' },
           { label: 'High Priority Open', value: String(high), sub: 'Needs close tracking', bar: high > 0 ? 'bg-dusad-warm-500' : 'bg-sage-500' },
         ];
@@ -459,8 +492,23 @@ export function ReportsView({
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
             <select
               aria-label="Filter by department"
-              value={filters.departmentId}
-              onChange={(e) => setFilters((p) => ({ ...p, departmentId: e.target.value }))}
+              value={effectiveDepartmentId}
+              onChange={(e) => {
+                const nextDept = e.target.value;
+                setFilters((p) => {
+                  const keepEmp =
+                    nextDept === 'All' ||
+                    p.employeeId === 'All' ||
+                    dataset.employees.some(
+                      (emp) => emp.id === p.employeeId && emp.departmentId === nextDept
+                    );
+                  return {
+                    ...p,
+                    departmentId: nextDept,
+                    employeeId: keepEmp ? p.employeeId : 'All',
+                  };
+                });
+              }}
               className="h-9 rounded-lg border border-sage-500 bg-white px-2.5 text-xs text-sage-800 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
             >
               <option value="All">All Departments</option>
@@ -474,12 +522,12 @@ export function ReportsView({
             {showEmployee && (
               <select
                 aria-label="Filter by employee"
-                value={filters.employeeId}
+                value={effectiveEmployeeId}
                 onChange={(e) => setFilters((p) => ({ ...p, employeeId: e.target.value }))}
                 className="h-9 rounded-lg border border-sage-500 bg-white px-2.5 text-xs text-sage-800 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
               >
                 <option value="All">All Employees</option>
-                {dataset.employees.map((e) => (
+                {departmentEmployees.map((e) => (
                   <option key={e.id} value={e.id}>
                     {e.name}
                   </option>
@@ -582,6 +630,11 @@ export function ReportsView({
               />
             </div>
           </div>
+          {hasInvalidDateRange && (
+            <p role="alert" className="text-xs font-medium text-status-danger">
+              Start date ({filters.dateFrom}) is after end date ({filters.dateTo}). Adjust the date range to see matching records.
+            </p>
+          )}
         </div>
       </Surface>
 
@@ -982,15 +1035,20 @@ export function ReportsView({
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-x-2 text-xs">
                         <span className="font-semibold text-sage-900">{act.action}</span>
-                        {act.taskId && (
-                          <button
-                            type="button"
-                            onClick={() => targetTask && onOpenTask(targetTask)}
-                            className="font-mono font-semibold text-dusad-green-700 hover:underline focus:outline-none focus-visible:underline"
-                          >
-                            {act.taskId}
-                          </button>
-                        )}
+                        {act.taskId &&
+                          (targetTask ? (
+                            <button
+                              type="button"
+                              onClick={() => onOpenTask(targetTask)}
+                              className="font-mono font-semibold text-dusad-green-700 hover:underline focus:outline-none focus-visible:underline"
+                            >
+                              {act.taskId}
+                            </button>
+                          ) : (
+                            <span className="font-mono font-semibold text-sage-700">
+                              {act.taskId}
+                            </span>
+                          ))}
                         <span className="text-sage-700/60">·</span>
                         <span className="text-sage-800">{act.actorName}</span>
                       </div>

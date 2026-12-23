@@ -383,7 +383,10 @@ export function AppShell({
             <button
               type="button"
               aria-label="Open navigation menu"
-              onClick={() => setMobileMenuOpen(true)}
+              onClick={() => {
+                closePopovers();
+                setMobileMenuOpen(true);
+              }}
               className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-sage-500 bg-white text-sage-800 transition-colors hover:bg-sage-100 lg:hidden"
             >
               <Menu className="h-5 w-5" aria-hidden="true" />
@@ -704,7 +707,11 @@ export function AppShell({
         </header>
 
         {/* Mobile Search Bar */}
-        <div className="no-print relative z-10 border-b border-sage-500 bg-white px-4 py-2 md:hidden">
+        <div
+          className={`no-print relative border-b border-sage-500 bg-white px-4 py-2 md:hidden ${
+            searchFocused && searchQuery.trim().length > 0 ? 'z-30' : 'z-10'
+          }`}
+        >
           <div className="relative">
             <label htmlFor="mobile-nav-search" className="sr-only">
               Search screens and modules

@@ -128,6 +128,14 @@ export function EmployeesDirectoryView({
     setDepartmentFilter(initialDepartmentFilter);
   }, [initialDepartmentFilter]);
 
+  useEffect(() => {
+    if (!canEdit) {
+      setFormOpen(false);
+      setEditing(null);
+      setPendingToggle(null);
+    }
+  }, [canEdit]);
+
   const deptById = useMemo(
     () => new Map(dataset.departments.map((d) => [d.id, d])),
     [dataset.departments]
@@ -151,10 +159,15 @@ export function EmployeesDirectoryView({
     return { total: dataset.employees.length, active, inactive, leads };
   }, [dataset.employees]);
 
+  const effectiveDepartmentFilter =
+    departmentFilter !== 'All' && deptById.has(departmentFilter)
+      ? departmentFilter
+      : 'All';
+
   const filteredEmployees = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return dataset.employees.filter((emp) => {
-      if (departmentFilter !== 'All' && emp.departmentId !== departmentFilter) {
+      if (effectiveDepartmentFilter !== 'All' && emp.departmentId !== effectiveDepartmentFilter) {
         return false;
       }
       if (roleFilter !== 'All' && emp.role !== roleFilter) {
@@ -180,7 +193,7 @@ export function EmployeesDirectoryView({
         (emp.subDepartment ?? '').toLowerCase().includes(needle)
       );
     });
-  }, [dataset.employees, departmentFilter, roleFilter, statusFilter, query, deptById]);
+  }, [dataset.employees, effectiveDepartmentFilter, roleFilter, statusFilter, query, deptById]);
 
   const activeFormDept = deptById.get(form.departmentId);
   const subDeptOptions = activeFormDept?.subDepartments ?? [];
@@ -329,7 +342,7 @@ export function EmployeesDirectoryView({
           </label>
           <select
             id="emp-dept-filter"
-            value={departmentFilter}
+            value={effectiveDepartmentFilter}
             onChange={(e) => {
               setDepartmentFilter(e.target.value);
               if (e.target.value === 'All') {
@@ -378,7 +391,7 @@ export function EmployeesDirectoryView({
           </select>
         </div>
 
-        {(query || departmentFilter !== 'All' || roleFilter !== 'All' || statusFilter !== 'All') && (
+        {(query || effectiveDepartmentFilter !== 'All' || roleFilter !== 'All' || statusFilter !== 'All') && (
           <div className="mt-3 flex items-center justify-between border-t border-sage-500/60 pt-3 text-xs text-sage-700">
             <span>
               Filters active · {filteredEmployees.length}{' '}
@@ -773,7 +786,10 @@ export function EmployeesDirectoryView({
                 required
                 value={form.employeeCode}
                 error={errors.employeeCode}
-                onChange={(e) => setForm((p) => ({ ...p, employeeCode: e.target.value }))}
+                onChange={(e) => {
+                  setForm((p) => ({ ...p, employeeCode: e.target.value }));
+                  if (errors.employeeCode) setErrors((prev) => ({ ...prev, employeeCode: undefined }));
+                }}
                 placeholder="DEMO-011"
               />
               <TextInput
@@ -782,7 +798,10 @@ export function EmployeesDirectoryView({
                 required
                 value={form.name}
                 error={errors.name}
-                onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
+                onChange={(e) => {
+                  setForm((p) => ({ ...p, name: e.target.value }));
+                  if (errors.name) setErrors((prev) => ({ ...prev, name: undefined }));
+                }}
                 placeholder="e.g. Kiran Patel (Demo)"
               />
               <TextInput
@@ -792,7 +811,10 @@ export function EmployeesDirectoryView({
                 required
                 value={form.email}
                 error={errors.email}
-                onChange={(e) => setForm((p) => ({ ...p, email: e.target.value }))}
+                onChange={(e) => {
+                  setForm((p) => ({ ...p, email: e.target.value }));
+                  if (errors.email) setErrors((prev) => ({ ...prev, email: undefined }));
+                }}
                 placeholder="name@dusad-demo.local"
               />
               <TextInput
@@ -802,7 +824,10 @@ export function EmployeesDirectoryView({
                 required
                 value={form.phone}
                 error={errors.phone}
-                onChange={(e) => setForm((p) => ({ ...p, phone: e.target.value }))}
+                onChange={(e) => {
+                  setForm((p) => ({ ...p, phone: e.target.value }));
+                  if (errors.phone) setErrors((prev) => ({ ...prev, phone: undefined }));
+                }}
                 placeholder="9800000111"
               />
               <SelectInput
@@ -811,9 +836,10 @@ export function EmployeesDirectoryView({
                 required
                 value={form.departmentId}
                 error={errors.departmentId}
-                onChange={(e) =>
-                  setForm((p) => ({ ...p, departmentId: e.target.value, subDepartment: '' }))
-                }
+                onChange={(e) => {
+                  setForm((p) => ({ ...p, departmentId: e.target.value, subDepartment: '' }));
+                  if (errors.departmentId) setErrors((prev) => ({ ...prev, departmentId: undefined }));
+                }}
                 options={dataset.departments.map((d) => ({ value: d.id, label: d.name }))}
               />
               {subDeptOptions.length > 0 ? (
@@ -834,7 +860,10 @@ export function EmployeesDirectoryView({
                   required
                   value={form.designation}
                   error={errors.designation}
-                  onChange={(e) => setForm((p) => ({ ...p, designation: e.target.value }))}
+                  onChange={(e) => {
+                    setForm((p) => ({ ...p, designation: e.target.value }));
+                    if (errors.designation) setErrors((prev) => ({ ...prev, designation: undefined }));
+                  }}
                   placeholder="e.g. Quality Executive (Sample)"
                 />
               )}
@@ -846,7 +875,10 @@ export function EmployeesDirectoryView({
                   required
                   value={form.designation}
                   error={errors.designation}
-                  onChange={(e) => setForm((p) => ({ ...p, designation: e.target.value }))}
+                  onChange={(e) => {
+                    setForm((p) => ({ ...p, designation: e.target.value }));
+                    if (errors.designation) setErrors((prev) => ({ ...prev, designation: undefined }));
+                  }}
                   placeholder="e.g. GST Analyst (Sample)"
                 />
               )}
@@ -866,7 +898,10 @@ export function EmployeesDirectoryView({
                 value={form.managerId}
                 error={errors.managerId}
                 helperText="Self and direct/indirect reports are disabled to prevent circular loops."
-                onChange={(e) => setForm((p) => ({ ...p, managerId: e.target.value }))}
+                onChange={(e) => {
+                  setForm((p) => ({ ...p, managerId: e.target.value }));
+                  if (errors.managerId) setErrors((prev) => ({ ...prev, managerId: undefined }));
+                }}
                 options={[
                   { value: '', label: 'Top-Level (No Manager)' },
                   ...dataset.employees
@@ -883,7 +918,10 @@ export function EmployeesDirectoryView({
                 label="Team Leader (Optional)"
                 value={form.teamLeaderId}
                 error={errors.teamLeaderId}
-                onChange={(e) => setForm((p) => ({ ...p, teamLeaderId: e.target.value }))}
+                onChange={(e) => {
+                  setForm((p) => ({ ...p, teamLeaderId: e.target.value }));
+                  if (errors.teamLeaderId) setErrors((prev) => ({ ...prev, teamLeaderId: undefined }));
+                }}
                 options={[
                   { value: '', label: 'None' },
                   ...dataset.employees

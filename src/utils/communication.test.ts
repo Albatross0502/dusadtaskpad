@@ -129,3 +129,35 @@ test('scans overdue/due-soon/review tasks once without duplicating unread alerts
   );
   assert.equal(mutedScan.createdCount, 0);
 });
+
+test('handles malformed todayIso and dueDate safely without creating NaN-based alerts', () => {
+  const dataset = createDemoDataset(FIXED_TODAY);
+  const badTasks = dataset.tasks.map((task) =>
+    task.assigneeId === 'emp-001' || task.reviewerId === 'emp-001'
+      ? { ...task, dueDate: 'invalid-date', status: 'In Progress' as const }
+      : task
+  );
+
+  const badTodayScan = scanAndGenerateDueAlerts(
+    dataset,
+    badTasks,
+    'emp-001',
+    'not-a-date',
+    TIMESTAMP
+  );
+  assert.equal(badTodayScan.createdCount, 0);
+
+  const badDueScan = scanAndGenerateDueAlerts(
+    dataset,
+    badTasks,
+    'emp-001',
+    TODAY_ISO,
+    TIMESTAMP
+  );
+  assert.equal(
+    badDueScan.dataset.notifications.some(
+      (n) => n.id.startsWith('NTF-SCAN-') && (n.category === 'Due soon' || n.category === 'Task overdue')
+    ),
+    false
+  );
+});

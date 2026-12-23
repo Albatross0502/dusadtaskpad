@@ -204,3 +204,42 @@ test('validateDepartmentForm, applyDepartmentSave, and metrics work accurately',
   assert.ok(workload.total >= 3);
   assert.equal(workload.completed, 1);
 });
+
+test('getEmployeeWorkload and getDepartmentMetrics exclude closedIncomplete and malformed due dates from overdue', () => {
+  const ds = createDemoDataset(new Date(TODAY));
+  const acc = ds.departments.find((d) => d.id === 'dept-acc')!;
+  const baseWorkload = getEmployeeWorkload(ds.tasks, 'emp-007', TODAY);
+  const baseMetrics = getDepartmentMetrics(acc, ds.employees, ds.tasks, TODAY);
+
+  const augmentedTasks = [
+    ...ds.tasks,
+    {
+      ...ds.tasks[0],
+      id: 'TSK-ORG-901',
+      departmentId: 'dept-acc',
+      assigneeId: 'emp-007',
+      additionalAssigneeIds: [],
+      status: 'On Hold' as const,
+      closedIncomplete: true,
+      dueDate: '2026-12-01',
+    },
+    {
+      ...ds.tasks[0],
+      id: 'TSK-ORG-902',
+      departmentId: 'dept-acc',
+      assigneeId: 'emp-007',
+      additionalAssigneeIds: [],
+      status: 'In Progress' as const,
+      closedIncomplete: false,
+      dueDate: 'invalid-date',
+    },
+  ];
+
+  const nextWorkload = getEmployeeWorkload(augmentedTasks, 'emp-007', TODAY);
+  const nextMetrics = getDepartmentMetrics(acc, ds.employees, augmentedTasks, TODAY);
+
+  assert.equal(nextWorkload.overdue, baseWorkload.overdue);
+  assert.equal(nextMetrics.overdueTasks, baseMetrics.overdueTasks);
+  assert.equal(nextWorkload.open, baseWorkload.open + 2);
+  assert.equal(nextMetrics.openTasks, baseMetrics.openTasks + 2);
+});

@@ -57,13 +57,16 @@ export function authenticateDemoUser(email: string, password: string): AuthAttem
 }
 
 export function loadSavedSession(): DemoUser | null {
+  if (typeof window === 'undefined' || !window.localStorage) {
+    return null;
+  }
   try {
     const raw = window.localStorage.getItem(SESSION_STORAGE_KEY);
     if (!raw) {
       return null;
     }
-    const parsed = JSON.parse(raw) as Partial<SessionRecord>;
-    if (!parsed.rememberMe || !parsed.userId) {
+    const parsed = JSON.parse(raw) as Partial<SessionRecord> | null;
+    if (!parsed || typeof parsed !== 'object' || !parsed.rememberMe || !parsed.userId) {
       return null;
     }
     return DEMO_USERS.find((u) => u.id === parsed.userId) ?? null;
@@ -73,6 +76,9 @@ export function loadSavedSession(): DemoUser | null {
 }
 
 export function saveSession(user: DemoUser, rememberMe: boolean): void {
+  if (typeof window === 'undefined' || !window.localStorage) {
+    return;
+  }
   try {
     if (!rememberMe) {
       window.localStorage.removeItem(SESSION_STORAGE_KEY);
@@ -90,6 +96,9 @@ export function saveSession(user: DemoUser, rememberMe: boolean): void {
 }
 
 export function clearSession(): void {
+  if (typeof window === 'undefined' || !window.localStorage) {
+    return;
+  }
   try {
     window.localStorage.removeItem(SESSION_STORAGE_KEY);
   } catch {

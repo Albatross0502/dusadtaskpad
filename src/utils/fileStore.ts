@@ -46,10 +46,11 @@ export async function saveFileBlob(
   file: Blob,
   meta: { name: string; mimeType: string; sizeBytes: number }
 ): Promise<{ ok: boolean; error?: string }> {
+  let db: IDBDatabase | null = null;
   try {
-    const db = await openFileDb();
+    db = await openFileDb();
     await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const tx = db!.transaction(STORE_NAME, 'readwrite');
       const store = tx.objectStore(STORE_NAME);
       const entry: StoredBlobEntry = {
         id,
@@ -63,13 +64,14 @@ export async function saveFileBlob(
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error ?? new Error('Failed to write file to IndexedDB.'));
     });
-    db.close();
     return { ok: true };
   } catch (err) {
     return {
       ok: false,
       error: err instanceof Error ? err.message : 'Browser IndexedDB write failed.',
     };
+  } finally {
+    db?.close();
   }
 }
 
@@ -77,19 +79,21 @@ export async function getFileBlob(id: string): Promise<Blob | null> {
   if (!isIndexedDbSupported()) {
     return null;
   }
+  let db: IDBDatabase | null = null;
   try {
-    const db = await openFileDb();
+    db = await openFileDb();
     const entry = await new Promise<StoredBlobEntry | undefined>((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readonly');
+      const tx = db!.transaction(STORE_NAME, 'readonly');
       const store = tx.objectStore(STORE_NAME);
       const req = store.get(id);
       req.onsuccess = () => resolve(req.result as StoredBlobEntry | undefined);
       req.onerror = () => reject(req.error ?? new Error('Failed to read file from IndexedDB.'));
     });
-    db.close();
     return entry?.blob ?? null;
   } catch {
     return null;
+  } finally {
+    db?.close();
   }
 }
 
@@ -97,18 +101,20 @@ export async function deleteFileBlob(id: string): Promise<void> {
   if (!isIndexedDbSupported()) {
     return;
   }
+  let db: IDBDatabase | null = null;
   try {
-    const db = await openFileDb();
+    db = await openFileDb();
     await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const tx = db!.transaction(STORE_NAME, 'readwrite');
       const store = tx.objectStore(STORE_NAME);
       store.delete(id);
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error ?? new Error('Failed to delete file from IndexedDB.'));
     });
-    db.close();
   } catch {
     // Ignore cleanup errors in demo mode
+  } finally {
+    db?.close();
   }
 }
 
@@ -122,20 +128,25 @@ export async function getIndexedDbStats(): Promise<IndexedDbStats> {
   if (!isIndexedDbSupported()) {
     return { supported: false, count: 0, totalBytes: 0 };
   }
+  let db: IDBDatabase | null = null;
   try {
-    const db = await openFileDb();
+    db = await openFileDb();
     const entries = await new Promise<StoredBlobEntry[]>((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readonly');
+      const tx = db!.transaction(STORE_NAME, 'readonly');
       const store = tx.objectStore(STORE_NAME);
       const req = store.getAll();
       req.onsuccess = () => resolve((req.result as StoredBlobEntry[]) ?? []);
       req.onerror = () => reject(req.error ?? new Error('Failed to inspect IndexedDB.'));
     });
-    db.close();
-    const totalBytes = entries.reduce((sum, item) => sum + (item.sizeBytes || 0), 0);
+    const totalBytes = entries.reduce((sum, item) => {
+      const bytes = item.sizeBytes;
+      return sum + (Number.isFinite(bytes) && bytes > 0 ? bytes : 0);
+    }, 0);
     return { supported: true, count: entries.length, totalBytes };
   } catch {
     return { supported: false, count: 0, totalBytes: 0 };
+  } finally {
+    db?.close();
   }
 }
 
@@ -143,22 +154,24 @@ export async function clearAllFileBlobs(): Promise<{ ok: boolean; error?: string
   if (!isIndexedDbSupported()) {
     return { ok: true };
   }
+  let db: IDBDatabase | null = null;
   try {
-    const db = await openFileDb();
+    db = await openFileDb();
     await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const tx = db!.transaction(STORE_NAME, 'readwrite');
       const store = tx.objectStore(STORE_NAME);
       store.clear();
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error ?? new Error('Failed to clear IndexedDB store.'));
     });
-    db.close();
     return { ok: true };
   } catch (err) {
     return {
       ok: false,
       error: err instanceof Error ? err.message : 'Unable to clear browser IndexedDB attachments.',
     };
+  } finally {
+    db?.close();
   }
 }
 

@@ -344,27 +344,56 @@ export function sortTasks(
   });
 }
 
+export function normalizeDataset(raw: unknown): DemoDataset | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return null;
+  }
+  const parsed = raw as Partial<DemoDataset>;
+  if (
+    !Array.isArray(parsed.tasks) ||
+    !Array.isArray(parsed.departments) ||
+    !Array.isArray(parsed.employees)
+  ) {
+    return null;
+  }
+  return {
+    departments: parsed.departments,
+    employees: parsed.employees,
+    tasks: parsed.tasks,
+    recurringTemplates: Array.isArray(parsed.recurringTemplates)
+      ? parsed.recurringTemplates
+      : [],
+    comments: Array.isArray(parsed.comments) ? parsed.comments : [],
+    activities: Array.isArray(parsed.activities) ? parsed.activities : [],
+    notifications: Array.isArray(parsed.notifications) ? parsed.notifications : [],
+    linkedDocuments: Array.isArray(parsed.linkedDocuments)
+      ? parsed.linkedDocuments
+      : undefined,
+  };
+}
+
 export function loadDatasetFromStorage(): DemoDataset | null {
+  if (typeof window === 'undefined' || !window.localStorage) {
+    return null;
+  }
   try {
     const raw = window.localStorage.getItem(DATASET_STORAGE_KEY);
     if (!raw) {
       return null;
     }
-    const parsed = JSON.parse(raw) as Partial<DemoDataset>;
-    if (
-      !Array.isArray(parsed.tasks) ||
-      !Array.isArray(parsed.departments) ||
-      !Array.isArray(parsed.employees)
-    ) {
-      return null;
-    }
-    return parsed as DemoDataset;
+    return normalizeDataset(JSON.parse(raw));
   } catch {
     return null;
   }
 }
 
 export function saveDatasetToStorage(dataset: DemoDataset): { ok: boolean; error?: string } {
+  if (typeof window === 'undefined' || !window.localStorage) {
+    return {
+      ok: false,
+      error: 'Browser LocalStorage is unavailable in this environment.',
+    };
+  }
   try {
     window.localStorage.setItem(DATASET_STORAGE_KEY, JSON.stringify(dataset));
     return { ok: true };

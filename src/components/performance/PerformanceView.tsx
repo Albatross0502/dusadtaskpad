@@ -12,6 +12,8 @@ import {
   type PerformanceDateWindow,
   type PerformanceRouteId,
 } from '../../utils/performance';
+import { isTaskOverdue } from '../../utils/dashboard';
+import { downloadUtf8Csv } from '../../utils/reports';
 import { Button } from '../ui/Button';
 import { EmptyState, Surface } from '../ui/StateDisplay';
 import { HorizontalBarList } from './PerformanceBars';
@@ -53,17 +55,7 @@ const WINDOW_LABELS: Record<PerformanceDateWindow, string> = {
   last_30_days: 'Last 30 Days',
 };
 
-function triggerCsvDownload(filename: string, csvContent: string) {
-  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
-}
+const triggerCsvDownload = downloadUtf8Csv;
 
 export function PerformanceView({
   routeId,
@@ -93,15 +85,22 @@ export function PerformanceView({
     [myTasks, todayIso]
   );
 
+  const deptIds = useMemo(
+    () => new Set(dataset.departments.map((d) => d.id)),
+    [dataset.departments]
+  );
+  const effectiveDepartmentId =
+    departmentId !== 'all' && deptIds.has(departmentId) ? departmentId : 'all';
+
   const employeeRows = useMemo(
     () =>
       computeEmployeePerformanceRows(dataset, todayIso, {
         dateWindow,
-        departmentId,
+        departmentId: effectiveDepartmentId,
         query,
         sortBy: empSort,
       }),
-    [dataset, todayIso, dateWindow, departmentId, query, empSort]
+    [dataset, todayIso, dateWindow, effectiveDepartmentId, query, empSort]
   );
 
   const departmentRows = useMemo(
@@ -127,7 +126,7 @@ export function PerformanceView({
       return {
         id: cat,
         label: cat,
-        sublabel: `${done} completed of ${subset.length} tasks`,
+        sublabel: `${done} completed of ${subset.length} ${subset.length === 1 ? 'task' : 'tasks'}`,
         valueText: `${pct}%`,
         percent: pct,
         tone: (cat === 'Daily' ? 'green' : cat === 'Weekly' ? 'info' : cat === 'Monthly' ? 'gold' : 'slate') as 'green' | 'info' | 'gold' | 'slate',
@@ -214,33 +213,37 @@ export function PerformanceView({
           <p className="mt-1 text-sm text-sage-700">{meta.subtitle}</p>
         </div>
 
-        <div className="no-print flex flex-wrap items-center gap-2">
+        <div className="no-print flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
           <select
             aria-label="Select performance date window"
             value={dateWindow}
             onChange={(e) => setDateWindow(e.target.value as PerformanceDateWindow)}
-            className="min-h-10 rounded-lg border border-sage-500 bg-white px-3 text-sm text-sage-900 transition-colors focus:border-brand-green focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none"
+            className="min-h-10 w-full rounded-lg border border-sage-500 bg-white px-3 text-sm text-sage-900 transition-colors focus:border-brand-green focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none sm:w-auto"
           >
             <option value="all">All Dates</option>
             <option value="this_month">This Month</option>
             <option value="last_30_days">Last 30 Days</option>
           </select>
-          <Button
-            variant="secondary"
-            size="md"
-            icon={<Download className="h-4 w-4" aria-hidden="true" />}
-            onClick={handleExportCsv}
-          >
-            Export CSV
-          </Button>
-          <Button
-            variant="secondary"
-            size="md"
-            icon={<Printer className="h-4 w-4" aria-hidden="true" />}
-            onClick={() => window.print()}
-          >
-            Print
-          </Button>
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
+            <Button
+              variant="secondary"
+              size="md"
+              icon={<Download className="h-4 w-4" aria-hidden="true" />}
+              onClick={handleExportCsv}
+              className="w-full sm:w-auto"
+            >
+              Export CSV
+            </Button>
+            <Button
+              variant="secondary"
+              size="md"
+              icon={<Printer className="h-4 w-4" aria-hidden="true" />}
+              onClick={() => window.print()}
+              className="w-full sm:w-auto"
+            >
+              Print
+            </Button>
+          </div>
         </div>
       </div>
 
@@ -277,7 +280,7 @@ export function PerformanceView({
                   {myMetrics.completionRate}%
                 </p>
                 <p className="mt-0.5 text-[11px] tabular-nums text-sage-700">
-                  {myMetrics.completed} of {myMetrics.total} tasks
+                  {myMetrics.completed} of {myMetrics.total} {myMetrics.total === 1 ? 'task' : 'tasks'}
                 </p>
               </div>
             </Surface>
@@ -319,7 +322,7 @@ export function PerformanceView({
                   {myMetrics.overdue} / {myMetrics.returned}
                 </p>
                 <p className="mt-0.5 text-[11px] tabular-nums text-sage-700">
-                  {myMetrics.open} open tasks
+                  {myMetrics.open} open {myMetrics.open === 1 ? 'task' : 'tasks'}
                 </p>
               </div>
             </Surface>
@@ -355,14 +358,14 @@ export function PerformanceView({
               ) : (
                 <ul className="mt-4 divide-y divide-sage-500/45">
                   {myTasks.slice(0, 6).map((task) => {
-                    const isOverdue = task.status !== 'Completed' && !task.closedIncomplete && task.dueDate < todayIso;
+                    const isOverdue = isTaskOverdue(task, todayIso);
                     return (
                       <li key={task.id} className="flex items-start justify-between gap-3 py-2.5">
                         <div className="min-w-0">
                           <button
                             type="button"
                             onClick={() => onViewTask(task)}
-                            className="truncate text-left text-sm font-medium text-sage-900 hover:text-brand-green hover:underline"
+                            className="block max-w-full truncate text-left text-sm font-medium text-sage-900 hover:text-brand-green hover:underline"
                           >
                             {task.title}
                           </button>
@@ -412,7 +415,7 @@ export function PerformanceView({
 
               <select
                 aria-label="Filter employees by department"
-                value={departmentId}
+                value={effectiveDepartmentId}
                 onChange={(e) => setDepartmentId(e.target.value)}
                 className="min-h-10 rounded-lg border border-sage-500 bg-white px-3 text-sm text-sage-900 transition-colors focus:border-brand-green focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none"
               >
@@ -447,6 +450,17 @@ export function PerformanceView({
               <EmptyState
                 title="No employees match these filters"
                 description="Try clearing the search query or selecting All Departments."
+                actionLabel={
+                  query.trim() || effectiveDepartmentId !== 'all' ? 'Reset filters' : undefined
+                }
+                onAction={
+                  query.trim() || effectiveDepartmentId !== 'all'
+                    ? () => {
+                        setQuery('');
+                        setDepartmentId('all');
+                      }
+                    : undefined
+                }
               />
             ) : (
               <>
@@ -537,8 +551,8 @@ export function PerformanceView({
         <>
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
             <Surface className="p-5">
-              <div className="flex items-center justify-between gap-2">
-                <div>
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
                   <h3 className="font-display text-base font-semibold text-sage-900">
                     Completion Rate by Department
                   </h3>
@@ -552,7 +566,7 @@ export function PerformanceView({
                   onChange={(e) =>
                     setDeptSort(e.target.value as 'completion_desc' | 'overdue_desc' | 'open_desc')
                   }
-                  className="no-print min-h-9 rounded-lg border border-sage-500 bg-white px-2.5 text-xs text-sage-900 transition-colors focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
+                  className="no-print min-h-9 w-full rounded-lg border border-sage-500 bg-white px-2.5 text-xs text-sage-900 transition-colors focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20 sm:w-auto sm:shrink-0"
                 >
                   <option value="completion_desc">Completion %</option>
                   <option value="overdue_desc">Overdue Count</option>
@@ -643,7 +657,8 @@ export function PerformanceView({
                   {company.totals.completionRate}%
                 </p>
                 <p className="mt-0.5 text-[11px] tabular-nums text-sage-700">
-                  {company.totals.completed} of {company.totals.total} tasks
+                  {company.totals.completed} of {company.totals.total}{' '}
+                  {company.totals.total === 1 ? 'task' : 'tasks'}
                 </p>
               </div>
             </Surface>
@@ -722,7 +737,7 @@ export function PerformanceView({
                   items={company.departments.map((d) => ({
                     id: d.departmentId,
                     label: d.departmentName,
-                    sublabel: `${d.metrics.total} tasks · ${d.metrics.overdue} overdue`,
+                    sublabel: `${d.metrics.total} ${d.metrics.total === 1 ? 'task' : 'tasks'} · ${d.metrics.overdue} overdue`,
                     valueText: `${d.metrics.completionRate}%`,
                     percent: d.metrics.completionRate,
                     tone: d.metrics.overdue > 0 ? 'gold' : 'green',

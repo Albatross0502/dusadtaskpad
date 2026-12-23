@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
   Building2,
   Pencil,
@@ -75,6 +75,14 @@ export function DepartmentsView({
     setModalOpen(false);
     setPendingToggle(null);
   });
+
+  useEffect(() => {
+    if (!canEdit) {
+      setModalOpen(false);
+      setEditing(null);
+      setPendingToggle(null);
+    }
+  }, [canEdit]);
 
   const empName = (id: string) =>
     dataset.employees.find((e) => e.id === id)?.name ?? 'Unassigned';
@@ -332,7 +340,10 @@ export function DepartmentsView({
                 required
                 value={form.name}
                 error={errors.name}
-                onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
+                onChange={(e) => {
+                  setForm((p) => ({ ...p, name: e.target.value }));
+                  if (errors.name) setErrors((prev) => ({ ...prev, name: undefined }));
+                }}
                 placeholder="e.g. Logistics & Dispatch"
               />
 
@@ -341,7 +352,10 @@ export function DepartmentsView({
                 label="Department Head"
                 value={form.managerId}
                 error={errors.managerId}
-                onChange={(e) => setForm((p) => ({ ...p, managerId: e.target.value }))}
+                onChange={(e) => {
+                  setForm((p) => ({ ...p, managerId: e.target.value }));
+                  if (errors.managerId) setErrors((prev) => ({ ...prev, managerId: undefined }));
+                }}
                 options={dataset.employees.map((e) => ({ value: e.id, label: e.name }))}
               />
 
@@ -378,21 +392,24 @@ export function DepartmentsView({
                   <ul className="mt-3 divide-y divide-sage-500/60 rounded-lg border border-sage-500/70">
                     {form.subDepartments.map((sub, idx) => (
                       <li
-                        key={`${sub}-${idx}`}
+                        key={idx}
                         className="flex items-center justify-between gap-2 px-3 py-2 text-sm"
                       >
                         <input
                           type="text"
                           aria-label={`Sub-department ${idx + 1}`}
                           value={sub}
-                          onChange={(e) =>
+                          onChange={(e) => {
                             setForm((p) => ({
                               ...p,
                               subDepartments: p.subDepartments.map((item, i) =>
                                 i === idx ? e.target.value : item
                               ),
-                            }))
-                          }
+                            }));
+                            if (errors.subDepartments) {
+                              setErrors((prev) => ({ ...prev, subDepartments: undefined }));
+                            }
+                          }}
                           className="min-w-0 flex-1 rounded border border-transparent bg-transparent px-1 py-0.5 text-sage-900 hover:border-sage-500 focus:border-brand-green focus:bg-white focus:outline-none"
                         />
                         <button

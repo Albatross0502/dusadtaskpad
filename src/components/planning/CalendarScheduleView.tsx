@@ -175,11 +175,13 @@ export function CalendarScheduleView({
                         <span
                           key={task.id}
                           className={`truncate rounded px-1.5 py-0.5 text-[10px] font-medium ${
-                            overdue
-                              ? 'bg-status-danger/10 text-status-danger'
-                              : task.status === 'Completed'
-                                ? 'bg-dusad-green-100 text-dusad-green-700'
-                                : 'bg-sage-200/90 text-sage-900'
+                            task.closedIncomplete
+                              ? 'bg-status-danger/8 text-status-danger/90 line-through'
+                              : overdue
+                                ? 'bg-status-danger/10 text-status-danger'
+                                : task.status === 'Completed'
+                                  ? 'bg-dusad-green-100 text-dusad-green-700'
+                                  : 'bg-sage-200/90 text-sage-900'
                           }`}
                         >
                           {task.id} · {task.title}
@@ -242,7 +244,11 @@ export function CalendarScheduleView({
                             <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px]">
                               <PriorityText priority={task.priority} />
                               <span className="text-sage-500">·</span>
-                              <StatusText status={task.status} overdue={isTaskOverdue(task, todayIso)} />
+                              {task.closedIncomplete ? (
+                                <span className="font-semibold text-status-danger">Rejected / Incomplete</span>
+                              ) : (
+                                <StatusText status={task.status} overdue={isTaskOverdue(task, todayIso)} />
+                              )}
                             </div>
                           </button>
                         </li>
@@ -311,7 +317,11 @@ export function CalendarScheduleView({
                       <div className="mt-1 flex flex-wrap items-center gap-x-2 text-[11px]">
                         <PriorityText priority={task.priority} />
                         <span className="text-sage-500">·</span>
-                        <StatusText status={task.status} overdue={isTaskOverdue(task, todayIso)} />
+                        {task.closedIncomplete ? (
+                          <span className="font-semibold text-status-danger">Rejected / Incomplete</span>
+                        ) : (
+                          <StatusText status={task.status} overdue={isTaskOverdue(task, todayIso)} />
+                        )}
                       </div>
                     </button>
                   </li>

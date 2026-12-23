@@ -5,7 +5,7 @@ import type {
   TaskRecord,
   UserRole,
 } from '../types/domain';
-import { isTaskOverdue } from './dashboard';
+import { isTaskOverdue, isValidIsoDate } from './dashboard';
 
 export type CommunicationRouteId = 'comm-discussion' | 'comm-notifications';
 
@@ -125,9 +125,23 @@ export function getDefaultNotificationPrefs(): NotificationPrefs {
   };
 }
 
+export function sanitizeNotificationPrefs(raw: unknown): NotificationPrefs {
+  const defaults = getDefaultNotificationPrefs();
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return defaults;
+  }
+  const parsed = raw as Record<string, unknown>;
+  for (const meta of NOTIFICATION_EVENT_TYPES) {
+    if (typeof parsed[meta.type] === 'boolean') {
+      defaults[meta.type] = parsed[meta.type] as boolean;
+    }
+  }
+  return defaults;
+}
+
 export function loadNotificationPrefs(): NotificationPrefs {
   const defaults = getDefaultNotificationPrefs();
-  if (typeof window === 'undefined') {
+  if (typeof window === 'undefined' || !window.localStorage) {
     return defaults;
   }
   try {
@@ -135,8 +149,7 @@ export function loadNotificationPrefs(): NotificationPrefs {
     if (!raw) {
       return defaults;
     }
-    const parsed = JSON.parse(raw) as Partial<NotificationPrefs>;
-    return { ...defaults, ...parsed };
+    return sanitizeNotificationPrefs(JSON.parse(raw));
   } catch {
     return defaults;
   }
@@ -354,6 +367,9 @@ export function applyDismissNotification(
 }
 
 function addDaysToIso(isoDate: string, days: number): string {
+  if (!isValidIsoDate(isoDate) || !Number.isFinite(days)) {
+    return '';
+  }
   const [y, m, d] = isoDate.split('-').map(Number);
   const dt = new Date(y, m - 1, d + days);
   const yy = dt.getFullYear();
@@ -370,7 +386,8 @@ export function scanAndGenerateDueAlerts(
   timestamp: string,
   prefs?: Partial<NotificationPrefs>
 ): { dataset: DemoDataset; createdCount: number } {
-  const tomorrowIso = addDaysToIso(todayIso, 1);
+  const validToday = isValidIsoDate(todayIso);
+  const tomorrowIso = validToday ? addDaysToIso(todayIso, 1) : '';
   const existingKeys = new Set(
     dataset.notifications
       .filter((n) => n.userId === actorId && !n.read && n.taskId)
@@ -410,6 +427,8 @@ export function scanAndGenerateDueAlerts(
         });
       }
     } else if (
+      validToday &&
+      isValidIsoDate(task.dueDate) &&
       (task.dueDate === todayIso || task.dueDate === tomorrowIso) &&
       isEnabled('Due soon')
     ) {

@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Search } from 'lucide-react';
 import type {
   DemoDataset,
@@ -57,6 +57,27 @@ export function StatusBoardView({
   const [returnReason, setReturnReason] = useState('');
   const [returnError, setReturnError] = useState<string | null>(null);
 
+  const deptIds = useMemo(
+    () => new Set(dataset.departments.map((d) => d.id)),
+    [dataset.departments]
+  );
+
+  const effectiveDepartmentFilter =
+    departmentFilter !== 'all' && deptIds.has(departmentFilter)
+      ? departmentFilter
+      : 'all';
+
+  useEffect(() => {
+    setPendingReturn(null);
+    setReturnReason('');
+    setReturnError(null);
+  }, [currentUser.id]);
+
+  const hasFilters =
+    Boolean(searchQuery.trim()) ||
+    effectiveDepartmentFilter !== 'all' ||
+    priorityFilter !== 'All';
+
   const empName = useMemo(
     () => new Map(dataset.employees.map((e) => [e.id, e.name])),
     [dataset.employees]
@@ -65,7 +86,7 @@ export function StatusBoardView({
   const filteredTasks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return authorisedTasks.filter((t) => {
-      if (departmentFilter !== 'all' && t.departmentId !== departmentFilter) {
+      if (effectiveDepartmentFilter !== 'all' && t.departmentId !== effectiveDepartmentFilter) {
         return false;
       }
       if (priorityFilter !== 'All' && t.priority !== priorityFilter) {
@@ -79,7 +100,7 @@ export function StatusBoardView({
       }
       return true;
     });
-  }, [authorisedTasks, departmentFilter, priorityFilter, searchQuery, empName]);
+  }, [authorisedTasks, effectiveDepartmentFilter, priorityFilter, searchQuery, empName]);
 
   function handleMove(task: TaskRecord, targetStatus: TaskStatus) {
     const action = getBoardTransitionAction(task.status, targetStatus);
@@ -114,7 +135,8 @@ export function StatusBoardView({
     <div className="flex flex-col gap-5">
       <div>
         <p className="text-xs font-semibold uppercase tracking-wide text-dusad-green-700">
-          7-Column Workflow Board · {filteredTasks.length} tasks shown
+          7-Column Workflow Board · {filteredTasks.length}{' '}
+          {filteredTasks.length === 1 ? 'task' : 'tasks'} shown
         </p>
         <h2 className="mt-0.5 font-display text-xl font-semibold text-sage-900">
           Status Board
@@ -148,7 +170,7 @@ export function StatusBoardView({
           </div>
           <select
             aria-label="Filter board by department"
-            value={departmentFilter}
+            value={effectiveDepartmentFilter}
             onChange={(e) => setDepartmentFilter(e.target.value)}
             className="h-9 rounded-lg border border-sage-500 bg-white px-2.5 text-xs text-sage-900 transition-colors focus:border-brand-green focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none"
           >
@@ -171,6 +193,25 @@ export function StatusBoardView({
             <option value="Low">Low</option>
           </select>
         </div>
+        {hasFilters && (
+          <div className="mt-3 flex items-center justify-between border-t border-sage-300/80 pt-3 text-xs text-sage-700">
+            <span>
+              Filters active · {filteredTasks.length}{' '}
+              {filteredTasks.length === 1 ? 'task' : 'tasks'} shown
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setSearchQuery('');
+                setDepartmentFilter('all');
+                setPriorityFilter('All');
+              }}
+              className="font-medium text-dusad-green-700 hover:underline"
+            >
+              Reset filters
+            </button>
+          </div>
+        )}
       </Surface>
 
       {/* Scrollable 7-Column Board */}
@@ -201,13 +242,15 @@ export function StatusBoardView({
                     ) : (
                       colTasks.map((task) => {
                         const overdue = isTaskOverdue(task, todayIso);
-                        const validTargets = getValidBoardDestinations(task.status).filter((dest) => {
-                          const action = getBoardTransitionAction(task.status, dest);
-                          return (
-                            action !== null &&
-                            canPerformWorkflowAction(task, action, currentUser.role, actorId)
-                          );
-                        });
+                        const validTargets = task.closedIncomplete
+                          ? []
+                          : getValidBoardDestinations(task.status).filter((dest) => {
+                              const action = getBoardTransitionAction(task.status, dest);
+                              return (
+                                action !== null &&
+                                canPerformWorkflowAction(task, action, currentUser.role, actorId)
+                              );
+                            });
 
                         return (
                           <article
@@ -232,11 +275,14 @@ export function StatusBoardView({
                             </p>
                             <p
                               className={`mt-0.5 font-mono text-[10px] tabular-nums ${
-                                overdue ? 'font-semibold text-status-danger' : 'text-sage-700/80'
+                                task.closedIncomplete || overdue
+                                  ? 'font-semibold text-status-danger'
+                                  : 'text-sage-700/80'
                               }`}
                             >
-                              Due {task.dueDate}
-                              {overdue ? ' · Overdue' : ''}
+                              {task.closedIncomplete
+                                ? 'Rejected / Incomplete'
+                                : `Due ${task.dueDate}${overdue ? ' · Overdue' : ''}`}
                             </p>
 
                             {validTargets.length > 0 && (

@@ -7,7 +7,7 @@ import type {
   TaskStatus,
 } from '../types/domain';
 import { APPROVAL_ACTION_LABELS } from './approvals';
-import { isTaskOverdue } from './dashboard';
+import { isTaskOverdue, isValidIsoDate } from './dashboard';
 import { buildPerformanceCsv } from './performance';
 
 export type ReportsRouteId =
@@ -49,10 +49,13 @@ export function getDefaultReportFilters(): ReportFilters {
 }
 
 export function daysBetweenIso(earlierIso: string, laterIso: string): number {
+  if (!isValidIsoDate(earlierIso) || !isValidIsoDate(laterIso)) {
+    return 0;
+  }
   const [y1, m1, d1] = earlierIso.split('-').map(Number);
   const [y2, m2, d2] = laterIso.split('-').map(Number);
-  const t1 = Date.UTC(y1, (m1 || 1) - 1, d1 || 1);
-  const t2 = Date.UTC(y2, (m2 || 1) - 1, d2 || 1);
+  const t1 = Date.UTC(y1, m1 - 1, d1);
+  const t2 = Date.UTC(y2, m2 - 1, d2);
   return Math.max(0, Math.round((t2 - t1) / 86400000));
 }
 
@@ -102,7 +105,7 @@ export function filterTasksForReport(
           return false;
         }
       } else if (filters.preset === 'submitted') {
-        if (task.status !== 'Under Review') {
+        if (task.status !== 'Under Review' || task.closedIncomplete) {
           return false;
         }
       }

@@ -179,7 +179,8 @@ export function summarizeAttachmentLibrary(
 
   for (const item of items) {
     taskIds.add(item.task.id);
-    totalBytes += item.attachment.sizeBytes;
+    const bytes = item.attachment.sizeBytes;
+    totalBytes += Number.isFinite(bytes) && bytes > 0 ? bytes : 0;
     if (item.storageKind === 'localstorage') {
       localStorageCount += 1;
     } else if (item.storageKind === 'indexeddb') {
@@ -208,7 +209,9 @@ export interface LinkedDocumentFormInput {
 }
 
 export function getLinkedDocumentsList(dataset: DemoDataset): LinkedDocumentRecord[] {
-  return dataset.linkedDocuments ?? DEFAULT_DEMO_LINKED_DOCUMENTS;
+  return Array.isArray(dataset.linkedDocuments)
+    ? dataset.linkedDocuments
+    : DEFAULT_DEMO_LINKED_DOCUMENTS;
 }
 
 export function isSafeHttpUrl(raw: string): boolean {

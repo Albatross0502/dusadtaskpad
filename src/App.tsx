@@ -539,7 +539,7 @@ export default function App() {
     if (!currentUser) {
       return { ok: false, error: 'Sign in required.' };
     }
-    const actorId = activeEmployee?.id ?? dataset.employees[0].id;
+    const actorId = activeEmployee?.id ?? '';
     const actorName = activeEmployee?.name ?? currentUser.name;
     const result = addTaskComment(dataset, {
       taskId,
@@ -559,7 +559,7 @@ export default function App() {
     if (!currentUser) {
       return;
     }
-    const actorId = activeEmployee?.id ?? dataset.employees[0].id;
+    const actorId = activeEmployee?.id ?? '';
     const actorName = activeEmployee?.name ?? currentUser.name;
     const next = addTaskAttachment(dataset, {
       taskId,
@@ -575,7 +575,7 @@ export default function App() {
     if (!currentUser) {
       return;
     }
-    const actorId = activeEmployee?.id ?? dataset.employees[0].id;
+    const actorId = activeEmployee?.id ?? '';
     const actorName = activeEmployee?.name ?? currentUser.name;
     const next = removeTaskAttachment(dataset, {
       taskId,
@@ -925,7 +925,7 @@ export default function App() {
     if (!currentUser) {
       return;
     }
-    const actorId = activeEmployee?.id ?? dataset.employees[0].id;
+    const actorId = activeEmployee?.id ?? '';
     const result = applyMarkAllNotificationsRead(dataset, scope, actorId);
     if (result.updatedCount === 0) {
       return;
@@ -942,12 +942,23 @@ export default function App() {
   }
 
   function handleOpenNotificationTask(notification: NotificationRecord) {
-    if (!notification.taskId) {
+    if (!notification.taskId || !currentUser) {
       return;
     }
-    const target = dataset.tasks.find((t) => t.id === notification.taskId);
+    const authorised = getAuthorisedTasksForRole(
+      dataset.tasks,
+      currentUser.role,
+      activeEmployee
+    );
+    const target = authorised.find((t) => t.id === notification.taskId);
     if (!target) {
-      setFeedback({ type: 'error', message: `Task ${notification.taskId} no longer exists.` });
+      const exists = dataset.tasks.some((t) => t.id === notification.taskId);
+      setFeedback({
+        type: 'error',
+        message: exists
+          ? `Task ${notification.taskId} is outside your current role permissions.`
+          : `Task ${notification.taskId} no longer exists.`,
+      });
       return;
     }
     if (!notification.read) {
@@ -963,7 +974,7 @@ export default function App() {
     if (!currentUser) {
       return;
     }
-    const actorId = activeEmployee?.id ?? dataset.employees[0].id;
+    const actorId = activeEmployee?.id ?? '';
     const authorised = getAuthorisedTasksForRole(
       dataset.tasks,
       currentUser.role,
@@ -1000,7 +1011,7 @@ export default function App() {
     const result = applySaveLinkedDocument(dataset, {
       input,
       editingId,
-      actorId: activeEmployee?.id ?? dataset.employees[0].id,
+      actorId: activeEmployee?.id ?? '',
       actorName: activeEmployee?.name ?? currentUser.name,
       timestamp: formatNowStamp(),
     });
@@ -1024,7 +1035,7 @@ export default function App() {
     }
     const next = applyRemoveLinkedDocument(dataset, {
       docId,
-      actorId: activeEmployee?.id ?? dataset.employees[0].id,
+      actorId: activeEmployee?.id ?? '',
       actorName: activeEmployee?.name ?? currentUser.name,
       timestamp: formatNowStamp(),
     });
@@ -1143,7 +1154,7 @@ export default function App() {
     const nextDataset = appendAdminAuditEvent(dataset, {
       action: 'Manual Backup Exported',
       detail: `Exported local JSON snapshot "${filename}" (IndexedDB blobs excluded).`,
-      actorId: activeEmployee?.id ?? dataset.employees[0].id,
+      actorId: activeEmployee?.id ?? '',
       actorName,
       departmentId: activeEmployee?.departmentId,
       timestamp: stamp,
@@ -1173,7 +1184,7 @@ export default function App() {
     const restoredWithAudit = appendAdminAuditEvent(payload.dataset, {
       action: 'Manual Backup Restored',
       detail: `Restored local JSON snapshot exported ${payload.exportedAt} (${payload.dataset.tasks.length} tasks).`,
-      actorId: activeEmployee?.id ?? payload.dataset.employees[0]?.id ?? 'emp-001',
+      actorId: activeEmployee?.id ?? '',
       actorName,
       departmentId: activeEmployee?.departmentId,
       timestamp: stamp,
@@ -1207,8 +1218,22 @@ export default function App() {
     setSelectedTaskId(null);
     setEditingTaskId(null);
 
+    let idbClearError: string | null = null;
     if (clearIndexedDb) {
-      await clearAllFileBlobs();
+      const clearRes = await clearAllFileBlobs();
+      if (!clearRes.ok) {
+        idbClearError = clearRes.error ?? 'IndexedDB could not be cleared.';
+      }
+    }
+
+    if (idbClearError) {
+      setDataset(freshDataset);
+      saveDatasetToStorage(freshDataset);
+      setFeedback({
+        type: 'error',
+        message: `Workspace data reset, but browser IndexedDB files could not be cleared (${idbClearError}).`,
+      });
+      return;
     }
 
     persistDataset(
@@ -1375,7 +1400,7 @@ export default function App() {
             activeEmployee
           )}
           currentUser={currentUser}
-          actorId={activeEmployee?.id ?? dataset.employees[0].id}
+          actorId={activeActorId}
           todayIso={todayIso}
           onViewTask={handleViewTask}
           onWorkflowAction={handleWorkflowAction}
@@ -1441,7 +1466,7 @@ export default function App() {
         <ApprovalHistoryView
           dataset={dataset}
           currentRole={currentUser.role}
-          actorId={activeEmployee?.id ?? dataset.employees[0].id}
+          actorId={activeActorId}
           onNavigate={handleNavigate}
           onViewTask={handleViewTask}
         />
@@ -1461,10 +1486,11 @@ export default function App() {
         />
       ) : PERFORMANCE_ROUTE_IDS.has(routeId as PerformanceRouteId) ? (
         <PerformanceView
+          key={currentUser.id}
           routeId={routeId as PerformanceRouteId}
           dataset={dataset}
           currentRole={currentUser.role}
-          actorId={activeEmployee?.id ?? dataset.employees[0].id}
+          actorId={activeActorId}
           actorName={activeEmployee?.name ?? currentUser.name}
           todayIso={todayIso}
           onNavigate={handleNavigate}
@@ -1472,6 +1498,7 @@ export default function App() {
         />
       ) : routeId === 'comm-discussion' ? (
         <TaskDiscussionView
+          key={currentUser.id}
           dataset={dataset}
           authorisedTasks={getAuthorisedTasksForRole(
             dataset.tasks,
@@ -1487,6 +1514,7 @@ export default function App() {
         />
       ) : routeId === 'comm-notifications' ? (
         <NotificationsView
+          key={currentUser.id}
           dataset={dataset}
           authorisedTasks={getAuthorisedTasksForRole(
             dataset.tasks,
@@ -1506,6 +1534,7 @@ export default function App() {
         />
       ) : routeId === 'docs-attachments' ? (
         <TaskAttachmentsLibraryView
+          key={currentUser.id}
           dataset={dataset}
           authorisedTasks={getAuthorisedTasksForRole(
             dataset.tasks,
@@ -1522,6 +1551,7 @@ export default function App() {
         />
       ) : routeId === 'docs-linked' ? (
         <LinkedDocumentsView
+          key={currentUser.id}
           dataset={dataset}
           authorisedTasks={getAuthorisedTasksForRole(
             dataset.tasks,
@@ -1535,6 +1565,7 @@ export default function App() {
         />
       ) : REPORTS_ROUTE_IDS.has(routeId as ReportsRouteId) ? (
         <ReportsView
+          key={currentUser.id}
           routeId={routeId as ReportsRouteId}
           dataset={dataset}
           authorisedTasks={getAuthorisedTasksForRole(

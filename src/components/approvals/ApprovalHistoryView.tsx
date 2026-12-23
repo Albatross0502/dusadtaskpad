@@ -49,9 +49,26 @@ export function ApprovalHistoryView({
     [dataset.tasks]
   );
 
+  const effectiveDepartmentId =
+    departmentId !== 'all' && deptName.has(departmentId) ? departmentId : 'all';
+
+  const hasFilters =
+    Boolean(query.trim()) || actionFilter !== 'All' || effectiveDepartmentId !== 'all';
+
+  function resetFilters() {
+    setQuery('');
+    setActionFilter('All');
+    setDepartmentId('all');
+  }
+
   const entries = useMemo(
-    () => getApprovalHistoryEntries(dataset.activities, { query, action: actionFilter, departmentId }),
-    [dataset.activities, query, actionFilter, departmentId]
+    () =>
+      getApprovalHistoryEntries(dataset.activities, {
+        query,
+        action: actionFilter,
+        departmentId: effectiveDepartmentId,
+      }),
+    [dataset.activities, query, actionFilter, effectiveDepartmentId]
   );
 
   const actionOptions = Array.from(APPROVAL_ACTION_LABELS);
@@ -114,7 +131,7 @@ export function ApprovalHistoryView({
 
           <select
             aria-label="Filter approval history by department"
-            value={departmentId}
+            value={effectiveDepartmentId}
             onChange={(e) => setDepartmentId(e.target.value)}
             className="min-h-10 rounded-lg border border-sage-500 bg-white px-3 text-sm text-sage-900 transition-colors focus:border-brand-green focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none"
           >
@@ -126,6 +143,21 @@ export function ApprovalHistoryView({
             ))}
           </select>
         </div>
+
+        {hasFilters && (
+          <div className="mt-3 flex items-center justify-between border-t border-sage-300/80 pt-3 text-xs text-sage-700">
+            <span>
+              Filters active · {entries.length} {entries.length === 1 ? 'event' : 'events'} shown
+            </span>
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="font-medium text-dusad-green-700 hover:underline"
+            >
+              Reset filters
+            </button>
+          </div>
+        )}
       </Surface>
 
       <Surface className="p-5">
@@ -133,6 +165,8 @@ export function ApprovalHistoryView({
           <EmptyState
             title="No matching approval events"
             description="Try adjusting your filters or take review actions in the approval queues."
+            actionLabel={hasFilters ? 'Reset filters' : undefined}
+            onAction={hasFilters ? resetFilters : undefined}
           />
         ) : (
           <ol className="divide-y divide-sage-300/80">

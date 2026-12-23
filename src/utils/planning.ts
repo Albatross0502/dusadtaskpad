@@ -6,6 +6,7 @@ import type {
   TaskRecord,
   TaskStatus,
 } from '../types/domain';
+import { isValidIsoDate } from './dashboard';
 import { generateNextTaskNumber } from './tasks';
 import type { TaskWorkflowAction } from './taskWorkspace';
 
@@ -57,9 +58,13 @@ export function validateRecurringTemplateForm(
   }
   if (!input.nextOccurrence) {
     errors.nextOccurrence = 'Next occurrence date is required.';
+  } else if (!isValidIsoDate(input.nextOccurrence)) {
+    errors.nextOccurrence = 'Enter a valid date (YYYY-MM-DD).';
   }
   if (!input.dueTime) {
     errors.dueTime = 'Due time is required.';
+  } else if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(input.dueTime)) {
+    errors.dueTime = 'Enter a valid time (HH:MM).';
   }
   return errors;
 }
@@ -85,6 +90,9 @@ export function advanceOccurrenceDate(
   isoDate: string,
   frequency: RecurrenceFrequency
 ): string {
+  if (!isValidIsoDate(isoDate)) {
+    return isoDate;
+  }
   const [year, monthIndex, day] = parseIsoParts(isoDate);
 
   if (frequency === 'Daily') {
@@ -141,6 +149,13 @@ export function generateTaskFromTemplate(
     return {
       ok: false,
       error: `${template.id} is paused. Resume the template before generating a task.`,
+      dataset,
+    };
+  }
+  if (!isValidIsoDate(template.nextOccurrence)) {
+    return {
+      ok: false,
+      error: `${template.id} has an invalid next occurrence date. Edit the template before generating a task.`,
       dataset,
     };
   }

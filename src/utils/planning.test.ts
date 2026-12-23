@@ -103,3 +103,41 @@ test('getBoardTransitionAction enforces valid workflow transitions and blocks il
   assert.ok(fromAssigned.includes('In Progress'));
   assert.ok(!fromAssigned.includes('Completed'));
 });
+
+test('recurring validation, occurrence advancement, and generation guard malformed dates and times', () => {
+  const errors = validateRecurringTemplateForm({
+    title: 'Valid Title',
+    departmentId: 'dept-acc',
+    assigneeId: 'emp-002',
+    subDepartment: '',
+    category: 'Monthly',
+    frequency: 'Monthly',
+    nextOccurrence: '2026-02-31',
+    dueTime: '25:99',
+    active: true,
+  });
+  assert.ok(errors.nextOccurrence);
+  assert.ok(errors.dueTime);
+
+  assert.equal(advanceOccurrenceDate('not-a-date', 'Monthly'), 'not-a-date');
+  assert.equal(advanceOccurrenceDate('2026-02-31', 'Daily'), '2026-02-31');
+
+  const ds = createDemoDataset(REF_DATE);
+  const target = ds.recurringTemplates[0];
+  const brokenDs = {
+    ...ds,
+    recurringTemplates: ds.recurringTemplates.map((r) =>
+      r.id === target.id ? { ...r, nextOccurrence: '2026-02-31' } : r
+    ),
+  };
+  const res = generateTaskFromTemplate(brokenDs, {
+    templateId: target.id,
+    actorId: 'emp-001',
+    actorName: 'Rajesh Sharma (Demo)',
+    todayIso: TODAY,
+    timestamp: STAMP,
+  });
+  assert.equal(res.ok, false);
+  assert.match(res.error ?? '', /invalid next occurrence date/i);
+});
+

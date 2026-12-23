@@ -120,3 +120,25 @@ test('filterAndSortApprovalTasks and getApprovalHistoryEntries filter accurately
   assert.equal(counts.myReviews, 2);
   assert.equal(counts.history, 5);
 });
+
+test('getApprovalTasksForRoute excludes closedIncomplete from pending/returned and fails closed when restricted role lacks employee record', () => {
+  const ds = createDemoDataset(new Date(TODAY));
+  const modifiedTasks = ds.tasks.map((t) =>
+    t.id === 'TSK-101' || t.id === 'TSK-106'
+      ? { ...t, closedIncomplete: true, rejectedReason: 'Closed in test' }
+      : t
+  );
+
+  const pending = getApprovalTasksForRoute(modifiedTasks, 'approvals-pending', 'director', 'emp-001');
+  assert.equal(pending.some((t) => t.id === 'TSK-101'), false);
+
+  const returned = getApprovalTasksForRoute(modifiedTasks, 'approvals-returned', 'director', 'emp-001');
+  assert.equal(returned.some((t) => t.id === 'TSK-106'), false);
+
+  const rejected = getApprovalTasksForRoute(modifiedTasks, 'approvals-rejected', 'director', 'emp-001');
+  assert.deepEqual(rejected.map((t) => t.id).sort(), ['TSK-101', 'TSK-106']);
+
+  const restrictedEmpty = getApprovalTasksForRoute(ds.tasks, 'approvals-pending', 'department_manager', '', undefined);
+  assert.deepEqual(restrictedEmpty, []);
+});
+

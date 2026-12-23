@@ -5,6 +5,7 @@ import type {
   TaskRecord,
   TaskStatus,
 } from '../types/domain';
+import { isTaskOverdue, isValidIsoDate } from './dashboard';
 
 export type PerformanceRouteId =
   | 'perf-my'
@@ -68,8 +69,11 @@ export interface CompanyPerformanceBreakdown {
 }
 
 export function subtractDaysIso(isoDate: string, days: number): string {
+  if (!isValidIsoDate(isoDate) || !Number.isFinite(days)) {
+    return isoDate;
+  }
   const [y, m, d] = isoDate.split('-').map(Number);
-  const dt = new Date(y, (m || 1) - 1, (d || 1) - days);
+  const dt = new Date(y, m - 1, d - days);
   const yy = dt.getFullYear();
   const mm = String(dt.getMonth() + 1).padStart(2, '0');
   const dd = String(dt.getDate()).padStart(2, '0');
@@ -126,7 +130,7 @@ export function computeEntityPerformance(
       if (task.verifiedApproved) {
         verifiedApproved += 1;
       }
-      if (task.completedAt) {
+      if (task.completedAt && isValidIsoDate(task.completedAt) && isValidIsoDate(task.dueDate)) {
         completedWithDate += 1;
         if (task.completedAt <= task.dueDate) {
           onTimeCompleted += 1;
@@ -142,7 +146,7 @@ export function computeEntityPerformance(
       if (task.status === 'Changes Requested') {
         returned += 1;
       }
-      if (task.dueDate < todayIso) {
+      if (isTaskOverdue(task, todayIso)) {
         overdue += 1;
       }
     }

@@ -20,19 +20,19 @@ test('summarizeFileAudit counts present and missing items accurately', () => {
   assert.equal(summary.missing, 3);
 });
 
-test('summarizePhases reflects only Phase F1 complete', () => {
+test('summarizePhases reflects all 16 frontend phases complete', () => {
   const summary = summarizePhases(PHASE_ROADMAP);
   assert.equal(summary.total, 16);
-  assert.equal(summary.complete, 1);
-  assert.equal(summary.queued, 15);
-  assert.equal(summary.percentComplete, 6);
+  assert.equal(summary.complete, 16);
+  assert.equal(summary.queued, 0);
+  assert.equal(summary.percentComplete, 100);
 });
 
 test('filterPhases returns matching status slices', () => {
   assert.equal(filterPhases(PHASE_ROADMAP, 'all').length, 16);
-  assert.equal(filterPhases(PHASE_ROADMAP, 'complete').length, 1);
+  assert.equal(filterPhases(PHASE_ROADMAP, 'complete').length, 16);
   assert.equal(filterPhases(PHASE_ROADMAP, 'complete')[0].code, 'F1');
-  assert.equal(filterPhases(PHASE_ROADMAP, 'queued').length, 15);
+  assert.equal(filterPhases(PHASE_ROADMAP, 'queued').length, 0);
 });
 
 test('validateSampleTaskTitle enforces non-empty and length bounds', () => {

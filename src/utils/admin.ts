@@ -279,6 +279,30 @@ export function countEnabledPermissions(
   );
 }
 
+export function sanitizePermissionMatrix(raw: unknown): PermissionMatrix {
+  const merged = getDefaultPermissionMatrix();
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return merged;
+  }
+  const parsed = raw as Record<string, unknown>;
+  for (const role of ADMIN_ROLES_ORDER) {
+    const savedRole = parsed[role];
+    if (!savedRole || typeof savedRole !== 'object' || Array.isArray(savedRole)) {
+      continue;
+    }
+    const roleRecord = savedRole as Record<string, unknown>;
+    for (const def of PERMISSION_DEFINITIONS) {
+      if (typeof roleRecord[def.key] === 'boolean') {
+        merged[role][def.key] = roleRecord[def.key] as boolean;
+      }
+    }
+    if (isPermissionLocked(role, 'manage_admin_settings')) {
+      merged[role].manage_admin_settings = true;
+    }
+  }
+  return merged;
+}
+
 export function loadPermissionMatrix(): PermissionMatrix {
   const defaults = getDefaultPermissionMatrix();
   if (typeof window === 'undefined' || !window.localStorage) {
@@ -287,21 +311,7 @@ export function loadPermissionMatrix(): PermissionMatrix {
   try {
     const raw = window.localStorage.getItem(PERMISSION_MATRIX_KEY);
     if (!raw) return defaults;
-    const parsed = JSON.parse(raw) as Partial<PermissionMatrix>;
-    const merged = getDefaultPermissionMatrix();
-    for (const role of ADMIN_ROLES_ORDER) {
-      const savedRole = parsed[role];
-      if (!savedRole) continue;
-      for (const def of PERMISSION_DEFINITIONS) {
-        if (typeof savedRole[def.key] === 'boolean') {
-          merged[role][def.key] = savedRole[def.key];
-        }
-      }
-      if (isPermissionLocked(role, 'manage_admin_settings')) {
-        merged[role].manage_admin_settings = true;
-      }
-    }
-    return merged;
+    return sanitizePermissionMatrix(JSON.parse(raw));
   } catch {
     return defaults;
   }
@@ -364,6 +374,64 @@ export function validateSystemSettings(
   return errors;
 }
 
+export function sanitizeSystemSettings(raw: unknown): SystemSettings {
+  const defaults = getDefaultSystemSettings();
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return defaults;
+  }
+  const parsed = raw as Record<string, unknown>;
+  const validCategories = ['Daily', 'Weekly', 'Monthly', 'Other'];
+  const validPriorities = ['Low', 'Medium', 'High', 'Critical'];
+  return {
+    companyName:
+      typeof parsed.companyName === 'string' && parsed.companyName.trim()
+        ? parsed.companyName
+        : defaults.companyName,
+    appTitle:
+      typeof parsed.appTitle === 'string' && parsed.appTitle.trim()
+        ? parsed.appTitle
+        : defaults.appTitle,
+    defaultTaskCategory:
+      typeof parsed.defaultTaskCategory === 'string' &&
+      validCategories.includes(parsed.defaultTaskCategory)
+        ? (parsed.defaultTaskCategory as SystemSettings['defaultTaskCategory'])
+        : defaults.defaultTaskCategory,
+    defaultTaskPriority:
+      typeof parsed.defaultTaskPriority === 'string' &&
+      validPriorities.includes(parsed.defaultTaskPriority)
+        ? (parsed.defaultTaskPriority as SystemSettings['defaultTaskPriority'])
+        : defaults.defaultTaskPriority,
+    defaultTaskDueTime:
+      typeof parsed.defaultTaskDueTime === 'string' &&
+      /^([01]\d|2[0-3]):[0-5]\d$/.test(parsed.defaultTaskDueTime)
+        ? parsed.defaultTaskDueTime
+        : defaults.defaultTaskDueTime,
+    dueSoonWarningDays:
+      typeof parsed.dueSoonWarningDays === 'number' &&
+      Number.isInteger(parsed.dueSoonWarningDays) &&
+      parsed.dueSoonWarningDays >= 1 &&
+      parsed.dueSoonWarningDays <= 14
+        ? parsed.dueSoonWarningDays
+        : defaults.dueSoonWarningDays,
+    requireReturnReason:
+      typeof parsed.requireReturnReason === 'boolean'
+        ? parsed.requireReturnReason
+        : defaults.requireReturnReason,
+    allowMultiLevelApproval:
+      typeof parsed.allowMultiLevelApproval === 'boolean'
+        ? parsed.allowMultiLevelApproval
+        : defaults.allowMultiLevelApproval,
+    updatedAt:
+      typeof parsed.updatedAt === 'string' && parsed.updatedAt.trim()
+        ? parsed.updatedAt
+        : defaults.updatedAt,
+    updatedBy:
+      typeof parsed.updatedBy === 'string' && parsed.updatedBy.trim()
+        ? parsed.updatedBy
+        : defaults.updatedBy,
+  };
+}
+
 export function loadSystemSettings(): SystemSettings {
   const defaults = getDefaultSystemSettings();
   if (typeof window === 'undefined' || !window.localStorage) {
@@ -372,11 +440,7 @@ export function loadSystemSettings(): SystemSettings {
   try {
     const raw = window.localStorage.getItem(SYSTEM_SETTINGS_KEY);
     if (!raw) return defaults;
-    const parsed = JSON.parse(raw) as Partial<SystemSettings>;
-    return {
-      ...defaults,
-      ...parsed,
-    };
+    return sanitizeSystemSettings(JSON.parse(raw));
   } catch {
     return defaults;
   }

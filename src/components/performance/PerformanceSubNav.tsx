@@ -43,7 +43,7 @@ export function PerformanceSubNav({
     <div
       role="tablist"
       aria-label="Performance views"
-      className="no-print flex flex-wrap items-center gap-1.5 border-b border-sage-300 pb-3"
+      className="no-print flex flex-nowrap items-center gap-1.5 overflow-x-auto border-b border-sage-300 pb-3 sm:flex-wrap sm:overflow-visible"
     >
       {visibleTabs.map((tab) => {
         const active = activeRouteId === tab.id;

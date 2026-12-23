@@ -5,6 +5,7 @@ import type {
   TaskRecord,
   UserRole,
 } from '../types/domain';
+import { isTaskOverdue } from './dashboard';
 
 export interface EmployeeFormInput {
   employeeCode: string;
@@ -311,7 +312,7 @@ export function getEmployeeWorkload(
       if (task.status === 'Under Review') {
         underReview += 1;
       }
-      if (task.dueDate < todayIso) {
+      if (isTaskOverdue(task, todayIso)) {
         overdue += 1;
       }
     }
@@ -338,7 +339,7 @@ export function getDepartmentMetrics(
       completedTasks += 1;
     } else {
       openTasks += 1;
-      if (task.dueDate < todayIso) {
+      if (isTaskOverdue(task, todayIso)) {
         overdueTasks += 1;
       }
     }

@@ -97,6 +97,7 @@ export function TaskAttachmentsLibraryView({
   const [previewBlobUrl, setPreviewBlobUrl] = useState<string | null>(null);
   const [previewText, setPreviewText] = useState<string | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewMissingBlob, setPreviewMissingBlob] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState<FlattenedAttachmentItem | null>(null);
 
   useEscapeKey(uploadModalOpen || Boolean(previewItem) || Boolean(confirmRemove), () => {
@@ -122,15 +123,24 @@ export function TaskAttachmentsLibraryView({
     [dataset, authorisedTasks]
   );
 
+  const effectiveDepartmentId =
+    departmentId === 'All' || dataset.departments.some((d) => d.id === departmentId)
+      ? departmentId
+      : 'All';
+
+  const effectiveSelectedTaskId = authorisedTasks.some((t) => t.id === selectedTaskId)
+    ? selectedTaskId
+    : authorisedTasks[0]?.id ?? '';
+
   const filteredItems = useMemo(
     () =>
       flattenTaskAttachments(dataset, authorisedTasks, {
         query,
-        departmentId,
+        departmentId: effectiveDepartmentId,
         fileGroup,
         storageKind,
       }),
-    [dataset, authorisedTasks, query, departmentId, fileGroup, storageKind]
+    [dataset, authorisedTasks, query, effectiveDepartmentId, fileGroup, storageKind]
   );
 
   const summary = useMemo(() => summarizeAttachmentLibrary(allItems), [allItems]);
@@ -159,6 +169,7 @@ export function TaskAttachmentsLibraryView({
     async function loadPreview() {
       setPreviewBlobUrl(null);
       setPreviewText(null);
+      setPreviewMissingBlob(false);
       if (!previewItem) {
         return;
       }
@@ -191,6 +202,8 @@ export function TaskAttachmentsLibraryView({
           }
           revokedUrl = URL.createObjectURL(blob);
           setPreviewBlobUrl(revokedUrl);
+        } else {
+          setPreviewMissingBlob(true);
         }
       }
     }
@@ -211,7 +224,7 @@ export function TaskAttachmentsLibraryView({
     if (!file) {
       return;
     }
-    if (!selectedTaskId) {
+    if (!effectiveSelectedTaskId) {
       setUploadError('Please select a task first.');
       return;
     }
@@ -242,7 +255,7 @@ export function TaskAttachmentsLibraryView({
           reader.onerror = () => reject(new Error('Could not read file in your browser.'));
           reader.readAsDataURL(file);
         });
-        onAddAttachment(selectedTaskId, {
+        onAddAttachment(effectiveSelectedTaskId, {
           ...baseAttachment,
           dataUrl,
           storageKind: 'localstorage',
@@ -258,7 +271,7 @@ export function TaskAttachmentsLibraryView({
           sizeBytes: file.size,
         });
         if (stored.ok) {
-          onAddAttachment(selectedTaskId, {
+          onAddAttachment(effectiveSelectedTaskId, {
             ...baseAttachment,
             storageKind: 'indexeddb',
             previewNote: 'Stored locally in browser IndexedDB for this device only.',
@@ -268,7 +281,7 @@ export function TaskAttachmentsLibraryView({
         }
       }
 
-      onAddAttachment(selectedTaskId, {
+      onAddAttachment(effectiveSelectedTaskId, {
         ...baseAttachment,
         storageKind: 'metadata',
         previewNote: `Stored as metadata reference only (exceeds ${formatFileSize(
@@ -357,8 +370,8 @@ export function TaskAttachmentsLibraryView({
           icon={<Upload className="h-3.5 w-3.5" aria-hidden="true" />}
           onClick={() => {
             setUploadError(null);
-            if (!selectedTaskId && authorisedTasks[0]) {
-              setSelectedTaskId(authorisedTasks[0].id);
+            if (effectiveSelectedTaskId !== selectedTaskId) {
+              setSelectedTaskId(effectiveSelectedTaskId);
             }
             setUploadModalOpen(true);
           }}
@@ -472,7 +485,7 @@ export function TaskAttachmentsLibraryView({
             </label>
             <select
               id="attachments-dept-filter"
-              value={departmentId}
+              value={effectiveDepartmentId}
               onChange={(e) => setDepartmentId(e.target.value)}
               className="h-9 rounded-lg border border-sage-500 bg-white px-2.5 text-xs text-sage-800 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
             >
@@ -718,7 +731,7 @@ export function TaskAttachmentsLibraryView({
                 </label>
                 <select
                   id="lib-upload-task"
-                  value={selectedTaskId}
+                  value={effectiveSelectedTaskId}
                   onChange={(e) => setSelectedTaskId(e.target.value)}
                   className="h-10 w-full rounded-lg border border-sage-500 bg-white px-3 text-sm text-sage-900 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
                 >
@@ -819,10 +832,16 @@ export function TaskAttachmentsLibraryView({
                 />
               ) : (
                 <div className="rounded-lg border border-sage-500/70 bg-sage-100 p-5 text-sm text-sage-800">
-                  <p className="font-medium text-sage-900">Inline preview not available</p>
+                  <p className="font-medium text-sage-900">
+                    {previewMissingBlob
+                      ? 'Local file copy not found'
+                      : 'Inline preview not available'}
+                  </p>
                   <p className="mt-1.5 text-xs leading-relaxed text-sage-700">
-                    {previewItem.attachment.previewNote ??
-                      'Use the Download button below if browser-local file bytes are available.'}
+                    {previewMissingBlob
+                      ? 'This attachment record references IndexedDB storage, but the binary copy is no longer present in this browser (it may have been cleared or uploaded on another device).'
+                      : previewItem.attachment.previewNote ??
+                        'Use the Download button below if browser-local file bytes are available.'}
                   </p>
                 </div>
               )}

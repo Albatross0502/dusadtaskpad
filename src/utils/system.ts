@@ -6,20 +6,22 @@
 
 import type { DemoDataset } from '../types/domain';
 import {
-  getDefaultPermissionMatrix,
-  getDefaultSystemSettings,
   PERMISSION_MATRIX_KEY,
   SYSTEM_SETTINGS_KEY,
+  sanitizePermissionMatrix,
+  sanitizeSystemSettings,
   type PermissionMatrix,
   type SystemSettings,
 } from './admin';
 import { SESSION_STORAGE_KEY } from './auth';
 import {
-  getDefaultNotificationPrefs,
   NOTIFICATION_PREFS_STORAGE_KEY,
+  sanitizeNotificationPrefs,
   type NotificationPrefs,
 } from './communication';
-import { DATASET_STORAGE_KEY } from './tasks';
+import { getLinkedDocumentsList, resolveAttachmentStorageKind } from './documents';
+import { getTaskAttachments } from './taskWorkspace';
+import { DATASET_STORAGE_KEY, normalizeDataset } from './tasks';
 
 export type SystemRouteId = 'system-data' | 'system-backup' | 'system-help';
 
@@ -208,12 +210,13 @@ export function summarizeDatasetCounts(dataset: DemoDataset): DatasetRecordSumma
   let attachmentsMetadata = 0;
 
   for (const task of dataset.tasks) {
-    const list = task.attachments ?? [];
+    const list = getTaskAttachments(task);
     attachmentsTotal += list.length;
     for (const att of list) {
-      if (att.storageKind === 'indexeddb') {
+      const kind = resolveAttachmentStorageKind(att);
+      if (kind === 'indexeddb') {
         attachmentsIndexedDb += 1;
-      } else if (att.storageKind === 'metadata') {
+      } else if (kind === 'metadata') {
         attachmentsMetadata += 1;
       } else {
         attachmentsLocal += 1;
@@ -231,7 +234,7 @@ export function summarizeDatasetCounts(dataset: DemoDataset): DatasetRecordSumma
     attachmentsLocal,
     attachmentsIndexedDb,
     attachmentsMetadata,
-    linkedDocuments: dataset.linkedDocuments?.length ?? 0,
+    linkedDocuments: getLinkedDocumentsList(dataset).length,
     activities: dataset.activities.length,
     notifications: dataset.notifications.length,
   };
@@ -249,7 +252,7 @@ export function getDefaultLastBackupMeta(): LastBackupMeta {
 
 export function loadLastBackupMeta(): LastBackupMeta {
   const defaults = getDefaultLastBackupMeta();
-  if (typeof window === 'undefined') {
+  if (typeof window === 'undefined' || !window.localStorage) {
     return defaults;
   }
   try {
@@ -257,15 +260,25 @@ export function loadLastBackupMeta(): LastBackupMeta {
     if (!raw) {
       return defaults;
     }
-    const parsed = JSON.parse(raw) as Partial<LastBackupMeta>;
-    return { ...defaults, ...parsed };
+    const parsed = JSON.parse(raw) as Record<string, unknown> | null;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return defaults;
+    }
+    return {
+      lastExportAt: typeof parsed.lastExportAt === 'string' ? parsed.lastExportAt : null,
+      lastExportBy: typeof parsed.lastExportBy === 'string' ? parsed.lastExportBy : null,
+      lastExportFilename:
+        typeof parsed.lastExportFilename === 'string' ? parsed.lastExportFilename : null,
+      lastRestoreAt: typeof parsed.lastRestoreAt === 'string' ? parsed.lastRestoreAt : null,
+      lastRestoreBy: typeof parsed.lastRestoreBy === 'string' ? parsed.lastRestoreBy : null,
+    };
   } catch {
     return defaults;
   }
 }
 
 export function saveLastBackupMeta(meta: LastBackupMeta): void {
-  if (typeof window === 'undefined') {
+  if (typeof window === 'undefined' || !window.localStorage) {
     return;
   }
   try {
@@ -308,7 +321,7 @@ export function downloadJsonFile(filename: string, jsonContent: string): void {
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export function parseAndValidateBackupJson(
@@ -339,47 +352,13 @@ export function parseAndValidateBackupJson(
     };
   }
 
-  const dataset = candidate.dataset as Partial<DemoDataset> | undefined;
-  if (
-    !dataset ||
-    !Array.isArray(dataset.tasks) ||
-    !Array.isArray(dataset.employees) ||
-    !Array.isArray(dataset.departments)
-  ) {
+  const normalisedDataset = normalizeDataset(candidate.dataset);
+  if (!normalisedDataset) {
     return {
       ok: false,
       error: 'Backup dataset is missing required tasks, employees, or departments arrays.',
     };
   }
-
-  const normalisedDataset: DemoDataset = {
-    departments: dataset.departments,
-    employees: dataset.employees,
-    tasks: dataset.tasks,
-    recurringTemplates: Array.isArray(dataset.recurringTemplates) ? dataset.recurringTemplates : [],
-    comments: Array.isArray(dataset.comments) ? dataset.comments : [],
-    activities: Array.isArray(dataset.activities) ? dataset.activities : [],
-    notifications: Array.isArray(dataset.notifications) ? dataset.notifications : [],
-    linkedDocuments: Array.isArray(dataset.linkedDocuments) ? dataset.linkedDocuments : [],
-  };
-
-  const defaultMatrix = getDefaultPermissionMatrix();
-  const matrixCandidate =
-    candidate.permissionMatrix && typeof candidate.permissionMatrix === 'object'
-      ? candidate.permissionMatrix
-      : defaultMatrix;
-
-  const defaultSettings = getDefaultSystemSettings();
-  const settingsCandidate =
-    candidate.systemSettings && typeof candidate.systemSettings === 'object'
-      ? { ...defaultSettings, ...candidate.systemSettings }
-      : defaultSettings;
-
-  const defaultPrefs = getDefaultNotificationPrefs();
-  const prefsCandidate =
-    candidate.notificationPrefs && typeof candidate.notificationPrefs === 'object'
-      ? { ...defaultPrefs, ...candidate.notificationPrefs }
-      : defaultPrefs;
 
   return {
     ok: true,
@@ -394,10 +373,13 @@ export function parseAndValidateBackupJson(
         typeof candidate.exportedBy === 'string' && candidate.exportedBy.trim()
           ? candidate.exportedBy
           : 'Unknown user',
-      dataset: normalisedDataset,
-      permissionMatrix: { ...defaultMatrix, ...matrixCandidate },
-      systemSettings: settingsCandidate,
-      notificationPrefs: prefsCandidate,
+      dataset: {
+        ...normalisedDataset,
+        linkedDocuments: normalisedDataset.linkedDocuments ?? [],
+      },
+      permissionMatrix: sanitizePermissionMatrix(candidate.permissionMatrix),
+      systemSettings: sanitizeSystemSettings(candidate.systemSettings),
+      notificationPrefs: sanitizeNotificationPrefs(candidate.notificationPrefs),
     },
   };
 }

@@ -22,6 +22,7 @@ import {
   type ApprovalRouteId,
   type ApprovalSortKey,
 } from '../../utils/approvals';
+import { isTaskOverdue } from '../../utils/dashboard';
 import {
   canPerformWorkflowAction,
   getApprovalStages,
@@ -141,14 +142,31 @@ export function ApprovalsQueueView({
     [dataset.tasks, routeId, currentRole, actorId, activeEmployee]
   );
 
+  const deptIds = useMemo(
+    () => new Set(dataset.departments.map((d) => d.id)),
+    [dataset.departments]
+  );
+  const effectiveDepartmentId =
+    departmentId !== 'all' && deptIds.has(departmentId) ? departmentId : 'all';
+
+  const hasFilters =
+    Boolean(query.trim()) || effectiveDepartmentId !== 'all' || priority !== 'All';
+
+  function resetFilters() {
+    setQuery('');
+    setDepartmentId('all');
+    setPriority('All');
+    setSortBy('due_asc');
+  }
+
   const visibleTasks = useMemo(
     () =>
       filterAndSortApprovalTasks(
         rawQueue,
-        { query, departmentId, priority, sortBy },
+        { query, departmentId: effectiveDepartmentId, priority, sortBy },
         dataset.employees
       ),
-    [rawQueue, query, departmentId, priority, sortBy, dataset.employees]
+    [rawQueue, query, effectiveDepartmentId, priority, sortBy, dataset.employees]
   );
 
   const meta = QUEUE_META[routeId];
@@ -404,7 +422,7 @@ export function ApprovalsQueueView({
 
           <select
             aria-label="Filter approvals by department"
-            value={departmentId}
+            value={effectiveDepartmentId}
             onChange={(e) => setDepartmentId(e.target.value)}
             className="min-h-10 w-full rounded-lg border border-sage-500 bg-white px-3 text-sm text-sage-900 transition-colors focus:border-brand-green focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none"
           >
@@ -440,14 +458,36 @@ export function ApprovalsQueueView({
             <option value="submitted_desc">Submitted (Newest)</option>
           </select>
         </div>
+
+        {hasFilters && (
+          <div className="mt-3 flex items-center justify-between border-t border-sage-300/80 pt-3 text-xs text-sage-700">
+            <span>
+              Filters active · {visibleTasks.length}{' '}
+              {visibleTasks.length === 1 ? 'task' : 'tasks'} shown
+            </span>
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="font-medium text-dusad-green-700 hover:underline"
+            >
+              Reset filters
+            </button>
+          </div>
+        )}
       </Surface>
 
       {/* Queue Table / Mobile Cards */}
       <Surface className="overflow-hidden">
         {visibleTasks.length === 0 ? (
           <EmptyState
-            title={meta.emptyTitle}
-            description={meta.emptyDesc}
+            title={hasFilters ? 'No tasks match these filters' : meta.emptyTitle}
+            description={
+              hasFilters
+                ? 'Try clearing your search query or resetting department and priority filters.'
+                : meta.emptyDesc
+            }
+            actionLabel={hasFilters ? 'Reset filters' : undefined}
+            onAction={hasFilters ? resetFilters : undefined}
           />
         ) : (
           <>
@@ -467,7 +507,7 @@ export function ApprovalsQueueView({
                 </thead>
                 <tbody className="divide-y divide-sage-300/70">
                   {visibleTasks.map((task) => {
-                    const isOverdue = !task.closedIncomplete && task.status !== 'Completed' && task.dueDate < todayIso;
+                    const isOverdue = isTaskOverdue(task, todayIso);
                     const activeStage = getApprovalStages(task).find((s) => s.state === 'active' || s.state === 'returned');
                     const statusLabel = task.closedIncomplete
                       ? 'Rejected / Incomplete'

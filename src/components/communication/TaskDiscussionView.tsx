@@ -95,14 +95,19 @@ export function TaskDiscussionView({
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const speechSupported = useMemo(() => getSpeechRecognitionCtor() !== null, []);
 
+  const effectiveDepartmentId =
+    departmentId === 'All' || dataset.departments.some((d) => d.id === departmentId)
+      ? departmentId
+      : 'All';
+
   const threads = useMemo(
     () =>
       getDiscussionThreads(dataset, authorisedTasks, todayIso, {
         query,
-        departmentId,
+        departmentId: effectiveDepartmentId,
         mode,
       }),
-    [dataset, authorisedTasks, todayIso, query, departmentId, mode]
+    [dataset, authorisedTasks, todayIso, query, effectiveDepartmentId, mode]
   );
 
   const activeThread = useMemo(() => {
@@ -303,7 +308,7 @@ export function TaskDiscussionView({
                 </label>
                 <select
                   id="discussion-dept"
-                  value={departmentId}
+                  value={effectiveDepartmentId}
                   onChange={(e) => setDepartmentId(e.target.value)}
                   className="h-9 w-full rounded-lg border border-sage-500 bg-white px-2.5 text-xs text-sage-800 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
                 >

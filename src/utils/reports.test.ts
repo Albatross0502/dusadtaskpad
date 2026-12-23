@@ -83,3 +83,19 @@ test('builds approval queue and history report rows and CSV cleanly', () => {
   const historyCsv = buildApprovalHistoryCsv(historyRows);
   assert.ok(historyCsv.includes('Timestamp,Task ID,Action,Actor,Detail'));
 });
+
+test('daysBetweenIso handles malformed dates and submitted preset excludes closedIncomplete', () => {
+  assert.equal(daysBetweenIso('bad-date', TODAY_ISO), 0);
+  assert.equal(daysBetweenIso('2026-02-31', TODAY_ISO), 0);
+
+  const dataset = createDemoDataset(FIXED_TODAY);
+  const modified = dataset.tasks.map((t) =>
+    t.id === 'TSK-101' ? { ...t, status: 'Under Review' as const, closedIncomplete: true } : t
+  );
+  const submitted = filterTasksForReport(modified, dataset, {
+    ...getDefaultReportFilters(),
+    preset: 'submitted',
+  });
+  assert.equal(submitted.some((t) => t.id === 'TSK-101'), false);
+});
+

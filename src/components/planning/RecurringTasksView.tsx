@@ -56,7 +56,10 @@ function makeInitialForm(
   }
   return {
     title: '',
-    departmentId: dataset.departments[1]?.id ?? 'dept-acc',
+    departmentId:
+      dataset.departments.find((d) => d.id === 'dept-acc')?.id ??
+      dataset.departments[0]?.id ??
+      '',
     subDepartment: '',
     assigneeId: dataset.employees[0]?.id ?? '',
     category: 'Monthly',
@@ -179,9 +182,17 @@ export function RecurringTasksView({
         {visibleTemplates.length === 0 ? (
           <EmptyState
             title="No recurring templates found"
-            description="Create a recurring template (for example GST filings, safety checks, or weekly reports) to generate tasks without duplicates."
-            actionLabel="New Template"
-            onAction={openCreate}
+            description={
+              frequencyFilter === 'All'
+                ? 'Create a recurring template (for example GST filings, safety checks, or weekly reports) to generate tasks without duplicates.'
+                : `No ${frequencyFilter} recurring templates match the current filter.`
+            }
+            actionLabel={frequencyFilter === 'All' ? 'New Template' : 'Show All Frequencies'}
+            onAction={
+              frequencyFilter === 'All'
+                ? openCreate
+                : () => setFrequencyFilter('All')
+            }
           />
         ) : (
           <>
@@ -391,7 +402,10 @@ export function RecurringTasksView({
                   required
                   value={form.title}
                   error={errors.title}
-                  onChange={(e) => setForm((p) => ({ ...p, title: e.target.value }))}
+                  onChange={(e) => {
+                    setForm((p) => ({ ...p, title: e.target.value }));
+                    if (errors.title) setErrors((prev) => ({ ...prev, title: undefined }));
+                  }}
                   placeholder="e.g. Monthly PF & ESI Challan Filing"
                 />
               </div>
@@ -402,9 +416,10 @@ export function RecurringTasksView({
                 required
                 value={form.departmentId}
                 error={errors.departmentId}
-                onChange={(e) =>
-                  setForm((p) => ({ ...p, departmentId: e.target.value, subDepartment: '' }))
-                }
+                onChange={(e) => {
+                  setForm((p) => ({ ...p, departmentId: e.target.value, subDepartment: '' }));
+                  if (errors.departmentId) setErrors((prev) => ({ ...prev, departmentId: undefined }));
+                }}
                 options={dataset.departments.map((d) => ({ value: d.id, label: d.name }))}
               />
 
@@ -426,7 +441,10 @@ export function RecurringTasksView({
                   required
                   value={form.assigneeId}
                   error={errors.assigneeId}
-                  onChange={(e) => setForm((p) => ({ ...p, assigneeId: e.target.value }))}
+                  onChange={(e) => {
+                    setForm((p) => ({ ...p, assigneeId: e.target.value }));
+                    if (errors.assigneeId) setErrors((prev) => ({ ...prev, assigneeId: undefined }));
+                  }}
                   options={dataset.employees.map((e) => ({ value: e.id, label: e.name }))}
                 />
               )}
@@ -439,7 +457,10 @@ export function RecurringTasksView({
                     required
                     value={form.assigneeId}
                     error={errors.assigneeId}
-                    onChange={(e) => setForm((p) => ({ ...p, assigneeId: e.target.value }))}
+                    onChange={(e) => {
+                      setForm((p) => ({ ...p, assigneeId: e.target.value }));
+                      if (errors.assigneeId) setErrors((prev) => ({ ...prev, assigneeId: undefined }));
+                    }}
                     options={dataset.employees.map((e) => ({ value: e.id, label: e.name }))}
                   />
                 </div>
@@ -480,7 +501,10 @@ export function RecurringTasksView({
                 required
                 value={form.nextOccurrence}
                 error={errors.nextOccurrence}
-                onChange={(e) => setForm((p) => ({ ...p, nextOccurrence: e.target.value }))}
+                onChange={(e) => {
+                  setForm((p) => ({ ...p, nextOccurrence: e.target.value }));
+                  if (errors.nextOccurrence) setErrors((prev) => ({ ...prev, nextOccurrence: undefined }));
+                }}
               />
 
               <TextInput
@@ -490,7 +514,10 @@ export function RecurringTasksView({
                 required
                 value={form.dueTime}
                 error={errors.dueTime}
-                onChange={(e) => setForm((p) => ({ ...p, dueTime: e.target.value }))}
+                onChange={(e) => {
+                  setForm((p) => ({ ...p, dueTime: e.target.value }));
+                  if (errors.dueTime) setErrors((prev) => ({ ...prev, dueTime: undefined }));
+                }}
               />
             </div>
 

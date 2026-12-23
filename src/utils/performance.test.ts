@@ -8,6 +8,7 @@ import {
   computeEmployeePerformanceRows,
   computeEntityPerformance,
   filterTasksByPerformanceWindow,
+  subtractDaysIso,
 } from './performance';
 
 const TODAY = '2026-12-21';
@@ -71,3 +72,18 @@ test('buildPerformanceCsv escapes commas, quotes, and newlines properly', () => 
   );
   assert.equal(csv, 'Employee,Department,Completed\r\n"Rajesh, ""Demo""",Accounts,4');
 });
+
+test('computeEntityPerformance and subtractDaysIso guard malformed dates', () => {
+  const ds = createDemoDataset(new Date(TODAY));
+  const synthetic = [
+    { ...ds.tasks[0], id: 'T-BAD-DUE', status: 'In Progress' as const, dueDate: '2026-02-31', closedIncomplete: false },
+    { ...ds.tasks[1], id: 'T-BAD-DONE', status: 'Completed' as const, completedAt: 'invalid', dueDate: '2026-12-20', closedIncomplete: false },
+    { ...ds.tasks[2], id: 'T-CLOSED', status: 'On Hold' as const, dueDate: '2026-12-01', closedIncomplete: true },
+  ];
+  const metrics = computeEntityPerformance(synthetic, TODAY);
+  assert.equal(metrics.overdue, 0);
+  assert.equal(metrics.rejectedIncomplete, 1);
+  assert.equal(metrics.onTimeRate, 0);
+  assert.equal(subtractDaysIso('bad-date', 30), 'bad-date');
+});
+

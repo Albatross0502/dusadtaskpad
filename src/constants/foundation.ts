@@ -243,7 +243,7 @@ export const PHASE_ROADMAP: PhaseDefinition[] = [
     title: 'Login Screen & Application Shell',
     objective: 'Build the demonstration login screen, persistent sidebar navigation, header, breadcrumbs, global search, and role switcher.',
     deliverables: ['Branded demo login with validation', 'Responsive sidebar & top bar', 'Breadcrumbs & role switcher', 'Route shell for all 13 modules'],
-    status: 'queued',
+    status: 'complete',
   },
   {
     id: 'f3',
@@ -251,7 +251,7 @@ export const PHASE_ROADMAP: PhaseDefinition[] = [
     title: 'Role-Based Dashboards',
     objective: 'Deliver calculated dashboards for Director, Administrator, Department Manager, Team Leader, and Employee roles.',
     deliverables: ['5 distinct role dashboards', 'Dynamic filters by department/date/category', 'Sample-data KPI calculations'],
-    status: 'queued',
+    status: 'complete',
   },
   {
     id: 'f4',
@@ -259,7 +259,7 @@ export const PHASE_ROADMAP: PhaseDefinition[] = [
     title: 'Task Module & Task Creation',
     objective: 'Build all 9 task list views and the full validated task creation/editing form with explicit assignment models.',
     deliverables: ['My, Authorised, Assigned, Submitted, Returned, Completed, Overdue views', '18-field Create/Edit Task form', 'Single/shared/individual assignment handling'],
-    status: 'queued',
+    status: 'complete',
   },
   {
     id: 'f5',
@@ -267,7 +267,7 @@ export const PHASE_ROADMAP: PhaseDefinition[] = [
     title: 'Task Details & Workspace',
     objective: 'Create the full task workspace with status actions, progress tracking, inline comments, attachments, and history.',
     deliverables: ['Role-aware workflow actions', 'Progress and overdue indicators', 'Integrated comment, file, and history tabs'],
-    status: 'queued',
+    status: 'complete',
   },
   {
     id: 'f6',
@@ -275,7 +275,7 @@ export const PHASE_ROADMAP: PhaseDefinition[] = [
     title: 'Employee & Organisation Management',
     objective: 'Manage fictional demo employees, the 7 core departments, and the 6 Accounts sub-departments.',
     deliverables: ['Employee directory & profiles', 'Department & sub-department CRUD', 'Add/edit/deactivate flows'],
-    status: 'queued',
+    status: 'complete',
   },
   {
     id: 'f7',
@@ -283,7 +283,7 @@ export const PHASE_ROADMAP: PhaseDefinition[] = [
     title: 'Hierarchy & Delegation',
     objective: 'Visualise and edit reporting relationships from Director down to employees across departments.',
     deliverables: ['Interactive reporting tree', 'Editable manager & team leader links', 'Reviewer/approver clarity'],
-    status: 'queued',
+    status: 'complete',
   },
   {
     id: 'f8',
@@ -291,7 +291,7 @@ export const PHASE_ROADMAP: PhaseDefinition[] = [
     title: 'Recurring Task Management',
     objective: 'Configure Daily, Weekly, Monthly, and Yearly recurring task templates separate from task categories.',
     deliverables: ['Template CRUD & pause/resume', 'Duplicate-safe instance generation', 'GSTR-1 and GSTR-3B demo templates'],
-    status: 'queued',
+    status: 'complete',
   },
   {
     id: 'f9',
@@ -299,7 +299,7 @@ export const PHASE_ROADMAP: PhaseDefinition[] = [
     title: 'Approval & Verification Centre',
     objective: 'Complete multi-level approval workflow with review queues, mandatory return reasons, and history.',
     deliverables: ['Pending review & approval queues', 'Forward, return, approve, reject actions', 'Full approval audit log'],
-    status: 'queued',
+    status: 'complete',
   },
   {
     id: 'f10',
@@ -307,7 +307,7 @@ export const PHASE_ROADMAP: PhaseDefinition[] = [
     title: 'Calendar & Status Board',
     objective: 'Add monthly/weekly/daily task calendars and a 7-column status board respecting workflow rules.',
     deliverables: ['Calendar with recurring occurrences', '7-column status board', 'Validated status transitions'],
-    status: 'queued',
+    status: 'complete',
   },
   {
     id: 'f11',
@@ -315,7 +315,7 @@ export const PHASE_ROADMAP: PhaseDefinition[] = [
     title: 'Employee & Department Performance',
     objective: 'Compute provisional employee, department, and company performance metrics directly from task records.',
     deliverables: ['Individual, department, and company views', 'Completed vs. approved distinction', 'Provisional calculation labels'],
-    status: 'queued',
+    status: 'complete',
   },
   {
     id: 'f12',
@@ -323,7 +323,7 @@ export const PHASE_ROADMAP: PhaseDefinition[] = [
     title: 'Communication & Attachments',
     objective: 'Add bilingual Hindi/English task discussions, optional browser voice typing, and IndexedDB file attachments.',
     deliverables: ['Threaded replies', 'Feature-detected speech input', 'Local previews & download/delete'],
-    status: 'queued',
+    status: 'complete',
   },
   {
     id: 'f13',
@@ -331,7 +331,7 @@ export const PHASE_ROADMAP: PhaseDefinition[] = [
     title: 'Notifications & Reminders',
     objective: 'Build the frontend notification centre with in-session reminder evaluation and read/unread tracking.',
     deliverables: ['11 event notification categories', 'Configurable reminder rules', 'Task deep links & unread counts'],
-    status: 'queued',
+    status: 'complete',
   },
   {
     id: 'f14',
@@ -339,7 +339,7 @@ export const PHASE_ROADMAP: PhaseDefinition[] = [
     title: 'Reports & Exports',
     objective: 'Deliver all 15 filterable operational and performance reports with CSV and print-to-PDF exports.',
     deliverables: ['15 filterable report views', 'Role-scoped Excel-compatible CSV exports', 'Print-friendly layouts'],
-    status: 'queued',
+    status: 'complete',
   },
   {
     id: 'f15',
@@ -347,7 +347,7 @@ export const PHASE_ROADMAP: PhaseDefinition[] = [
     title: 'Settings, Administration & Help',
     objective: 'Provide local system configuration, honest integration/storage status, reset controls, and user help.',
     deliverables: ['Company, role, workflow & priority settings', 'LocalStorage/IndexedDB health view', 'Confirmed reset-to-default tools'],
-    status: 'queued',
+    status: 'complete',
   },
   {
     id: 'f16',
@@ -355,7 +355,7 @@ export const PHASE_ROADMAP: PhaseDefinition[] = [
     title: 'Complete Frontend Testing & Acceptance',
     objective: 'End-to-end verification of every route, button, form, workflow, responsive viewport, and honest acceptance report.',
     deliverables: ['Full checklist verification', 'Desktop, laptop, tablet, mobile audit', 'Final frontend acceptance report'],
-    status: 'queued',
+    status: 'complete',
   },
 ];
 
