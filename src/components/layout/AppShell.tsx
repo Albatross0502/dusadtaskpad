@@ -45,7 +45,7 @@ import type {
   TaskRecord,
 } from '../../types/domain';
 import { getNavGroupLabel, getNavItemLabel, getRoleLabel } from '../../utils/i18n';
-import { formatHeaderDate } from '../../utils/navigation';
+import { formatHeaderDate, registerModalBackCloser } from '../../utils/navigation';
 import { searchGlobalEntities } from '../../utils/productivity';
 import { CompanyLogo } from '../ui/CompanyLogo';
 import { LanguageSwitcher } from '../ui/LanguageSwitcher';
@@ -72,6 +72,7 @@ interface AppShellProps {
   visibleGroups: NavGroupConfig[];
   activeGroup: NavGroupConfig;
   activeItem: NavSubItemConfig;
+  activeTitleOverride?: string;
   notifications: NotificationRecord[];
   unreadNotificationCount: number;
   pendingApprovalCount?: number;
@@ -105,6 +106,7 @@ export function AppShell({
   visibleGroups,
   activeGroup,
   activeItem,
+  activeTitleOverride,
   notifications,
   unreadNotificationCount,
   pendingApprovalCount = 0,
@@ -176,6 +178,7 @@ export function AppShell({
   const formattedDate = formatHeaderDate(new Date(), language === 'hi' ? 'hi-IN' : 'en-IN');
   const activeGroupLabel = getNavGroupLabel(language, activeGroup);
   const activeItemLabel = getNavItemLabel(language, activeItem);
+  const headerTitleLabel = activeTitleOverride ?? activeItemLabel;
   const currentRoleLabel = getRoleLabel(language, currentUser.role, currentUser.roleLabel);
 
   useEffect(() => {
@@ -190,6 +193,27 @@ export function AppShell({
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) {
+      return;
+    }
+    return registerModalBackCloser(() => setMobileMenuOpen(false));
+  }, [mobileMenuOpen]);
+
+  useEffect(() => {
+    if (!notificationsOpen) {
+      return;
+    }
+    return registerModalBackCloser(() => setNotificationsOpen(false));
+  }, [notificationsOpen]);
+
+  useEffect(() => {
+    if (!profileMenuOpen) {
+      return;
+    }
+    return registerModalBackCloser(() => setProfileMenuOpen(false));
+  }, [profileMenuOpen]);
 
   useEffect(() => {
     setExpandedGroupId(activeGroup.id);
@@ -512,8 +536,8 @@ export function AppShell({
       {/* Main Column */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Top Header */}
-        <header className="no-print sticky top-0 z-20 flex h-16 items-center justify-between gap-2 border-b border-sage-500 bg-white px-3 shadow-[0_2px_12px_rgba(15,41,26,0.04)] sm:gap-3 sm:px-6">
-          <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+        <header className="no-print sticky top-0 z-20 flex h-16 items-center justify-between gap-2 border-b border-sage-500 bg-white px-2.5 shadow-[0_2px_12px_rgba(15,41,26,0.04)] sm:gap-3 sm:px-6">
+          <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
             <button
               type="button"
               aria-label={t('shell.openNavMenu')}
@@ -539,16 +563,16 @@ export function AppShell({
                 </button>
                 <span aria-hidden="true">/</span>
                 <span aria-current="page" className="truncate font-medium text-sage-900">
-                  {activeItemLabel}
+                  {headerTitleLabel}
                 </span>
               </nav>
-              <h1 className="truncate font-display text-sm font-semibold text-sage-900 sm:text-lg">
-                {activeItemLabel}
+              <h1 className="truncate font-display text-[13px] font-semibold leading-tight text-sage-900 sm:text-lg">
+                {headerTitleLabel}
               </h1>
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2 xl:gap-2.5">
             {/* Global Search */}
             <div className="relative hidden md:block">
               <label htmlFor="global-nav-search" className="sr-only">
@@ -569,7 +593,7 @@ export function AppShell({
                 }}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={t('shell.searchPlaceholder')}
-                className="h-9 w-40 rounded-lg border border-sage-500 bg-sage-100 pl-9 pr-3 text-xs text-sage-900 placeholder:text-sage-700/80 transition-colors focus:border-brand-green focus:bg-white focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none lg:w-64"
+                className="h-9 w-36 rounded-lg border border-sage-500 bg-sage-100 pl-9 pr-3 text-xs text-sage-900 placeholder:text-sage-700/80 transition-colors focus:border-brand-green focus:bg-white focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none lg:w-40 xl:w-52 2xl:w-64"
               />
 
               {searchFocused && searchQuery.trim().length > 0 && (
@@ -719,7 +743,7 @@ export function AppShell({
               </span>
             )}
             {isOnline && savedDraftCount > 0 && (
-              <span className="hidden items-center rounded-lg border border-sage-400 bg-sage-100 px-2 py-1 text-[11px] font-medium text-sage-800 xl:inline-flex">
+              <span className="hidden items-center rounded-lg border border-sage-400 bg-sage-100 px-2 py-1 text-[11px] font-medium text-sage-800 2xl:inline-flex">
                 {t('p13.draft.headerCount', { count: savedDraftCount })}
               </span>
             )}
@@ -734,14 +758,14 @@ export function AppShell({
                   closePopovers();
                   onQuickCreate();
                 }}
-                className="inline-flex h-10 items-center gap-1 rounded-lg bg-brand-green px-2.5 text-xs font-semibold text-white transition-colors hover:bg-dusad-green-700"
+                className="inline-flex h-10 w-10 shrink-0 items-center justify-center gap-1 rounded-lg bg-brand-green text-xs font-semibold text-white transition-colors hover:bg-dusad-green-700 2xl:w-auto 2xl:px-3"
               >
                 <Plus className="h-4 w-4" aria-hidden="true" />
-                <span className="hidden xl:inline">{t('p13.quickCreate.shortBtn')}</span>
+                <span className="hidden 2xl:inline">{t('p13.quickCreate.shortBtn')}</span>
               </button>
             )}
 
-            {/* Phase 14 Operations & AI Preview Hub */}
+            {/* Phase 14 Operations & AI Preview Hub (accessible inside profile menu on <sm) */}
             {onOpenOperationsHub && (
               <button
                 type="button"
@@ -751,18 +775,20 @@ export function AppShell({
                   closePopovers();
                   onOpenOperationsHub();
                 }}
-                className="inline-flex h-10 items-center gap-1 rounded-lg border border-sage-500 bg-white px-2.5 text-xs font-semibold text-dusad-green-700 transition-colors hover:bg-brand-green-soft"
+                className="hidden h-10 w-10 shrink-0 items-center justify-center gap-1 rounded-lg border border-sage-500 bg-white text-xs font-semibold text-dusad-green-700 transition-colors hover:bg-brand-green-soft sm:inline-flex 2xl:w-auto 2xl:px-3"
               >
                 <Sparkles className="h-4 w-4" aria-hidden="true" />
-                <span className="hidden xl:inline">{t('p14.hub.openBtn')}</span>
+                <span className="hidden 2xl:inline">{t('p14.hub.openBtn')}</span>
               </button>
             )}
 
-            {/* Always-Visible EN | हिंदी Switcher */}
-            <LanguageSwitcher variant="light" size="sm" showIcon={false} />
+            {/* Always-Visible EN | हिंदी Switcher (sm+; inside profile menu on phones) */}
+            <div className="hidden sm:inline-flex">
+              <LanguageSwitcher variant="light" size="sm" showIcon={false} />
+            </div>
 
             {/* Current Date */}
-            <span className="hidden whitespace-nowrap rounded-lg border border-sage-300 bg-sage-100 px-2.5 py-1.5 font-mono text-[11px] font-medium tabular-nums text-sage-800 xl:inline">
+            <span className="hidden whitespace-nowrap rounded-lg border border-sage-300 bg-sage-100 px-2.5 py-1.5 font-mono text-[11px] font-medium tabular-nums text-sage-800 2xl:inline">
               {formattedDate}
             </span>
 
@@ -889,21 +915,21 @@ export function AppShell({
                   setNotificationsOpen(false);
                   setSearchFocused(false);
                 }}
-                className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-sage-500 bg-white px-2 text-left transition-colors hover:bg-sage-100 sm:gap-2 sm:px-2.5"
+                className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border border-sage-500 bg-white px-1.5 text-left transition-colors hover:bg-sage-100 sm:gap-2 sm:px-2.5"
               >
                 <span className="bg-grad-primary inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md font-display text-[11px] font-semibold text-white">
                   {currentUser.initials}
                 </span>
-                <span className="hidden min-w-0 lg:block">
-                  <span className="block max-w-44 truncate text-xs font-semibold text-sage-900">
+                <span className="hidden min-w-0 xl:block">
+                  <span className="block max-w-36 truncate text-xs font-semibold text-sage-900 2xl:max-w-44">
                     {currentUser.name}
                   </span>
-                  <span className="block max-w-44 truncate text-[11px] text-sage-700">
+                  <span className="block max-w-36 truncate text-[11px] text-sage-700 2xl:max-w-44">
                     {currentRoleLabel}
                   </span>
                 </span>
                 <ChevronDown
-                  className={`h-3.5 w-3.5 shrink-0 text-sage-700 transition-transform duration-150 ${
+                  className={`hidden h-3.5 w-3.5 shrink-0 text-sage-700 transition-transform duration-150 sm:block ${
                     profileMenuOpen ? 'rotate-180' : ''
                   }`}
                   aria-hidden="true"
@@ -966,6 +992,19 @@ export function AppShell({
 
                   {/* Account Actions */}
                   <div className="p-1.5">
+                    {onOpenOperationsHub && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setProfileMenuOpen(false);
+                          onOpenOperationsHub();
+                        }}
+                        className="flex min-h-9 w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-xs font-medium text-dusad-green-700 transition-colors hover:bg-brand-green-soft sm:hidden"
+                      >
+                        <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>{t('p14.hub.title')}</span>
+                      </button>
+                    )}
                     {onOpenPreferences && (
                       <button
                         type="button"

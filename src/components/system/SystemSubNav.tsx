@@ -1,3 +1,4 @@
+import { useLanguage } from '../../contexts/LanguageContext';
 import type { SystemRouteId } from '../../utils/system';
 
 interface SystemSubNavProps {
@@ -5,17 +6,18 @@ interface SystemSubNavProps {
   onNavigate: (routeId: SystemRouteId) => void;
 }
 
-const SYSTEM_TABS: { id: SystemRouteId; label: string }[] = [
-  { id: 'system-data', label: 'Data Status' },
-  { id: 'system-backup', label: 'Backup Status' },
-  { id: 'system-help', label: 'Help and Instructions' },
+const SYSTEM_TABS: { id: SystemRouteId; labelKey: string }[] = [
+  { id: 'system-data', labelKey: 'systemData.tabData' },
+  { id: 'system-backup', labelKey: 'systemData.tabBackup' },
+  { id: 'system-help', labelKey: 'systemData.tabHelp' },
 ];
 
 export function SystemSubNav({ activeRouteId, onNavigate }: SystemSubNavProps) {
+  const { t } = useLanguage();
   return (
     <div
       role="tablist"
-      aria-label="System sections"
+      aria-label={t('systemData.navAria')}
       className="no-print flex flex-wrap items-center gap-1.5 border-b border-sage-500/70 pb-3"
     >
       {SYSTEM_TABS.map((tab) => {
@@ -33,7 +35,7 @@ export function SystemSubNav({ activeRouteId, onNavigate }: SystemSubNavProps) {
                 : 'border-sage-500/80 bg-white text-sage-800 hover:bg-sage-100 hover:text-sage-900'
             }`}
           >
-            {tab.label}
+            {t(tab.labelKey)}
           </button>
         );
       })}

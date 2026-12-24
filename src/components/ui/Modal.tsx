@@ -1,5 +1,6 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { X } from 'lucide-react';
+import { registerModalBackCloser } from '../../utils/navigation';
 
 export function useEscapeKey(active: boolean, onEscape: () => void) {
   useEffect(() => {
@@ -35,7 +36,17 @@ export function Modal({
   footer,
   maxWidthClass = 'max-w-lg',
 }: ModalProps) {
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
   useEscapeKey(open, onClose);
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    return registerModalBackCloser(() => onCloseRef.current());
+  }, [open]);
 
   if (!open) {
     return null;

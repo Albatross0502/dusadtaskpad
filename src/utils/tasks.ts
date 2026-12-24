@@ -772,8 +772,12 @@ export function sortTasks(
   });
 }
 
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value && typeof value === 'object' && !Array.isArray(value));
+}
+
 export function normalizeDataset(raw: unknown): DemoDataset | null {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+  if (!isPlainRecord(raw)) {
     return null;
   }
   const parsed = raw as Partial<DemoDataset>;
@@ -784,24 +788,33 @@ export function normalizeDataset(raw: unknown): DemoDataset | null {
   ) {
     return null;
   }
+  const validDepartments = parsed.departments.filter(isPlainRecord) as unknown as DemoDataset['departments'];
+  const validEmployees = parsed.employees.filter(isPlainRecord) as unknown as DemoDataset['employees'];
+  const validTasks = parsed.tasks.filter(isPlainRecord) as unknown as DemoDataset['tasks'];
   return {
     departments: migrateDepartmentMaster(
-      parsed.departments,
-      parsed.employees[0]?.id ?? 'emp-001'
+      validDepartments,
+      validEmployees[0]?.id ?? 'emp-001'
     ),
-    employees: parsed.employees,
-    tasks: parsed.tasks.map((task) => migrateLegacyTaskClosure(task)),
+    employees: validEmployees,
+    tasks: validTasks.map((task) => migrateLegacyTaskClosure(task)),
     recurringTemplates: Array.isArray(parsed.recurringTemplates)
-      ? parsed.recurringTemplates
+      ? (parsed.recurringTemplates.filter(isPlainRecord) as unknown as DemoDataset['recurringTemplates'])
       : [],
     taskTemplates: Array.isArray(parsed.taskTemplates)
-      ? parsed.taskTemplates
+      ? (parsed.taskTemplates.filter(isPlainRecord) as unknown as DemoDataset['taskTemplates'])
       : undefined,
-    comments: Array.isArray(parsed.comments) ? parsed.comments : [],
-    activities: Array.isArray(parsed.activities) ? parsed.activities : [],
-    notifications: Array.isArray(parsed.notifications) ? parsed.notifications : [],
+    comments: Array.isArray(parsed.comments)
+      ? (parsed.comments.filter(isPlainRecord) as unknown as DemoDataset['comments'])
+      : [],
+    activities: Array.isArray(parsed.activities)
+      ? (parsed.activities.filter(isPlainRecord) as unknown as DemoDataset['activities'])
+      : [],
+    notifications: Array.isArray(parsed.notifications)
+      ? (parsed.notifications.filter(isPlainRecord) as unknown as DemoDataset['notifications'])
+      : [],
     linkedDocuments: Array.isArray(parsed.linkedDocuments)
-      ? parsed.linkedDocuments
+      ? (parsed.linkedDocuments.filter(isPlainRecord) as unknown as DemoDataset['linkedDocuments'])
       : undefined,
   };
 }

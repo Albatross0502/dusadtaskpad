@@ -55,7 +55,7 @@ export function ReliabilityCenterPanel({
   idbSupported,
   todayIso,
 }: ReliabilityCenterPanelProps) {
-  const { t } = useLanguage();
+  const { language, t } = useLanguage();
   const [activeTab, setActiveTab] = useState<ReliabilityTab>('health');
   const [failedLogins, setFailedLogins] = useState<FailedLoginRecord[]>(() => loadFailedLogins());
   const [clientErrors, setClientErrors] = useState<ClientErrorRecord[]>(() => loadClientErrors());
@@ -76,6 +76,7 @@ export function ReliabilityCenterPanel({
         failedLoginsCount: failedLogins.length,
         errorLogCount: clientErrors.length,
         todayIso,
+        language,
       }),
     [
       dataset,
@@ -87,6 +88,7 @@ export function ReliabilityCenterPanel({
       failedLogins.length,
       clientErrors.length,
       todayIso,
+      language,
     ]
   );
 
@@ -95,7 +97,10 @@ export function ReliabilityCenterPanel({
     () => buildAutomationMonitorItems(dataset, operationsState, escalationRules),
     [dataset, operationsState, escalationRules]
   );
-  const migrations = useMemo(() => buildMigrationReadinessReport(dataset), [dataset]);
+  const migrations = useMemo(
+    () => buildMigrationReadinessReport(dataset, language),
+    [dataset, language]
+  );
 
   const tabs: { id: ReliabilityTab; label: string; icon: typeof Activity; badge?: number }[] = [
     { id: 'health', label: t('p15.reliability.tabHealth'), icon: Activity },

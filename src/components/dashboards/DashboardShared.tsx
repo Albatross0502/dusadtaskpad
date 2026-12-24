@@ -256,7 +256,9 @@ export function TaskStatusBreakdownBar({
 
           <dl
             className={`mt-4 grid gap-x-4 gap-y-2.5 ${
-              columns === 2 ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4'
+              columns === 2
+                ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2'
+                : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4'
             }`}
           >
             {segments.map((seg) => {

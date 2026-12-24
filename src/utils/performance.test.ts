@@ -93,3 +93,13 @@ test('computeEntityPerformance and subtractDaysIso guard malformed dates and cou
   assert.equal(subtractDaysIso('bad-date', 30), 'bad-date');
 });
 
+test('buildPerformanceCsv neutralizes formula-leading strings while keeping numbers numeric', () => {
+  const csv = buildPerformanceCsv(
+    ['Formula', 'Plus', 'MinusText', 'At', 'SignedNumber'],
+    [['=SUM(A1:A2)', '+cmd|calc', '-1+1', '@mention', -5]]
+  );
+  assert.equal(
+    csv,
+    "Formula,Plus,MinusText,At,SignedNumber\r\n'=SUM(A1:A2),'+cmd|calc,'-1+1,'@mention,-5"
+  );
+});

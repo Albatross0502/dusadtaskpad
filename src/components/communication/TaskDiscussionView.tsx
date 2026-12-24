@@ -188,29 +188,38 @@ export function TaskDiscussionView({
     t('comm.discussion.starterCorrection'),
   ];
 
+  function stopVoiceTyping() {
+    const rec = recognitionRef.current;
+    recognitionRef.current = null;
+    if (rec) {
+      try {
+        rec.onresult = null;
+        rec.onerror = null;
+        rec.onend = null;
+        rec.stop();
+      } catch {
+        // Ignore stop errors
+      }
+    }
+    setListening(false);
+  }
+
   useEffect(() => {
     return () => {
-      if (recognitionRef.current) {
+      const rec = recognitionRef.current;
+      recognitionRef.current = null;
+      if (rec) {
         try {
-          recognitionRef.current.stop();
+          rec.onresult = null;
+          rec.onerror = null;
+          rec.onend = null;
+          rec.stop();
         } catch {
           // Ignore teardown error
         }
       }
     };
   }, []);
-
-  function stopVoiceTyping() {
-    if (recognitionRef.current) {
-      try {
-        recognitionRef.current.stop();
-      } catch {
-        // Ignore stop errors
-      }
-      recognitionRef.current = null;
-    }
-    setListening(false);
-  }
 
   function handleToggleVoice() {
     if (listening) {

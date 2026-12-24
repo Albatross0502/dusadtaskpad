@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import type { DemoDataset, OperationsStateRecord } from '../../types/domain';
 import { useLanguage } from '../../contexts/LanguageContext';
+import { toIsoDate } from '../../utils/dashboard';
 import { getIndexedDbStats, type IndexedDbStats } from '../../utils/fileStore';
 import type { EscalationRuleRecord } from '../../utils/notificationChannels';
 import {
@@ -84,32 +85,39 @@ export function SystemDataStatusView({
   }
 
   const recordTiles = [
-    { label: 'Tasks', value: counts.tasks },
-    { label: 'Employees', value: counts.employees },
-    { label: 'Departments', value: counts.departments },
-    { label: 'Recurring Templates', value: counts.recurringTemplates },
-    { label: 'Task Templates', value: counts.taskTemplates },
-    { label: 'Task Comments', value: counts.comments },
-    { label: 'Linked Documents', value: counts.linkedDocuments },
-    { label: 'Activity / Audit Events', value: counts.activities },
-    { label: 'Notifications', value: counts.notifications },
+    { key: 'tasks', label: t('systemData.tileTasks'), value: counts.tasks },
+    { key: 'employees', label: t('systemData.tileEmployees'), value: counts.employees },
+    { key: 'departments', label: t('systemData.tileDepartments'), value: counts.departments },
+    { key: 'recurringTemplates', label: t('systemData.tileRecurringTemplates'), value: counts.recurringTemplates },
+    { key: 'taskTemplates', label: t('systemData.tileTaskTemplates'), value: counts.taskTemplates },
+    { key: 'comments', label: t('systemData.tileComments'), value: counts.comments },
+    { key: 'linkedDocuments', label: t('systemData.tileLinkedDocuments'), value: counts.linkedDocuments },
+    { key: 'activities', label: t('systemData.tileActivities'), value: counts.activities },
+    { key: 'notifications', label: t('systemData.tileNotifications'), value: counts.notifications },
   ];
+
+  const getKeyLabel = (key: string, fallback: string) => {
+    const k = `systemData.keys.${key}.label`;
+    const val = t(k);
+    return val === k ? fallback : val;
+  };
+  const getKeyDesc = (key: string, fallback: string) => {
+    const k = `systemData.keys.${key}.description`;
+    const val = t(k);
+    return val === k ? fallback : val;
+  };
 
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wide text-dusad-green-700">
-            System
+            {t('systemData.eyebrow')}
           </p>
           <h2 className="mt-0.5 font-display text-xl font-semibold text-sage-900">
-            Browser Data Status
+            {t('systemData.title')}
           </h2>
-          <p className="mt-1 text-sm text-sage-700">
-            Inspect client-side <span className="font-mono">LocalStorage</span> keys,{' '}
-            <span className="font-mono">IndexedDB</span> file usage, and demonstration dataset
-            record counts.
-          </p>
+          <p className="mt-1 text-sm text-sage-700">{t('systemData.subtitle')}</p>
         </div>
         <Button
           variant="secondary"
@@ -117,17 +125,15 @@ export function SystemDataStatusView({
           icon={<RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />}
           onClick={() => void handleRefresh()}
         >
-          Refresh Snapshot
+          {t('systemData.refreshBtn')}
         </Button>
       </div>
 
       <div className="flex items-start gap-2.5 rounded-lg border border-dusad-warm-200 bg-brand-orange-soft/75 px-3.5 py-2.5 text-xs text-[#7A3B08]">
         <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-dusad-warm-700" aria-hidden="true" />
         <p>
-          <span className="font-semibold">Frontend-only storage:</span> All records live inside
-          this browser (<span className="font-mono">LocalStorage</span> and{' '}
-          <span className="font-mono">IndexedDB</span>). There is no central server database, cloud
-          sync, or cross-device persistence. Quota percentages use a conservative 5 MB estimate.
+          <span className="font-semibold">{t('systemData.noticeTitle')}</span>{' '}
+          {t('systemData.noticeBody')}
         </p>
       </div>
 
@@ -137,7 +143,7 @@ export function SystemDataStatusView({
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Surface className="relative overflow-hidden p-4">
           <span aria-hidden="true" className="absolute inset-x-0 top-0 h-[3px] bg-brand-green" />
-          <p className="text-xs text-sage-700">LocalStorage Used</p>
+          <p className="text-xs text-sage-700">{t('systemData.kpiLsLabel')}</p>
           <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-sage-900">
             {formatBytes(lsSnapshot.knownBytes)}
           </p>
@@ -148,45 +154,54 @@ export function SystemDataStatusView({
             />
           </div>
           <p className="mt-1.5 text-[11px] text-sage-700">
-            {lsSnapshot.usagePercent}% of est. {formatBytes(lsSnapshot.estimatedQuotaBytes)} cap
+            {t('systemData.kpiLsCap', {
+              percent: lsSnapshot.usagePercent,
+              quota: formatBytes(lsSnapshot.estimatedQuotaBytes),
+            })}
           </p>
         </Surface>
 
         <Surface className="relative overflow-hidden p-4">
           <span aria-hidden="true" className="absolute inset-x-0 top-0 h-[3px] bg-dusad-warm-500" />
-          <p className="text-xs text-sage-700">IndexedDB Attachments</p>
+          <p className="text-xs text-sage-700">{t('systemData.kpiIdbLabel')}</p>
           <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-sage-900">
-            {loadingIdb ? '…' : idbStats.supported ? idbStats.count : 'N/A'}
+            {loadingIdb ? '…' : idbStats.supported ? idbStats.count : t('systemData.naLabel')}
           </p>
           <p className="mt-1 text-[11px] text-sage-700">
             {loadingIdb
-              ? 'Inspecting browser store…'
+              ? t('systemData.kpiIdbLoading')
               : idbStats.supported
-                ? `${formatBytes(idbStats.totalBytes)} stored locally`
-                : 'IndexedDB unavailable in this browser'}
+                ? t('systemData.kpiIdbLocal', { size: formatBytes(idbStats.totalBytes) })
+                : t('systemData.kpiIdbUnavailable')}
           </p>
         </Surface>
 
         <Surface className="relative overflow-hidden p-4">
           <span aria-hidden="true" className="absolute inset-x-0 top-0 h-[3px] bg-sage-700" />
-          <p className="text-xs text-sage-700">Workspace Records</p>
+          <p className="text-xs text-sage-700">{t('systemData.kpiRecordsLabel')}</p>
           <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-sage-900">
             {counts.tasks}
           </p>
           <p className="mt-1 text-[11px] text-sage-700">
-            Tasks · {counts.employees} employees · {counts.departments} depts
+            {t('systemData.kpiRecordsSub', {
+              employees: counts.employees,
+              departments: counts.departments,
+            })}
           </p>
         </Surface>
 
         <Surface className="relative overflow-hidden p-4">
           <span aria-hidden="true" className="absolute inset-x-0 top-0 h-[3px] bg-brand-lime" />
-          <p className="text-xs text-sage-700">Task Attachments</p>
+          <p className="text-xs text-sage-700">{t('systemData.kpiAttachmentsLabel')}</p>
           <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-sage-900">
             {counts.attachmentsTotal}
           </p>
           <p className="mt-1 text-[11px] text-sage-700">
-            {counts.attachmentsLocal} local · {counts.attachmentsIndexedDb} IDB ·{' '}
-            {counts.attachmentsMetadata} meta
+            {t('systemData.kpiAttachmentsSub', {
+              local: counts.attachmentsLocal,
+              idb: counts.attachmentsIndexedDb,
+              meta: counts.attachmentsMetadata,
+            })}
           </p>
         </Surface>
       </div>
@@ -196,16 +211,14 @@ export function SystemDataStatusView({
         <div className="flex items-center gap-2">
           <Database className="h-4 w-4 text-dusad-green-700" aria-hidden="true" />
           <h3 className="font-display text-base font-semibold text-sage-900">
-            Dataset Record Breakdown
+            {t('systemData.breakdownTitle')}
           </h3>
         </div>
-        <p className="mt-0.5 text-xs text-sage-700">
-          Live counts loaded from your active browser demonstration dataset.
-        </p>
+        <p className="mt-0.5 text-xs text-sage-700">{t('systemData.breakdownSubtitle')}</p>
         <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
           {recordTiles.map((tile) => (
             <div
-              key={tile.label}
+              key={tile.key}
               className="rounded-lg border border-sage-500/60 bg-sage-100/80 px-3.5 py-3"
             >
               <p className="text-[11px] text-sage-700">{tile.label}</p>
@@ -221,11 +234,10 @@ export function SystemDataStatusView({
       <Surface className="overflow-hidden">
         <div className="border-b border-sage-500/60 px-5 py-4">
           <h3 className="font-display text-base font-semibold text-sage-900">
-            Browser Storage Keys
+            {t('systemData.keysTitle')}
           </h3>
           <p className="mt-0.5 text-xs text-sage-700">
-            Known <span className="font-mono">LocalStorage</span> entries and the{' '}
-            <span className="font-mono">IndexedDB</span> attachment store managed by DUSAD TASKPAD.
+            {t('systemData.keysSubtitle', { count: lsSnapshot.keys.length })}
           </p>
         </div>
 
@@ -233,23 +245,25 @@ export function SystemDataStatusView({
           <table className="w-full text-left text-sm">
             <thead>
               <tr className="border-b border-sage-500/70 bg-sage-100/90 text-[11px] font-semibold uppercase tracking-wide text-sage-800">
-                <th className="px-5 py-2.5">Store / Key</th>
-                <th className="px-4 py-2.5">Contents</th>
-                <th className="px-4 py-2.5">Status</th>
-                <th className="px-5 py-2.5 text-right">Size</th>
+                <th className="px-5 py-2.5">{t('systemData.colStore')}</th>
+                <th className="px-4 py-2.5">{t('systemData.colContents')}</th>
+                <th className="px-4 py-2.5">{t('systemData.colStatus')}</th>
+                <th className="px-5 py-2.5 text-right">{t('systemData.colSize')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-sage-500/45">
               {lsSnapshot.keys.map((item) => (
                 <tr key={item.key} className="transition-colors hover:bg-sage-100/70">
                   <td className="px-5 py-3 align-top">
-                    <p className="text-xs font-semibold text-sage-900">{item.label}</p>
+                    <p className="text-xs font-semibold text-sage-900">
+                      {getKeyLabel(item.key, item.label)}
+                    </p>
                     <p className="mt-0.5 break-all font-mono text-[11px] text-sage-700">
                       {item.key}
                     </p>
                   </td>
                   <td className="px-4 py-3 align-top text-xs text-sage-800">
-                    {item.description}
+                    {getKeyDesc(item.key, item.description)}
                   </td>
                   <td className="whitespace-nowrap px-4 py-3 align-top text-xs">
                     <span
@@ -257,7 +271,7 @@ export function SystemDataStatusView({
                         item.present ? 'text-dusad-green-700' : 'text-sage-700'
                       }`}
                     >
-                      {item.present ? 'Present' : 'Not Set'}
+                      {item.present ? t('systemData.statusPresent') : t('systemData.statusNotSet')}
                     </span>
                   </td>
                   <td className="whitespace-nowrap px-5 py-3 text-right align-top font-mono text-xs tabular-nums text-sage-900">
@@ -267,14 +281,15 @@ export function SystemDataStatusView({
               ))}
               <tr className="transition-colors hover:bg-sage-100/70">
                 <td className="px-5 py-3 align-top">
-                  <p className="text-xs font-semibold text-sage-900">IndexedDB File Store</p>
+                  <p className="text-xs font-semibold text-sage-900">
+                    {t('systemData.idbStoreLabel')}
+                  </p>
                   <p className="mt-0.5 font-mono text-[11px] text-sage-700">
                     dusad_taskpad_files_v1
                   </p>
                 </td>
                 <td className="px-4 py-3 align-top text-xs text-sage-800">
-                  Larger binary task attachments (&gt; 350 KB, up to 5 MB each). Excluded from JSON
-                  backup exports.
+                  {t('systemData.idbStoreDesc')}
                 </td>
                 <td className="whitespace-nowrap px-4 py-3 align-top text-xs">
                   <span
@@ -282,7 +297,9 @@ export function SystemDataStatusView({
                       idbStats.supported ? 'text-dusad-green-700' : 'text-status-danger'
                     }`}
                   >
-                    {idbStats.supported ? `${idbStats.count} file(s)` : 'Unavailable'}
+                    {idbStats.supported
+                      ? t('systemData.statusFiles', { count: idbStats.count })
+                      : t('systemData.statusUnavailable')}
                   </span>
                 </td>
                 <td className="whitespace-nowrap px-5 py-3 text-right align-top font-mono text-xs tabular-nums text-sage-900">
@@ -297,20 +314,26 @@ export function SystemDataStatusView({
           {lsSnapshot.keys.map((item) => (
             <div key={item.key} className="p-4">
               <div className="flex items-start justify-between gap-2">
-                <p className="text-xs font-semibold text-sage-900">{item.label}</p>
+                <p className="text-xs font-semibold text-sage-900">
+                  {getKeyLabel(item.key, item.label)}
+                </p>
                 <span className="shrink-0 font-mono text-xs tabular-nums text-sage-800">
-                  {item.present ? formatBytes(item.bytes) : 'Not Set'}
+                  {item.present ? formatBytes(item.bytes) : t('systemData.statusNotSet')}
                 </span>
               </div>
               <p className="mt-0.5 break-all font-mono text-[11px] text-sage-700">{item.key}</p>
-              <p className="mt-1.5 text-xs text-sage-800">{item.description}</p>
+              <p className="mt-1.5 text-xs text-sage-800">
+                {getKeyDesc(item.key, item.description)}
+              </p>
             </div>
           ))}
           <div className="p-4">
             <div className="flex items-start justify-between gap-2">
-              <p className="text-xs font-semibold text-sage-900">IndexedDB File Store</p>
+              <p className="text-xs font-semibold text-sage-900">
+                {t('systemData.idbStoreLabel')}
+              </p>
               <span className="shrink-0 font-mono text-xs tabular-nums text-sage-800">
-                {idbStats.supported ? formatBytes(idbStats.totalBytes) : 'N/A'}
+                {idbStats.supported ? formatBytes(idbStats.totalBytes) : t('systemData.naLabel')}
               </span>
             </div>
             <p className="mt-0.5 font-mono text-[11px] text-sage-700">
@@ -318,8 +341,8 @@ export function SystemDataStatusView({
             </p>
             <p className="mt-1.5 text-xs text-sage-800">
               {idbStats.supported
-                ? `${idbStats.count} binary attachment(s) stored on this device.`
-                : 'IndexedDB is unavailable in this browser.'}
+                ? t('systemData.idbStoreMobileDesc', { count: idbStats.count })
+                : t('systemData.idbUnavailableDesc')}
             </p>
           </div>
         </div>
@@ -344,7 +367,7 @@ export function SystemDataStatusView({
           escalationRules={escalationRules}
           storageSnapshot={lsSnapshot}
           idbSupported={idbStats.supported}
-          todayIso={todayIso ?? new Date().toISOString().slice(0, 10)}
+          todayIso={todayIso ?? toIsoDate(new Date())}
         />
       )}
 
@@ -355,13 +378,9 @@ export function SystemDataStatusView({
           <div>
             <h3 className="flex items-center gap-2 font-display text-base font-semibold text-sage-900">
               <AlertTriangle className="h-4 w-4 text-status-danger" aria-hidden="true" />
-              Reset Demonstration Data
+              {t('systemData.resetTitle')}
             </h3>
-            <p className="mt-1 text-xs text-sage-800">
-              Restore the initial sample tasks, organisation directory, permissions, settings, and
-              notification preferences in this browser. Export a manual JSON backup first if you
-              want to keep current changes.
-            </p>
+            <p className="mt-1 text-xs text-sage-800">{t('systemData.resetBody')}</p>
           </div>
           {!confirmOpen && (
             <Button
@@ -370,7 +389,7 @@ export function SystemDataStatusView({
               icon={<RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />}
               onClick={() => setConfirmOpen(true)}
             >
-              Reset Demo Data
+              {t('systemData.resetBtn')}
             </Button>
           )}
         </div>
@@ -378,12 +397,9 @@ export function SystemDataStatusView({
         {confirmOpen && (
           <div className="mt-4 rounded-lg border border-status-danger/30 bg-status-danger/8 p-4">
             <p className="text-xs font-semibold text-status-danger">
-              Confirm resetting all local workspace data?
+              {t('systemData.confirmTitle')}
             </p>
-            <p className="mt-1 text-xs text-sage-800">
-              This overwrites your current browser records with the original seeded demonstration
-              dataset and resets permissions, settings, and notification preferences to defaults.
-            </p>
+            <p className="mt-1 text-xs text-sage-800">{t('systemData.confirmBody')}</p>
             <label className="mt-3 flex cursor-pointer items-center gap-2 text-xs text-sage-900">
               <input
                 type="checkbox"
@@ -391,7 +407,7 @@ export function SystemDataStatusView({
                 onChange={(e) => setClearFilesToo(e.target.checked)}
                 className="h-4 w-4 rounded border-status-danger/45 accent-brand-green focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-green/30"
               />
-              Also delete binary attachments stored in browser IndexedDB
+              {t('systemData.confirmIdb')}
             </label>
             <div className="mt-4 flex flex-wrap items-center gap-2">
               <Button
@@ -400,7 +416,7 @@ export function SystemDataStatusView({
                 disabled={resetting}
                 onClick={() => void handleConfirmReset()}
               >
-                {resetting ? 'Resetting…' : 'Confirm Reset'}
+                {resetting ? t('systemData.resettingBtn') : t('systemData.confirmBtn')}
               </Button>
               <Button
                 variant="secondary"
@@ -408,7 +424,7 @@ export function SystemDataStatusView({
                 disabled={resetting}
                 onClick={() => setConfirmOpen(false)}
               >
-                Cancel
+                {t('systemData.cancelBtn')}
               </Button>
             </div>
           </div>

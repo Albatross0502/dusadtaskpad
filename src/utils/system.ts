@@ -7,6 +7,7 @@
 import type { DemoDataset } from '../types/domain';
 import {
   PERMISSION_MATRIX_KEY,
+  PERMISSION_POLICY_KEY,
   SYSTEM_SETTINGS_KEY,
   sanitizePermissionMatrix,
   sanitizeSystemSettings,
@@ -14,13 +15,27 @@ import {
   type SystemSettings,
 } from './admin';
 import { SESSION_STORAGE_KEY } from './auth';
+import { CALENDAR_CONFIG_STORAGE_KEY } from './calendarConfig';
 import {
   NOTIFICATION_PREFS_STORAGE_KEY,
   sanitizeNotificationPrefs,
   type NotificationPrefs,
 } from './communication';
 import { getLinkedDocumentsList, resolveAttachmentStorageKind } from './documents';
+import { LANGUAGE_STORAGE_KEY } from './i18n';
+import { NOTIFICATION_CHANNELS_STORAGE_KEY } from './notificationChannels';
+import { OPERATIONS_STORAGE_KEY } from './operations';
 import { getTaskTemplatesList } from './planning';
+import {
+  ESCALATION_RULES_STORAGE_KEY,
+  SAVED_VIEWS_STORAGE_KEY,
+  TASK_DRAFTS_STORAGE_KEY,
+} from './productivity';
+import {
+  ERROR_LOG_STORAGE_KEY,
+  FAILED_LOGINS_STORAGE_KEY,
+  USER_PREFS_STORAGE_KEY,
+} from './reliability';
 import { getTaskAttachments } from './taskWorkspace';
 import { DATASET_STORAGE_KEY, normalizeDataset } from './tasks';
 
@@ -102,7 +117,7 @@ export interface HelpFaqItem {
   answer: string;
 }
 
-const KNOWN_STORAGE_KEYS: { key: string; label: string; description: string }[] = [
+export const KNOWN_STORAGE_KEYS: { key: string; label: string; description: string }[] = [
   {
     key: DATASET_STORAGE_KEY,
     label: 'Workspace Dataset',
@@ -115,6 +130,11 @@ const KNOWN_STORAGE_KEYS: { key: string; label: string; description: string }[] 
     description: 'Simulated 12×6 UI capability flags across the 6 demonstration roles.',
   },
   {
+    key: PERMISSION_POLICY_KEY,
+    label: 'Permission Policy Settings',
+    description: 'Extended simulated access-control policy toggles configured under Administration.',
+  },
+  {
     key: SYSTEM_SETTINGS_KEY,
     label: 'System Settings',
     description: 'Company labels, task default category/priority/time, reminder days, and workflow toggles.',
@@ -125,6 +145,46 @@ const KNOWN_STORAGE_KEYS: { key: string; label: string; description: string }[] 
     description: 'Per-event browser alert toggles configured in the Notifications Centre.',
   },
   {
+    key: NOTIFICATION_CHANNELS_STORAGE_KEY,
+    label: 'Notification Channels',
+    description: 'Simulated email, SMS, and WhatsApp channel previews and test-log history.',
+  },
+  {
+    key: ESCALATION_RULES_STORAGE_KEY,
+    label: 'Escalation Rules',
+    description: 'Local escalation rule thresholds used in Operations & SLA previews.',
+  },
+  {
+    key: OPERATIONS_STORAGE_KEY,
+    label: 'Operations & AI Hub State',
+    description: 'Local SLA config, announcements, policies, objectives, and workflow rule toggles.',
+  },
+  {
+    key: CALENDAR_CONFIG_STORAGE_KEY,
+    label: 'Calendar Configuration',
+    description: 'Working days, holiday dates, and shift/cutoff display preferences.',
+  },
+  {
+    key: TASK_DRAFTS_STORAGE_KEY,
+    label: 'Saved Task Drafts',
+    description: 'Unfinished task form drafts saved locally in your browser.',
+  },
+  {
+    key: SAVED_VIEWS_STORAGE_KEY,
+    label: 'Saved Filter Views',
+    description: 'Custom filter presets saved from task workspace and report screens.',
+  },
+  {
+    key: USER_PREFS_STORAGE_KEY,
+    label: 'Personal Preferences',
+    description: 'Density, accessibility, pinned tasks, and recently viewed task IDs.',
+  },
+  {
+    key: LANGUAGE_STORAGE_KEY,
+    label: 'Language Preference',
+    description: 'Selected display language (English or Hindi) persisted across reloads.',
+  },
+  {
     key: SESSION_STORAGE_KEY,
     label: 'Demo Login Session',
     description: 'Remembered active role profile for this browser session (when Remember Me is enabled).',
@@ -133,6 +193,16 @@ const KNOWN_STORAGE_KEYS: { key: string; label: string; description: string }[] 
     key: LAST_BACKUP_STORAGE_KEY,
     label: 'Manual Backup Record',
     description: 'Timestamps of the most recent local JSON export and restore actions on this device.',
+  },
+  {
+    key: FAILED_LOGINS_STORAGE_KEY,
+    label: 'Failed Sign-In Log',
+    description: 'Recent invalid demonstration login attempts monitored in Reliability Center.',
+  },
+  {
+    key: ERROR_LOG_STORAGE_KEY,
+    label: 'Local Error Log',
+    description: 'Recent caught browser errors recorded locally for troubleshooting.',
   },
 ];
 
@@ -337,7 +407,7 @@ export function parseAndValidateBackupJson(
     return { ok: false, error: 'Selected file is not valid JSON.' };
   }
 
-  if (!parsed || typeof parsed !== 'object') {
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     return { ok: false, error: 'Backup file must contain a JSON object.' };
   }
 
@@ -421,8 +491,8 @@ export function getHelpGuideSections(): HelpGuideSection[] {
       summary:
         'Tasks move cleanly from creation through progress updates, submission, review, and closure.',
       points: [
-        'Reviewers and managers can Approve, Return for Correction with mandatory remarks, or Reject / Mark Incomplete.',
-        'Closed-incomplete items stay traceable in Approvals → Rejected / Closed Incomplete and can be reopened if authorised.',
+        'Reviewers and managers can Approve, Return for Correction with mandatory remarks, or mark Closed But Incomplete.',
+        'Closed But Incomplete items stay traceable in Approvals → Rejected / Closed But Incomplete and can be reopened if authorised.',
         'All workflow transitions append timestamps to the Task Workspace and Activity → Audit History.',
       ],
     },

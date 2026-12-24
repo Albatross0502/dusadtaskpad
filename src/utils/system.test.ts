@@ -7,7 +7,12 @@ import {
   PERMISSION_MATRIX_KEY,
   SYSTEM_SETTINGS_KEY,
 } from './admin';
+import en from '../i18n/en.json';
+import hi from '../i18n/hi.json';
 import { getDefaultNotificationPrefs } from './communication';
+import { LANGUAGE_STORAGE_KEY } from './i18n';
+import { OPERATIONS_STORAGE_KEY } from './operations';
+import { ERROR_LOG_STORAGE_KEY, FAILED_LOGINS_STORAGE_KEY, USER_PREFS_STORAGE_KEY } from './reliability';
 import { DATASET_STORAGE_KEY } from './tasks';
 import {
   BACKUP_FORMAT_ID,
@@ -16,6 +21,7 @@ import {
   formatBytes,
   getHelpFaqItems,
   getHelpGuideSections,
+  KNOWN_STORAGE_KEYS,
   measureLocalStorageKeys,
   parseAndValidateBackupJson,
   serializeSystemBackup,
@@ -199,4 +205,39 @@ describe('system utilities (Phase F15)', () => {
       assert.equal(parsed.payload.notificationPrefs['Due soon'], false);
     }
   });
+
+  it('tracks all 17 dusad_taskpad LocalStorage keys uniquely with EN & HI translations', () => {
+    const keys = KNOWN_STORAGE_KEYS.map((k) => k.key);
+    assert.equal(keys.length, 17);
+    assert.equal(new Set(keys).size, 17);
+
+    const enKeys = en.systemData.keys as Record<string, { label: string; description: string }>;
+    const hiKeys = hi.systemData.keys as Record<string, { label: string; description: string }>;
+    for (const key of keys) {
+      assert.ok(enKeys[key]?.label, `Missing EN label for ${key}`);
+      assert.ok(enKeys[key]?.description, `Missing EN description for ${key}`);
+      assert.ok(hiKeys[key]?.label, `Missing HI label for ${key}`);
+      assert.ok(hiKeys[key]?.description, `Missing HI description for ${key}`);
+    }
+
+    const store = new Map<string, string>([
+      [OPERATIONS_STORAGE_KEY, '{}'],
+      [LANGUAGE_STORAGE_KEY, 'hi'],
+      [USER_PREFS_STORAGE_KEY, '{}'],
+      [FAILED_LOGINS_STORAGE_KEY, '[]'],
+      [ERROR_LOG_STORAGE_KEY, '[]'],
+    ]);
+    const snapshot = measureLocalStorageKeys({ getItem: (k) => store.get(k) ?? null });
+    assert.equal(snapshot.keys.length, 17);
+    assert.equal(snapshot.keys.filter((k) => k.present).length, 5);
+  });
+
+  it('rejects top-level JSON array payloads cleanly', () => {
+    const res = parseAndValidateBackupJson('[{"format":"dusad-taskpad-backup"}]');
+    assert.equal(res.ok, false);
+    if (!res.ok) {
+      assert.equal(res.error, 'Backup file must contain a JSON object.');
+    }
+  });
 });
+

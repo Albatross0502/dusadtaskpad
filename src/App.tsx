@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, X } from 'lucide-react';
 import { APP_NAVIGATION } from './constants/navigation';
 import { DEMO_USERS } from './constants/demoUsers';
@@ -19,9 +19,18 @@ import type {
 import { clearSession, loadSavedSession, saveSession } from './utils/auth';
 import { findEmployeeByDemoUserId, toIsoDate } from './utils/dashboard';
 import {
+  buildHistoryState,
+  closeTopModalBackCloser,
   findNavItemById,
+  formatRouteHash,
   getDefaultRouteForRole,
   getVisibleNavGroups,
+  hasOpenModalBackClosers,
+  isRouteAccessibleForRole,
+  parseHistoryState,
+  parseRouteHash,
+  resolveHistoryPopAction,
+  shouldPushHistoryEntry,
 } from './utils/navigation';
 import {
   applyAuditedTaskUpdate,
@@ -213,6 +222,36 @@ function resolveInitialUser(): DemoUser | null {
   return loadSavedSession();
 }
 
+function resolveInitialNavFromHash(user: DemoUser | null, dataset: DemoDataset): {
+  routeId: string;
+  taskId: string | null;
+  foundation: boolean;
+} {
+  const defaultRoute = user ? getDefaultRouteForRole(user.role) : 'dashboard-company';
+  if (!user || typeof window === 'undefined') {
+    return { routeId: defaultRoute, taskId: null, foundation: false };
+  }
+  const parsed = parseRouteHash(window.location.hash);
+  if (parsed.foundation) {
+    return { routeId: defaultRoute, taskId: null, foundation: true };
+  }
+  if (parsed.routeId) {
+    const groups = getVisibleNavGroups(APP_NAVIGATION, user.role);
+    if (isRouteAccessibleForRole(groups, parsed.routeId)) {
+      if (parsed.routeId === 'tasks-details') {
+        const exists = parsed.taskId && dataset.tasks.some((t) => t.id === parsed.taskId);
+        return {
+          routeId: exists ? 'tasks-details' : defaultRoute,
+          taskId: exists ? parsed.taskId : null,
+          foundation: false,
+        };
+      }
+      return { routeId: parsed.routeId, taskId: null, foundation: false };
+    }
+  }
+  return { routeId: defaultRoute, taskId: null, foundation: false };
+}
+
 const DASHBOARD_ROUTE_IDS = new Set([
   'dashboard-my',
   'dashboard-department',
@@ -312,15 +351,17 @@ interface FeedbackBanner {
   message: string;
 }
 
+interface PendingLeaveTarget {
+  routeId: string;
+  taskId: string | null;
+  foundation: boolean;
+  replace?: boolean;
+}
+
 export default function App() {
   const [initialUser] = useState<DemoUser | null>(() => resolveInitialUser());
   const [currentUser, setCurrentUser] = useState<DemoUser | null>(initialUser);
-  const [activeRouteId, setActiveRouteId] = useState<string>(() =>
-    initialUser ? getDefaultRouteForRole(initialUser.role) : 'dashboard-company'
-  );
-  const [lastTaskListRoute, setLastTaskListRoute] = useState<string>('tasks-all');
   const [sessionExpired, setSessionExpired] = useState(false);
-  const [viewingFoundation, setViewingFoundation] = useState(false);
 
   // Single browser-side demonstration dataset persisted to LocalStorage
   const todayIso = useMemo(() => toIsoDate(new Date()), []);
@@ -328,14 +369,20 @@ export default function App() {
     const saved = loadDatasetFromStorage();
     return saved ?? createDemoDataset(new Date());
   });
-  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+  const [initialNav] = useState(() => resolveInitialNavFromHash(initialUser, dataset));
+  const [activeRouteId, setActiveRouteId] = useState<string>(initialNav.routeId);
+  const [lastTaskListRoute, setLastTaskListRoute] = useState<string>(
+    initialUser?.role === 'employee' ? 'tasks-my' : 'tasks-all'
+  );
+  const [viewingFoundation, setViewingFoundation] = useState(initialNav.foundation);
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(initialNav.taskId);
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
   const [templatePrefill, setTemplatePrefill] = useState<{
     templateId: string;
     input: TaskFormInput;
   } | null>(null);
   const [taskFormDirty, setTaskFormDirty] = useState(false);
-  const [pendingLeaveRoute, setPendingLeaveRoute] = useState<string | null>(null);
+  const [pendingLeaveTarget, setPendingLeaveTarget] = useState<PendingLeaveTarget | null>(null);
   const [orgDepartmentFilter, setOrgDepartmentFilter] = useState<string>('All');
   const [notificationPrefs, setNotificationPrefs] = useState<NotificationPrefs>(() =>
     loadNotificationPrefs()
@@ -369,6 +416,23 @@ export default function App() {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [crossTabConflict, setCrossTabConflict] = useState(false);
   const { t } = useLanguage();
+  const historyIndexRef = useRef<number>(0);
+  const navSnapshotRef = useRef({
+    currentUser,
+    activeRouteId,
+    selectedTaskId,
+    viewingFoundation,
+    taskFormDirty,
+    visibleGroups: [] as ReturnType<typeof getVisibleNavGroups>,
+    lastTaskListRoute,
+  });
+  const historyBootstrappedRef = useRef(false);
+  const topModalCount =
+    Number(quickCreateOpen) +
+    Number(workloadHubOpen) +
+    Number(operationsHubOpen) +
+    Number(prefsOpen) +
+    Number(shortcutsOpen);
 
   function handleUpdateUserPrefs(next: UserPreferences) {
     setUserPrefs(next);
@@ -480,17 +544,257 @@ export default function App() {
     return `${todayIso} ${hh}:${mm}`;
   }
 
-  function performNavigate(routeId: string) {
-    if (TASK_LIST_ROUTE_IDS.has(routeId)) {
+  function syncBrowserHistory(
+    routeId: string,
+    options?: { taskId?: string | null; foundation?: boolean; replace?: boolean; modalGuard?: boolean }
+  ) {
+    if (typeof window === 'undefined') {
+      return;
+    }
+    const foundation = Boolean(options?.foundation);
+    const taskId = options?.taskId ?? null;
+    const hash = formatRouteHash(routeId, { taskId, foundation });
+    const shouldReplace = Boolean(options?.replace);
+    const nextIndex = shouldReplace ? historyIndexRef.current : historyIndexRef.current + 1;
+    const entry = buildHistoryState(routeId, nextIndex, {
+      taskId,
+      foundation,
+      modalGuard: options?.modalGuard,
+    });
+    try {
+      if (shouldReplace) {
+        window.history.replaceState(entry, '', hash);
+      } else {
+        window.history.pushState(entry, '', hash);
+      }
+      historyIndexRef.current = nextIndex;
+    } catch {
+      // Ignore history API errors in restricted sandbox frames
+    }
+  }
+
+  function clearBrowserHistoryHash() {
+    if (typeof window === 'undefined') {
+      return;
+    }
+    historyIndexRef.current = 0;
+    try {
+      const cleanUrl = `${window.location.pathname}${window.location.search}`;
+      window.history.replaceState(null, '', cleanUrl);
+    } catch {
+      // Ignore history API errors in restricted sandbox frames
+    }
+  }
+
+  // Keep live snapshot ref current for popstate event listener
+  useEffect(() => {
+    navSnapshotRef.current = {
+      currentUser,
+      activeRouteId,
+      selectedTaskId,
+      viewingFoundation,
+      taskFormDirty,
+      visibleGroups,
+      lastTaskListRoute,
+    };
+  }, [
+    currentUser,
+    activeRouteId,
+    selectedTaskId,
+    viewingFoundation,
+    taskFormDirty,
+    visibleGroups,
+    lastTaskListRoute,
+  ]);
+
+  // Seed initial history entry once authenticated on mount
+  useEffect(() => {
+    if (historyBootstrappedRef.current || typeof window === 'undefined') {
+      return;
+    }
+    historyBootstrappedRef.current = true;
+    if (currentUser) {
+      const existing = parseHistoryState(window.history.state);
+      historyIndexRef.current = existing ? existing.index : 0;
+      syncBrowserHistory(activeRouteId, {
+        taskId: activeRouteId === 'tasks-details' ? selectedTaskId : null,
+        foundation: viewingFoundation,
+        replace: true,
+      });
+    }
+  }, [currentUser, activeRouteId, selectedTaskId, viewingFoundation]);
+
+  // Push a single guard entry if a top-level modal opens on the root entry (index 0)
+  // so Android/browser Back closes the modal instead of exiting the app.
+  useEffect(() => {
+    if (typeof window === 'undefined' || !currentUser) {
+      return;
+    }
+    if (topModalCount > 0 && historyIndexRef.current === 0) {
+      syncBrowserHistory(activeRouteId, {
+        taskId: activeRouteId === 'tasks-details' ? selectedTaskId : null,
+        foundation: viewingFoundation,
+        modalGuard: true,
+      });
+    }
+  }, [topModalCount, currentUser, activeRouteId, selectedTaskId, viewingFoundation]);
+
+  // Handle browser & Android/mobile Back / Forward buttons
+  useEffect(() => {
+    if (typeof window === 'undefined') {
+      return;
+    }
+    const handlePopState = (event: PopStateEvent) => {
+      const snap = navSnapshotRef.current;
+      if (!snap.currentUser) {
+        return;
+      }
+
+      const poppedState = parseHistoryState(event.state);
+      const parsedHash = parseRouteHash(window.location.hash);
+      const fallbackRoute = getDefaultRouteForRole(snap.currentUser.role);
+      const target = poppedState
+        ? {
+            routeId: poppedState.routeId,
+            taskId: poppedState.taskId,
+            foundation: poppedState.foundation,
+          }
+        : {
+            routeId: parsedHash.routeId ?? fallbackRoute,
+            taskId: parsedHash.taskId,
+            foundation: parsedHash.foundation,
+          };
+
+      const prevIndex = historyIndexRef.current;
+      const decision = resolveHistoryPopAction({
+        hasOpenModal: hasOpenModalBackClosers(),
+        currentRouteId: snap.activeRouteId,
+        currentTaskId: snap.selectedTaskId,
+        currentFoundation: snap.viewingFoundation,
+        taskFormDirty: snap.taskFormDirty,
+        target,
+        visibleGroups: snap.visibleGroups,
+        fallbackRouteId: fallbackRoute,
+      });
+
+      if (decision.kind === 'close_modal') {
+        closeTopModalBackCloser();
+        // If we had popped off a modalGuard entry, stay on the underlying root entry.
+        // Otherwise restore the current route entry so user remains on the same screen.
+        if (poppedState && prevIndex > poppedState.index && prevIndex === 1 && poppedState.index === 0 && snap.activeRouteId === target.routeId && snap.viewingFoundation === target.foundation) {
+          historyIndexRef.current = poppedState.index;
+        } else {
+          syncBrowserHistory(snap.activeRouteId, {
+            taskId: snap.activeRouteId === 'tasks-details' ? snap.selectedTaskId : null,
+            foundation: snap.viewingFoundation,
+          });
+        }
+        return;
+      }
+
+      if (decision.kind === 'confirm_unsaved') {
+        // Keep the user on tasks-create while asking for confirmation
+        syncBrowserHistory(snap.activeRouteId, {
+          taskId: null,
+          foundation: false,
+        });
+        setPendingLeaveTarget({
+          routeId: decision.targetRouteId,
+          taskId: decision.targetTaskId,
+          foundation: decision.targetFoundation,
+          replace: true,
+        });
+        return;
+      }
+
+      historyIndexRef.current = poppedState ? poppedState.index : Math.max(0, historyIndexRef.current - 1);
+      setTaskFormDirty(false);
+      setEditingTaskId(null);
+      setTemplatePrefill(null);
+      setFeedback(null);
+      setViewingFoundation(decision.foundation);
+      if (!decision.foundation) {
+        if (TASK_LIST_ROUTE_IDS.has(decision.routeId)) {
+          setLastTaskListRoute(decision.routeId);
+        }
+        if (decision.routeId === 'tasks-details') {
+          setSelectedTaskId(decision.taskId);
+        }
+        setActiveRouteId(decision.routeId);
+      }
+      window.scrollTo({ top: 0 });
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  // Sync readable browser tab title with current screen
+  useEffect(() => {
+    if (typeof document === 'undefined') {
+      return;
+    }
+    if (!currentUser) {
+      document.title = 'DUSAD TASKPAD — Sign In';
+      return;
+    }
+    if (viewingFoundation) {
+      document.title = 'Foundation Archive — DUSAD TASKPAD';
+      return;
+    }
+    if (activeMatch) {
+      const taskPrefix =
+        activeMatch.item.id === 'tasks-details' && selectedTask ? `${selectedTask.id} · ` : '';
+      document.title = `${taskPrefix}${activeMatch.item.label} — DUSAD TASKPAD`;
+    }
+  }, [currentUser, viewingFoundation, activeMatch, selectedTask]);
+
+  function performNavigate(
+    routeId: string,
+    options?: { taskId?: string | null; replace?: boolean; foundation?: boolean }
+  ) {
+    const nextFoundation = Boolean(options?.foundation);
+    const nextTaskId =
+      routeId === 'tasks-details'
+        ? options?.taskId ?? selectedTaskId
+        : null;
+
+    if (!nextFoundation && TASK_LIST_ROUTE_IDS.has(routeId)) {
       setLastTaskListRoute(routeId);
     }
-    if (routeId === 'tasks-create') {
+    if (!nextFoundation && routeId === 'tasks-create') {
       setEditingTaskId(null);
       setTemplatePrefill(null);
     }
+    if (!nextFoundation && routeId === 'tasks-details' && options?.taskId !== undefined) {
+      setSelectedTaskId(options.taskId);
+    }
+    const shouldPush =
+      !options?.replace &&
+      shouldPushHistoryEntry(
+        {
+          routeId: activeRouteId,
+          taskId: activeRouteId === 'tasks-details' ? selectedTaskId : null,
+          foundation: viewingFoundation,
+        },
+        {
+          routeId,
+          taskId: nextTaskId,
+          foundation: nextFoundation,
+        }
+      );
+
     setTaskFormDirty(false);
     setFeedback(null);
-    setActiveRouteId(routeId);
+    setViewingFoundation(nextFoundation);
+    if (!nextFoundation) {
+      setActiveRouteId(routeId);
+    }
+    syncBrowserHistory(routeId, {
+      taskId: nextTaskId,
+      foundation: nextFoundation,
+      replace: options?.replace || !shouldPush,
+    });
     if (typeof window !== 'undefined') {
       window.scrollTo({ top: 0 });
     }
@@ -498,14 +802,35 @@ export default function App() {
 
   function handleNavigate(routeId: string) {
     if (
+      !viewingFoundation &&
       activeRouteId === 'tasks-create' &&
       taskFormDirty &&
       routeId !== 'tasks-create'
     ) {
-      setPendingLeaveRoute(routeId);
+      setPendingLeaveTarget({ routeId, taskId: null, foundation: false });
       return;
     }
     performNavigate(routeId);
+  }
+
+  function handleOpenFoundation() {
+    if (
+      !viewingFoundation &&
+      activeRouteId === 'tasks-create' &&
+      taskFormDirty
+    ) {
+      setPendingLeaveTarget({ routeId: activeRouteId, taskId: null, foundation: true });
+      return;
+    }
+    performNavigate(activeRouteId, { foundation: true });
+  }
+
+  function handleGoBack(fallbackRouteId: string) {
+    if (typeof window !== 'undefined' && historyIndexRef.current > 0) {
+      window.history.back();
+      return;
+    }
+    performNavigate(fallbackRouteId, { replace: true });
   }
 
   function resetUserScopedState(nextRole?: DemoUser['role']) {
@@ -513,7 +838,7 @@ export default function App() {
     setEditingTaskId(null);
     setTemplatePrefill(null);
     setTaskFormDirty(false);
-    setPendingLeaveRoute(null);
+    setPendingLeaveTarget(null);
     setOrgDepartmentFilter('All');
     setLastTaskListRoute(nextRole === 'employee' ? 'tasks-my' : 'tasks-all');
     setViewingFoundation(false);
@@ -524,19 +849,25 @@ export default function App() {
   }
 
   function handleLoginSuccess(user: DemoUser, rememberMe: boolean) {
+    const defaultRoute = getDefaultRouteForRole(user.role);
     saveSession(user, rememberMe);
     setSessionExpired(false);
     setCurrentUser(user);
-    setActiveRouteId(getDefaultRouteForRole(user.role));
+    setActiveRouteId(defaultRoute);
     resetUserScopedState(user.role);
+    historyIndexRef.current = 0;
+    syncBrowserHistory(defaultRoute, { taskId: null, foundation: false, replace: true });
   }
 
   function handleSwitchUser(user: DemoUser) {
     const remembered = loadSavedSession() !== null;
+    const defaultRoute = getDefaultRouteForRole(user.role);
     saveSession(user, remembered);
     setCurrentUser(user);
-    setActiveRouteId(getDefaultRouteForRole(user.role));
+    setActiveRouteId(defaultRoute);
     resetUserScopedState(user.role);
+    historyIndexRef.current = 0;
+    syncBrowserHistory(defaultRoute, { taskId: null, foundation: false, replace: true });
   }
 
   function handleSignOut() {
@@ -544,6 +875,7 @@ export default function App() {
     setSessionExpired(false);
     setCurrentUser(null);
     resetUserScopedState();
+    clearBrowserHistoryHash();
   }
 
   function handleSimulateSessionExpiry() {
@@ -551,18 +883,16 @@ export default function App() {
     setSessionExpired(true);
     setCurrentUser(null);
     resetUserScopedState();
+    clearBrowserHistoryHash();
   }
 
   function handleOpenCreateTask() {
-    setEditingTaskId(null);
-    setTemplatePrefill(null);
-    setActiveRouteId('tasks-create');
+    performNavigate('tasks-create');
   }
 
   function handleViewTask(task: TaskRecord) {
-    setSelectedTaskId(task.id);
-    setActiveRouteId('tasks-details');
     handleUpdateUserPrefs(recordRecentlyViewedTask(userPrefs, task.id));
+    performNavigate('tasks-details', { taskId: task.id });
   }
 
   // Global keyboard shortcuts (paused while typing in form controls or when disabled)
@@ -640,7 +970,9 @@ export default function App() {
     setTemplatePrefill(null);
     setEditingTaskId(task.id);
     setTaskFormDirty(false);
+    setViewingFoundation(false);
     setActiveRouteId('tasks-create');
+    syncBrowserHistory('tasks-create', { taskId: null, foundation: false });
   }
 
   function handleDuplicateTask(task: TaskRecord) {
@@ -664,7 +996,9 @@ export default function App() {
       `Duplicated ${task.id} as ${duplicatedTask.id} with clean history.`
     );
     setSelectedTaskId(duplicatedTask.id);
+    setViewingFoundation(false);
     setActiveRouteId('tasks-details');
+    syncBrowserHistory('tasks-details', { taskId: duplicatedTask.id, foundation: false });
   }
 
   function handleSaveTask(
@@ -711,7 +1045,9 @@ export default function App() {
       setTaskFormDirty(false);
       setSelectedTaskId(existing.id);
       setEditingTaskId(null);
+      setViewingFoundation(false);
       setActiveRouteId('tasks-details');
+      syncBrowserHistory('tasks-details', { taskId: existing.id, foundation: false, replace: true });
       return;
     }
 
@@ -759,9 +1095,10 @@ export default function App() {
         ? `Created ${created.length} individual tasks (${createdIds}).`
         : `Created task ${created[0].id}.`
     );
-    setActiveRouteId(
-      currentUser.role === 'employee' ? 'tasks-my' : 'tasks-all'
-    );
+    const targetListRoute = currentUser.role === 'employee' ? 'tasks-my' : 'tasks-all';
+    setViewingFoundation(false);
+    setActiveRouteId(targetListRoute);
+    syncBrowserHistory(targetListRoute, { taskId: null, foundation: false, replace: true });
   }
 
   function handleQuickCreateSubmit(payload: QuickCreatePayload) {
@@ -817,7 +1154,9 @@ export default function App() {
     };
     persistDataset(next, `Quick-created task ${stamped.id}.`);
     setSelectedTaskId(stamped.id);
+    setViewingFoundation(false);
     setActiveRouteId('tasks-details');
+    syncBrowserHistory('tasks-details', { taskId: stamped.id, foundation: false });
   }
 
   function handleQuickCreateOpenFullForm(prefill: Partial<QuickCreatePayload>) {
@@ -851,7 +1190,9 @@ export default function App() {
         dependsOnTaskIds: [],
       },
     });
+    setViewingFoundation(false);
     setActiveRouteId('tasks-create');
+    syncBrowserHistory('tasks-create', { taskId: null, foundation: false });
   }
 
   function handleBulkTaskAction(selectedIds: string[], action: BulkTaskAction) {
@@ -1221,10 +1562,11 @@ export default function App() {
     };
     persistDataset(next, `Deleted task ${task.id}.`);
     if (selectedTaskId === task.id) {
+      const targetListRoute =
+        currentUser.role === 'employee' ? 'tasks-my' : lastTaskListRoute;
       setSelectedTaskId(null);
-      setActiveRouteId(
-        currentUser.role === 'employee' ? 'tasks-my' : lastTaskListRoute
-      );
+      setActiveRouteId(targetListRoute);
+      syncBrowserHistory(targetListRoute, { taskId: null, foundation: false, replace: true });
     }
   }
 
@@ -1793,7 +2135,9 @@ export default function App() {
     setTemplatePrefill({ templateId: template.id, input: prefillInput });
     setTaskFormDirty(false);
     setFeedback(null);
+    setViewingFoundation(false);
     setActiveRouteId('tasks-create');
+    syncBrowserHistory('tasks-create', { taskId: null, foundation: false });
   }
 
   function handleSaveEmployee(input: EmployeeFormInput, editingId?: string | null): boolean {
@@ -2216,7 +2560,9 @@ export default function App() {
       saveDatasetToStorage(next);
     }
     setSelectedTaskId(target.id);
+    setViewingFoundation(false);
     setActiveRouteId('tasks-details');
+    syncBrowserHistory('tasks-details', { taskId: target.id, foundation: false });
   }
 
   function handleScanDueAlerts() {
@@ -2530,7 +2876,17 @@ export default function App() {
   }
 
   if (viewingFoundation) {
-    return <FoundationArchive onBack={() => setViewingFoundation(false)} />;
+    return (
+      <FoundationArchive
+        onBack={() => {
+          if (typeof window !== 'undefined' && historyIndexRef.current > 0) {
+            window.history.back();
+            return;
+          }
+          performNavigate(activeRouteId, { replace: true, foundation: false });
+        }}
+      />
+    );
   }
 
   const routeId = activeMatch.item.id;
@@ -2576,6 +2932,9 @@ export default function App() {
       visibleGroups={visibleGroups}
       activeGroup={activeMatch.group}
       activeItem={activeMatch.item}
+      activeTitleOverride={
+        routeId === 'tasks-create' && editingTask ? t('tasks.form.editTitle') : undefined
+      }
       notifications={userNotifications}
       unreadNotificationCount={unreadNotificationCount}
       pendingApprovalCount={pendingApprovalCount}
@@ -2587,7 +2946,7 @@ export default function App() {
       onSwitchUser={handleSwitchUser}
       onSignOut={handleSignOut}
       onSimulateSessionExpiry={handleSimulateSessionExpiry}
-      onOpenFoundation={() => setViewingFoundation(true)}
+      onOpenFoundation={handleOpenFoundation}
       searchableTasks={getAuthorisedTasksForRole(dataset.tasks, currentUser.role, activeEmployee)}
       searchableEmployees={dataset.employees}
       searchableDepartments={dataset.departments}
@@ -2689,7 +3048,7 @@ export default function App() {
             setEditingTaskId(null);
             setTemplatePrefill(null);
             setTaskFormDirty(false);
-            setActiveRouteId(fallbackListRoute);
+            handleGoBack(fallbackListRoute);
           }}
         />
       ) : routeId === 'tasks-details' ? (
@@ -2713,7 +3072,7 @@ export default function App() {
           allowMultiLevelApproval={systemSettings.allowMultiLevelApproval}
           requireReturnReason={systemSettings.requireReturnReason}
           onSelectTask={handleViewTask}
-          onBack={() => setActiveRouteId(fallbackListRoute)}
+          onBack={() => handleGoBack(fallbackListRoute)}
           onEdit={handleEditTask}
           onDuplicate={handleDuplicateTask}
           onDelete={handleDeleteTask}
@@ -3040,7 +3399,7 @@ export default function App() {
       ) : routeId === 'system-help' ? (
         <SystemHelpView
           onNavigate={handleNavigate}
-          onOpenFoundation={() => setViewingFoundation(true)}
+          onOpenFoundation={handleOpenFoundation}
           onOpenPreferences={() => setPrefsOpen(true)}
           onOpenShortcuts={() => setShortcutsOpen(true)}
         />
@@ -3069,25 +3428,29 @@ export default function App() {
           group={activeMatch.group}
           item={activeMatch.item}
           onNavigate={handleNavigate}
-          onOpenFoundation={() => setViewingFoundation(true)}
+          onOpenFoundation={handleOpenFoundation}
         />
       )}
 
       <ConfirmDialog
-        open={Boolean(pendingLeaveRoute)}
+        open={Boolean(pendingLeaveTarget)}
         title="Discard Unsaved Changes?"
         description="You have unsaved changes in the task form. Leaving this screen will discard those edits."
         confirmLabel="Discard Changes"
         cancelLabel="Keep Editing"
         tone="warning"
         onConfirm={() => {
-          const target = pendingLeaveRoute;
-          setPendingLeaveRoute(null);
+          const target = pendingLeaveTarget;
+          setPendingLeaveTarget(null);
           if (target) {
-            performNavigate(target);
+            performNavigate(target.routeId, {
+              taskId: target.taskId,
+              foundation: target.foundation,
+              replace: target.replace,
+            });
           }
         }}
-        onClose={() => setPendingLeaveRoute(null)}
+        onClose={() => setPendingLeaveTarget(null)}
       />
 
       <QuickCreateModal
@@ -3127,6 +3490,7 @@ export default function App() {
         timestamp={formatNowStamp()}
         currentUserId={currentUser.id}
         currentUserName={activeEmployee?.name ?? currentUser.name}
+        currentUserDepartmentId={activeEmployee?.departmentId}
         canManageOps={canManageOpsNow}
         onClose={() => setOperationsHubOpen(false)}
         onUpdateOperations={handleUpdateOperations}

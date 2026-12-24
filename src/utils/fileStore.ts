@@ -36,7 +36,15 @@ function openFileDb(): Promise<IDBDatabase> {
         db.createObjectStore(STORE_NAME, { keyPath: 'id' });
       }
     };
-    request.onsuccess = () => resolve(request.result);
+    request.onsuccess = () => {
+      const db = request.result;
+      db.onversionchange = () => {
+        db.close();
+      };
+      resolve(db);
+    };
+    request.onblocked = () =>
+      reject(new Error('IndexedDB upgrade is blocked by another open browser tab.'));
     request.onerror = () => reject(request.error ?? new Error('Failed to open IndexedDB.'));
   });
 }

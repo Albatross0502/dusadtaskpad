@@ -411,7 +411,9 @@ export function computeCompanyPerformanceBreakdown(
 }
 
 function escapeCsvCell(value: string | number): string {
-  const str = String(value);
+  const raw = String(value);
+  const str =
+    typeof value === 'string' && /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
   if (/[",\n\r]/.test(str)) {
     return `"${str.replace(/"/g, '""')}"`;
   }

@@ -1,0 +1,1034 @@
+# DUSAD TASKPAD — SUPER MASTER FRONTEND REPAIR & COMPLETION MASTER PROMPT
+
+## 1. YOUR ROLE
+
+Act as a Senior Software Architect, Senior React Developer, TypeScript Engineer, UI/UX Engineer, Mobile Web/PWA Specialist, QA Automation Engineer and Frontend Security Reviewer.
+
+You are responsible for auditing, repairing, completing and stabilising the EXISTING DUSAD TASKPAD application.
+
+You are NOT authorised to recreate the application from scratch.
+
+Your job is to make the existing frontend as complete, reliable, understandable, maintainable and ready for future backend integration as reasonably possible.
+
+## 2. PROJECT SOURCE FILES
+
+You will receive:
+
+1. Existing DUSAD TASKPAD frontend ZIP.
+2. FRONTEND_MASTER_SPEC.md.
+3. Original 372-page master specification, where available.
+4. Approved additional requirements and subsequent corrections.
+
+Before making changes, inspect every relevant source file and understand the existing architecture.
+
+Use the following priority:
+
+- Latest explicitly approved user requirements.
+- Approved additions and corrections.
+- Original master specification.
+- Existing implementation and design decisions.
+
+Never silently discard an existing requirement.
+
+## 3. ABSOLUTE PROJECT RULES
+
+These rules apply to every phase.
+
+### A. Preserve the existing project
+
+- Work inside the existing project.
+- Preserve its React and TypeScript architecture unless a documented technical reason requires a change.
+- Preserve all existing modules, routes, screens, components and features.
+- Preserve existing design tokens, styling conventions and reusable components wherever possible.
+- Preserve existing working business logic.
+- Preserve existing LocalStorage and IndexedDB compatibility.
+- Preserve existing task records, employee records, settings, history and demo data.
+- Do not reset user data.
+- Do not remove existing navigation items.
+- Do not remove existing options simply because they are difficult to repair.
+
+### B. File preservation
+
+- Do not delete existing files.
+- Do not rename existing files unnecessarily.
+- Do not replace entire files when a small targeted change is sufficient.
+- Do not overwrite existing working logic with simplified placeholder code.
+- Do not create duplicate components for functionality that already exists.
+- Keep the existing folder structure.
+- Add new files only when technically necessary.
+- Maintain existing import paths where possible.
+- Do not leave abandoned experimental files.
+
+If a file genuinely needs restructuring, explain why and preserve all its existing responsibilities.
+
+### C. Frontend-only restriction
+
+This project is currently FRONTEND ONLY.
+
+Do not implement:
+
+- Google Apps Script backend.
+- Google Sheets database connections.
+- Google Drive integration.
+- Real Gmail delivery.
+- Real WhatsApp delivery.
+- Real AI API integration.
+- Provider credentials.
+- Production authentication servers.
+- Cloud database or server-side services.
+
+However, prepare the frontend for future integration through:
+
+- Consistent data models.
+- API-ready service interfaces.
+- Clear loading, success, empty and error states.
+- Validation contracts.
+- Notification delivery states.
+- Integration placeholders.
+- Proper separation of UI and business logic.
+
+Never show a simulated operation as a real successful backend operation.
+
+### D. No unnecessary redesign
+
+Improve usability and consistency without changing the identity of DUSAD TASKPAD.
+
+Do not randomly change colours, layouts, typography, spacing, sidebar structure or dashboard arrangements.
+
+Only make visual changes where they solve a verified usability, accessibility, responsiveness or consistency problem.
+
+---
+
+# PHASE 0 — COMPLETE SOURCE AUDIT AND BASELINE
+
+Do not begin modifications immediately.
+
+First inspect:
+
+1. Entire folder structure.
+2. Every TSX and TS file.
+3. All reusable components.
+4. All navigation definitions.
+5. All routes and route-related state.
+6. All modals and drawers.
+7. All buttons and click handlers.
+8. All forms and validation.
+9. All dropdowns and selectors.
+10. All tables, reports and exports.
+11. All language dictionaries.
+12. All LocalStorage and IndexedDB logic.
+13. All utilities and tests.
+14. All existing documentation.
+15. Existing build and test configuration.
+
+Create a complete inventory of:
+
+- 13 navigation groups.
+- 51 documented child routes.
+- All six demonstration roles.
+- All application modules.
+- All interactive controls.
+- All existing workflows.
+
+Inspect every button, including buttons inside:
+
+- Dashboards.
+- Task creation.
+- Task details.
+- Approval screens.
+- Employee directory.
+- Departments.
+- Reports.
+- Settings.
+- Notifications.
+- OPS.
+- AI Studio.
+- Reliability.
+- Administration.
+
+For each control record:
+
+| Field | Required information |
+|---|---|
+| Screen | Where it appears |
+| Control | Button or option name |
+| Intended behaviour | What it should do |
+| Current behaviour | What it actually does |
+| Status | Working / Partial / Broken / Missing |
+| Required repair | Exact action |
+
+Run the existing tests and establish a baseline.
+
+Check whether the normal TypeScript check, lint and production build work.
+
+Do not claim that a test passed unless it was actually executed.
+
+### Phase 0 deliverables
+
+- Complete source inventory.
+- Feature and route inventory.
+- Button and interaction audit.
+- Existing bug report.
+- Build and test baseline.
+- Data-preservation assessment.
+- Prioritised repair list.
+
+Do not modify application code in this phase.
+
+STOP and report findings.
+
+---
+
+# PHASE 1 — CENTRAL NAVIGATION AND BACK BUTTON REPAIR
+
+This is the first priority.
+
+## Objective
+
+When users navigate backwards, they must return to the actual previous application screen instead of accidentally exiting the application.
+
+Support:
+
+- Android phones.
+- iPhones.
+- Desktop browsers.
+- Tablets.
+- Installed PWAs, where supported.
+
+## Required implementation
+
+Inspect the existing navigation system.
+
+The current project uses active route state to switch between screens. Integrate browser navigation history with the existing navigation architecture.
+
+Do not create a second independent navigation system.
+
+Use one central navigation manager.
+
+### Requirements
+
+1. Every genuine screen navigation must update browser history appropriately.
+2. Browser Back must return to the previous application screen.
+3. Browser Forward must restore the next application screen.
+4. Android system Back must navigate to the previous screen.
+5. Android browser back gestures must work through browser history.
+6. iPhone Safari back gestures must work wherever supported by the browser.
+7. Installed iPhone PWA must have an in-app Back fallback.
+8. Desktop Back and Forward must work.
+9. Direct navigation to a supported screen must work.
+10. Refreshing a supported screen must not unnecessarily lose navigation state.
+11. Switching roles must not expose unauthorised screens.
+12. Repeated navigation must not create duplicate history entries.
+13. Opening a modal must not accidentally change the underlying screen.
+14. When a modal is open, Back should close the modal first where appropriate.
+15. When a form contains unsaved changes, protect the user's work.
+16. Dashboard navigation must not produce an endless Back loop.
+17. Search results and deep links must preserve sensible navigation behaviour.
+18. Invalid routes must return to a safe application screen.
+
+### Important mobile behaviour
+
+Do not create a custom edge-swipe listener that conflicts with iOS native navigation.
+
+Prefer browser-native navigation history.
+
+Provide a consistent visible Back control where appropriate.
+
+Use browser history and React route state together without creating synchronisation loops.
+
+### Acceptance tests
+
+- Open Dashboard → Employees → Employee Details.
+- Press Android Back: Employee Details → Employees.
+- Press Back again: Employees → Dashboard.
+- Test the same sequence with browser Back on desktop.
+- Test browser Forward.
+- Open a modal and press Back.
+- Enter task information and navigate backwards.
+- Switch demonstration roles.
+- Open a direct URL and refresh.
+
+All expected behaviours must be tested.
+
+---
+
+# PHASE 2 — COMPLETE HINDI LANGUAGE SIMPLIFICATION
+
+## Objective
+
+Replace difficult, overly formal and unnatural Hindi with simple everyday Hindi.
+
+The application must be understandable to ordinary employees, managers and administrative staff.
+
+## Language rules
+
+1. Use natural conversational Hindi.
+2. Avoid excessively Sanskritised vocabulary.
+3. Keep sentences short.
+4. Prefer familiar workplace terminology.
+5. Preserve clear professional meaning.
+6. Do not translate technical abbreviations unnecessarily.
+7. Maintain consistent terminology throughout the website.
+8. Avoid inconsistent Hindi and English translations of the same option.
+
+### Example translations
+
+| Difficult Hindi | Preferred Hindi |
+|---|---|
+| इंटेलिजेंस | काम की जानकारी |
+| पूर्वावलोकन | पहले देखें |
+| अतिदेय | समय निकल चुका |
+| अवरुद्ध | रुका हुआ |
+| कार्यकारी सारांश | काम की मुख्य जानकारी |
+| गंभीरता | जरूरी स्तर |
+| घोषणा प्रकाशित करें | घोषणा भेजें |
+| विलंब दर्ज करें | देरी का कारण लिखें |
+| स्वीकृतियाँ | मंजूरी |
+| पुनः आवंटित करें | दोबारा सौंपें |
+| कार्य निष्पादन | काम पूरा करना |
+
+These are examples, not permission to mechanically replace words without checking context.
+
+## Complete translation coverage
+
+Check:
+
+- Login.
+- Dashboard.
+- Sidebar.
+- Header.
+- Breadcrumbs.
+- Task creation.
+- Task details.
+- Task discussions.
+- Approvals.
+- Employee directory.
+- Departments.
+- Reports.
+- Performance.
+- Notifications.
+- Settings.
+- Admin controls.
+- OPS.
+- AI Studio.
+- Reliability.
+- Errors.
+- Empty states.
+- Confirmation messages.
+- Validation messages.
+- Dynamic summaries.
+- Tooltips.
+- Printouts and export labels.
+
+### Dynamic Hindi
+
+All dynamically generated messages must respect the selected language.
+
+Examples:
+
+- Overdue task messages.
+- Performance insights.
+- AI summaries.
+- Meeting-to-task messages.
+- Notification descriptions.
+- Error messages.
+
+### Hindi AI/parser compatibility
+
+The meeting-to-task and priority detection logic must recognise common Hindi terms.
+
+Examples:
+
+- जरूरी.
+- तुरंत.
+- आज.
+- कल.
+- जल्दी.
+- उच्च प्राथमिकता.
+- बहुत जरूरी.
+
+Do not break English keyword recognition.
+
+### Language switching
+
+Preserve:
+
+- Current route.
+- Open form.
+- Entered form data.
+- Current session.
+- Modal state where appropriate.
+- Scroll position.
+
+Switch language without a page reload.
+
+Use the existing language dictionary architecture.
+
+Verify translation key consistency and missing keys.
+
+---
+
+# PHASE 3 — OPS MODULE COMPLETION
+
+## Objective
+
+Make Operations understandable and usable for normal employees and management.
+
+Do not remove existing OPS tabs.
+
+Existing tabs:
+
+1. Daily Planner.
+2. Intelligence.
+3. Announcements.
+4. Policies.
+5. Objectives.
+6. SLA & Rules.
+7. Employee Timeline.
+8. AI Studio.
+
+## Required work
+
+### Daily Planner
+
+- Explain overdue, today's, upcoming and blocked tasks.
+- Provide clear task links.
+- Ensure task counts match the actual local dataset.
+- Provide meaningful empty states.
+- Make filters functional.
+
+### Intelligence
+
+- Explain each identified bottleneck.
+- Show the reason for each risk.
+- Identify the relevant task or department.
+- Distinguish calculated findings from AI-generated findings.
+- Avoid fabricated recommendations.
+
+### Announcements
+
+- Validate announcement creation.
+- Check department visibility.
+- Support preview and editing where authorised.
+- Display publication status accurately.
+
+### Policies
+
+- Display policy information.
+- Provide acknowledgement actions.
+- Record demonstration acknowledgement states.
+- Show acknowledgement history.
+- Clearly label local-only storage.
+
+### Objectives
+
+- Allow authorised users to manage objectives.
+- Display progress accurately.
+- Explain progress calculation.
+- Handle empty and completed objectives.
+
+### SLA & Rules
+
+- Explain SLA in simple language.
+- Show target time and actual status.
+- Display rule triggers.
+- Distinguish simulated rules from automated server execution.
+
+### Employee Timeline
+
+- Display chronological activities.
+- Include task creation, assignment, updates, submission and approval where available.
+- Provide employee and date filters.
+- Avoid inventing missing historical events.
+
+### OPS general improvements
+
+- Add contextual explanations.
+- Add beginner-friendly instructions.
+- Improve empty states.
+- Improve mobile usability.
+- Verify every tab and action.
+- Do not create fake success messages.
+
+---
+
+# PHASE 4 — AI STUDIO COMPLETION
+
+## Objective
+
+Make the existing AI interface understandable, useful and technically honest.
+
+The current application contains local/deterministic AI-style demonstrations.
+
+Do not falsely advertise them as connected to a real AI model.
+
+## 1. Ask TASKPAD
+
+- Explain what the feature does.
+- Explain what data it can access.
+- Respect the current user's permitted data scope.
+- Display understandable answers.
+- Support English and simple Hindi.
+- Handle empty questions.
+- Handle unsupported requests.
+- Display a clear local demonstration label.
+
+## 2. Voice-to-Task
+
+- Explain microphone permissions.
+- Check browser speech recognition support.
+- Provide graceful fallback.
+- Preserve recognised text.
+- Allow users to edit before creating a task.
+- Support Hindi and English where the browser supports them.
+- Properly clean up speech recognition when closing the modal.
+- Prevent duplicate recognition sessions.
+
+Never pretend voice recognition works when the browser does not support it.
+
+## 3. Meeting-to-Task
+
+- Accept meeting notes.
+- Identify possible tasks.
+- Identify possible deadlines and priorities.
+- Support English and Hindi.
+- Allow editing before task creation.
+- Allow selected tasks to be sent to the existing task creation workflow.
+- Do not automatically assign or approve tasks.
+- Clearly identify uncertain interpretations.
+
+## 4. Performance Insights
+
+- Use existing local performance records.
+- Explain how each figure is calculated.
+- Distinguish actual recorded figures from estimates.
+- Avoid unsupported employee rankings.
+- Avoid misleading productivity claims.
+
+## 5. Executive Report Summary
+
+- Summarise actual filtered report information.
+- Support English and Hindi.
+- Display the reporting period.
+- Identify data limitations.
+- Never invent missing totals.
+
+## 6. Task Description Assistant
+
+Where missing from the existing implementation, complete the frontend interface for:
+
+- Improving task titles.
+- Improving task descriptions.
+- Suggesting checklists.
+- Suggesting clearer instructions.
+
+Keep all output editable and subject to user approval.
+
+## AI safety rules
+
+AI must never independently:
+
+- Approve tasks.
+- Reject tasks.
+- Close tasks.
+- Change permissions.
+- Change employee roles.
+- Make unauthorised assignments.
+- Modify permanent company settings.
+
+All important outputs must be reviewed by an authorised person.
+
+### Future integration readiness
+
+Create clear frontend service boundaries for future AI integration.
+
+Do not connect an actual AI API in this phase.
+
+---
+
+# PHASE 5 — REMAINING FRONTEND REQUIREMENT COMPLETION
+
+Compare the existing application against the complete master specification.
+
+Do not assume a feature is complete merely because its menu item exists.
+
+Check actual workflows.
+
+Complete or repair any missing frontend requirements.
+
+## Task management
+
+- Quick task creation.
+- Drafts and autosave.
+- Duplicate submission prevention.
+- Task templates.
+- Bulk operations.
+- Dependencies.
+- Subtasks and checklists.
+- Task handover.
+- Deadline extension requests.
+- Task duplication.
+- Task discussion and mentions.
+- Saved filters.
+- Global search.
+- Workload management.
+- Escalation interfaces.
+- Daily summaries.
+- Offline draft protection and future sync-state UI.
+
+## Organisation and permissions
+
+- 30 department master entries.
+- Sub-department management.
+- Director/Admin distinction.
+- Manager and Team Leader scopes.
+- Employee-level permissions.
+- Cross-department assignment settings.
+- Restriction and reactivation.
+- Historical record preservation.
+
+Never delete existing department records.
+
+Never silently merge similarly named departments.
+
+## Notifications
+
+Complete the frontend for:
+
+- Notification Centre.
+- Gmail settings.
+- WhatsApp settings.
+- Event preferences.
+- Channel preferences.
+- Template preview.
+- Test notification simulation.
+- Delivery history.
+- Failed delivery state.
+- Retry state.
+- Manager escalation.
+- Consent and contact verification indicators.
+
+No real messages may be sent.
+
+## Reports and exports
+
+Verify:
+
+- All tasks.
+- Employee reports.
+- Department reports.
+- Daily reports.
+- Weekly reports.
+- Monthly reports.
+- Overdue reports.
+- Pending approval reports.
+- Completed reports.
+- Closed But Incomplete reports.
+- Performance reports.
+- Activity reports.
+- Task history.
+
+Ensure displayed data, CSV exports and printouts use the same filters.
+
+## Reliability and administration
+
+Complete the frontend interfaces for:
+
+- Backup and restore.
+- System health.
+- Error reporting.
+- Activity logs.
+- Login history demonstration.
+- Concurrent-edit conflict states.
+- Attachment permissions.
+- Data migration.
+- Scheduled automation status.
+
+Do not represent browser-only functionality as secure production infrastructure.
+
+---
+
+# PHASE 6 — APPROVED DECEMBER 23 REQUIREMENTS VERIFICATION
+
+These requirements are mandatory and must not regress.
+
+## Custom date filters
+
+- Support multiple date ranges.
+- Support individual dates.
+- Combine selections using OR logic.
+- Apply filters consistently to reports and corresponding print/export outputs.
+- Validate incomplete and invalid ranges.
+- Preserve existing filter behaviour.
+
+## Department restrictions
+
+- Admin and Director can add departments and sub-departments.
+- They can restrict and reactivate entries.
+- Never permanently delete historical department records.
+- Restricted departments cannot be selected for new assignments where applicable.
+- Existing historical records remain visible.
+
+## Closed But Incomplete
+
+Use the exact status:
+
+`Closed But Incomplete`
+
+It must remain separate from Completed.
+
+Verify its presence in:
+
+- Task details.
+- Status board.
+- Calendar.
+- Approval screens.
+- Reports.
+- CSV exports.
+- Printouts.
+
+## Task editing
+
+Authorised users must be able to edit:
+
+- Title.
+- Description.
+- Priority.
+- Due date.
+- Department.
+- Sub-department.
+- Assigned members.
+
+Record changed field names in task history.
+
+## Closure attribution
+
+Whenever a task is closed as Completed or Closed But Incomplete, record:
+
+- Closing user ID.
+- Closing user name.
+- Closure timestamp.
+
+Display this information in task details, activity/history, reports, exports and printouts.
+
+Never invent missing legacy closure information.
+
+---
+
+# PHASE 7 — COMPLETE BUTTON, FORM AND WORKFLOW TESTING
+
+This phase is compulsory.
+
+Test every interactive control.
+
+A button is not working simply because it can be clicked.
+
+It must perform its intended action.
+
+## Button testing
+
+For every button verify:
+
+1. Is it visible?
+2. Is it enabled correctly?
+3. Does it perform the intended action?
+4. Does it update the correct state?
+5. Does it display confirmation?
+6. Does it handle errors?
+7. Does it respect user permissions?
+8. Does it behave correctly on mobile?
+9. Does it preserve existing data?
+10. Does it behave correctly after navigating away and returning?
+
+## Dropdown testing
+
+Check:
+
+- Opening.
+- Closing.
+- Selection.
+- Search.
+- Clear.
+- Disabled options.
+- Restricted entries.
+- Long lists.
+- Mobile interaction.
+- Keyboard accessibility.
+- Selected-value persistence.
+
+## Form testing
+
+Check:
+
+- Required fields.
+- Invalid data.
+- Missing values.
+- Date validation.
+- Deadline validation.
+- Duplicate submissions.
+- Cancel behaviour.
+- Save behaviour.
+- Unsaved changes.
+- Editing existing records.
+- Hindi and English input.
+
+## Workflow testing
+
+Test complete journeys, not isolated buttons.
+
+Examples:
+
+Create Task → Assign Employee → Start Task → Update → Submit → Review → Approve → Completed.
+
+Create Task → Submit → Return → Update → Resubmit → Approve.
+
+Create Task → Close But Incomplete → Record Reason → Verify Closer.
+
+Create Department → Add Sub-Department → Assign Task → Restrict Sub-Department → Verify Historical Records.
+
+Test all six demonstration roles with appropriate access restrictions.
+
+---
+
+# PHASE 8 — RESPONSIVE DESIGN AND DEVICE TESTING
+
+Test the actual interface at:
+
+- Android small-screen sizes.
+- Android large-screen sizes.
+- iPhone small-screen sizes.
+- iPhone large-screen sizes.
+- Tablet portrait.
+- Tablet landscape.
+- Desktop.
+- Large desktop.
+
+Check:
+
+- No horizontal overflow.
+- No clipped buttons.
+- No overlapping dialogs.
+- No broken tables.
+- No inaccessible dropdowns.
+- No keyboard covering important inputs.
+- No broken sticky headers.
+- No incorrect sidebar behaviour.
+- No inaccessible modal close buttons.
+- No accidental page refresh or app exit.
+
+Test native browser navigation and installed PWA behaviour where supported.
+
+Do not claim physical-device testing if only browser emulation was used.
+
+---
+
+# PHASE 9 — DATA SAFETY AND CODE QUALITY
+
+Inspect:
+
+- React state management.
+- TypeScript errors.
+- Invalid imports.
+- Unused code.
+- Broken dependencies.
+- Event listener cleanup.
+- Memory leaks.
+- Duplicate event handlers.
+- Infinite render loops.
+- Unsafe LocalStorage parsing.
+- IndexedDB failures.
+- Date and timezone inconsistencies.
+- Invalid calculations.
+- Stale state.
+- Race conditions.
+- Modal cleanup.
+- Speech recognition cleanup.
+- File handling.
+- Export logic.
+
+Preserve existing browser data.
+
+If a data-model migration is required:
+
+1. Create a safe migration.
+2. Preserve original records.
+3. Make migration repeat-safe.
+4. Handle invalid legacy records.
+5. Verify migrated data.
+6. Provide a recovery strategy.
+
+Never clear LocalStorage or IndexedDB to make tests pass.
+
+Do not introduce fake production security.
+
+---
+
+# PHASE 10 — FINAL REGRESSION AND ACCEPTANCE
+
+Run all available checks.
+
+Required commands where supported by the project:
+
+- npm install
+- npm run lint
+- npm test
+- npm run build
+- TypeScript type-check
+
+Also perform actual browser interaction testing.
+
+Verify all 13 navigation groups and 51 documented screens.
+
+Verify all six demonstration roles.
+
+Verify every major user workflow.
+
+Verify Back navigation on mobile and desktop.
+
+Verify English and Hindi.
+
+Verify OPS and AI.
+
+Verify all existing features have been preserved.
+
+No feature may be marked complete without evidence.
+
+## Final acceptance report
+
+Produce the following:
+
+### A. Overall frontend status
+
+- Complete.
+- Partially complete.
+- Incomplete.
+
+Give reasons.
+
+### B. Screen-by-screen audit
+
+| Screen | Working? YES/NO | Issues | Repair |
+|---|---|---|---|
+
+### C. Button-by-button audit
+
+| Button | Working? YES/NO | Evidence | Issue |
+|---|---|---|---|
+
+Use YES only when the intended behaviour was tested successfully.
+
+Use NO for broken or incomplete behaviour.
+
+### D. Feature completion
+
+Compare all original and approved requirements.
+
+### E. Bug report
+
+Separate:
+
+- Critical.
+- High.
+- Medium.
+- Low.
+
+### F. Test report
+
+Show actual results, including:
+
+- Tests executed.
+- Tests passed.
+- Tests failed.
+- Tests not executed.
+- Build status.
+- TypeScript status.
+- Browser testing coverage.
+
+### G. Backend readiness
+
+Explain:
+
+- Which frontend workflows are ready for API connection.
+- Which API contracts remain to be defined.
+- Which features still need frontend work.
+- Which features are currently mock-only.
+- Which future integrations require backend development.
+
+### H. Final files
+
+Provide:
+
+1. Complete repaired project ZIP.
+2. Updated source code.
+3. Updated documentation.
+4. Final acceptance report.
+5. Bug and limitation report.
+6. Backend integration readiness report.
+
+Do not provide only selected changed files.
+
+Provide the complete project while preserving the original structure and files.
+
+---
+
+# EXECUTION CONTROL — MANDATORY
+
+Work phase by phase.
+
+The execution order is:
+
+PHASE 0 → PHASE 1 → PHASE 2 → PHASE 3 → PHASE 4 → PHASE 5 → PHASE 6 → PHASE 7 → PHASE 8 → PHASE 9 → PHASE 10.
+
+For every phase:
+
+1. Inspect the relevant code.
+2. Identify the exact problem.
+3. Prepare the repair plan.
+4. Implement only the approved phase.
+5. Run relevant tests.
+6. Check for regressions.
+7. Preserve all existing functionality.
+8. Produce a completion report.
+9. List unresolved problems honestly.
+
+STOP after completing each phase.
+
+Wait for my explicit instruction:
+
+**START NEXT PHASE**
+
+Do not automatically begin the next phase.
+
+If a requirement is unclear, report it rather than inventing a business rule.
+
+If you find a new bug, document it and identify the phase in which it should be fixed.
+
+If a requested change risks breaking an existing feature, explain the risk before proceeding.
+
+Never skip tests simply to report a completed phase.
+
+## FINAL OBJECTIVE
+
+Deliver a polished, reliable and complete DUSAD TASKPAD frontend.
+
+The future backend developer should not need to recreate:
+
+- Screens.
+- Forms.
+- Navigation.
+- Task workflows.
+- Approval interfaces.
+- Reports.
+- OPS.
+- AI interfaces.
+- Employee management.
+- Department management.
+- Settings.
+- Notifications.
+- Frontend validation.
+
+The future backend phase should primarily connect these prepared interfaces to real data, identity, automation, AI and external services.
+
+**PRESERVE THE EXISTING PROJECT. IMPROVE IT. COMPLETE IT. DO NOT REBUILD IT.**
+
+END OF MASTER PROMPT.

@@ -324,7 +324,7 @@ export function DirectorDashboard({
       </Surface>
 
       {/* Primary KPI Strip */}
-      <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-6">
+      <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 xl:grid-cols-6">
         <KpiCard
           label={t('dashboard.director.kpiTotal')}
           value={summary.total}

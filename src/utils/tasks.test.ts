@@ -363,3 +363,27 @@ test('normalizeDataset migrates legacy closedIncomplete tasks to exact Closed Bu
   assert.equal(legacyCompletedDisplay.closedDate, '2026-12-19');
   assert.equal(legacyCompletedDisplay.isHistoricalUnknown, true);
 });
+
+test('normalizeDataset safely drops null and primitive entries inside dataset arrays', () => {
+  const ds = createDemoDataset(new Date(TODAY));
+  const corrupted = {
+    ...ds,
+    tasks: [null, 'bad', 42, [], ds.tasks[0]],
+    departments: [null, ds.departments[0], 123],
+    employees: [undefined, ds.employees[0], 'invalid'],
+    comments: [null, ...ds.comments.slice(0, 1)],
+    activities: ['corrupt', ...ds.activities.slice(0, 1)],
+    notifications: [false, ...ds.notifications.slice(0, 1)],
+  };
+
+  const normalized = normalizeDataset(corrupted);
+  assert.ok(normalized);
+  assert.equal(normalized.tasks.length, 1);
+  assert.ok(normalized.departments.length >= 30);
+  assert.ok(normalized.departments.every((d) => d && typeof d === 'object' && !Array.isArray(d)));
+  assert.equal(normalized.employees.length, 1);
+  assert.equal(normalized.comments.length, Math.min(1, ds.comments.length));
+  assert.equal(normalized.activities.length, Math.min(1, ds.activities.length));
+  assert.equal(normalized.notifications.length, Math.min(1, ds.notifications.length));
+});
+

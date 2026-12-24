@@ -441,6 +441,7 @@ export function buildAppHealthReport(params: {
   failedLoginsCount: number;
   errorLogCount: number;
   todayIso: string;
+  language?: 'en' | 'hi';
 }): HealthCheckItem[] {
   const {
     dataset,
@@ -452,7 +453,9 @@ export function buildAppHealthReport(params: {
     failedLoginsCount,
     errorLogCount,
     todayIso,
+    language = 'en',
   } = params;
+  const hi = language === 'hi';
 
   const deptIds = new Set(dataset.departments.map((d) => d.id));
   const empIds = new Set(dataset.employees.map((e) => e.id));
@@ -464,7 +467,7 @@ export function buildAppHealthReport(params: {
   return [
     {
       id: 'health-storage',
-      label: 'LocalStorage Capacity',
+      label: hi ? 'LocalStorage क्षमता' : 'LocalStorage Capacity',
       status:
         !storageSnapshot.supported
           ? 'error'
@@ -472,56 +475,82 @@ export function buildAppHealthReport(params: {
             ? 'warn'
             : 'ok',
       detail: storageSnapshot.supported
-        ? `${storageSnapshot.usagePercent}% of estimated 5 MB browser quota used.`
-        : 'LocalStorage is unavailable or blocked.',
+        ? hi
+          ? `ब्राउज़र की अनुमानित 5 MB जगह में से ${storageSnapshot.usagePercent}% इस्तेमाल हुआ है।`
+          : `${storageSnapshot.usagePercent}% of estimated 5 MB browser quota used.`
+        : hi
+          ? 'LocalStorage उपलब्ध नहीं है या बंद है।'
+          : 'LocalStorage is unavailable or blocked.',
     },
     {
       id: 'health-integrity',
-      label: 'Dataset Reference Integrity',
+      label: hi ? 'डेटा लिंक की जाँच' : 'Dataset Reference Integrity',
       status: brokenRefs > 0 ? 'warn' : 'ok',
       detail:
         brokenRefs > 0
-          ? `${brokenRefs} task(s) reference missing department or employee IDs.`
-          : `All ${dataset.tasks.length} tasks map cleanly to valid departments and assignees (${overdueCount} currently overdue).`,
+          ? hi
+            ? `${brokenRefs} काम में विभाग या कर्मचारी ID गायब है।`
+            : `${brokenRefs} task(s) reference missing department or employee IDs.`
+          : hi
+            ? `सभी ${dataset.tasks.length} काम सही विभाग व कर्मचारी से जुड़े हैं (${overdueCount} अभी लेट हैं)।`
+            : `All ${dataset.tasks.length} tasks map cleanly to valid departments and assignees (${overdueCount} currently overdue).`,
     },
     {
       id: 'health-idb',
-      label: 'IndexedDB Attachment Store',
+      label: hi ? 'IndexedDB फ़ाइल स्टोरेज' : 'IndexedDB Attachment Store',
       status: idbSupported ? 'ok' : 'warn',
       detail: idbSupported
-        ? 'Available for local binary files > 350 KB (up to 5 MB).'
-        : 'Unavailable — large file uploads fall back to metadata only.',
+        ? hi
+          ? '350 KB से बड़ी लोकल फ़ाइलों (5 MB तक) के लिए उपलब्ध।'
+          : 'Available for local binary files > 350 KB (up to 5 MB).'
+        : hi
+          ? 'उपलब्ध नहीं — बड़ी फ़ाइलों का केवल नाम/विवरण सेव होगा।'
+          : 'Unavailable — large file uploads fall back to metadata only.',
     },
     {
       id: 'health-network',
-      label: 'Browser Connectivity',
+      label: hi ? 'इंटरनेट कनेक्शन' : 'Browser Connectivity',
       status: isOnline ? 'ok' : 'warn',
       detail: isOnline
-        ? 'Online. Workspace still runs fully locally with zero backend sync.'
-        : 'Offline mode detected. Local edits and drafts remain saved in this browser.',
+        ? hi
+          ? 'ऑनलाइन। यह ऐप अभी पूरी तरह लोकल चलता है, सर्वर सिंक नहीं है।'
+          : 'Online. Workspace still runs fully locally with zero backend sync.'
+        : hi
+          ? 'ऑफ़लाइन। लोकल बदलाव व ड्राफ्ट इसी ब्राउज़र में सुरक्षित रहते हैं।'
+          : 'Offline mode detected. Local edits and drafts remain saved in this browser.',
     },
     {
       id: 'health-i18n',
-      label: 'Bilingual Dictionary Parity',
+      label: hi ? 'अंग्रेज़ी-हिंदी शब्द मिलान' : 'Bilingual Dictionary Parity',
       status: enKeyCount === hiKeyCount && enKeyCount > 0 ? 'ok' : 'warn',
-      detail: `EN: ${enKeyCount} keys · HI: ${hiKeyCount} keys (${
-        enKeyCount === hiKeyCount ? '100% parity' : 'mismatch detected'
-      }).`,
+      detail: hi
+        ? `अंग्रेज़ी: ${enKeyCount} · हिंदी: ${hiKeyCount} (${
+            enKeyCount === hiKeyCount ? '100% बराबर' : 'अंतर मिला'
+          })।`
+        : `EN: ${enKeyCount} keys · HI: ${hiKeyCount} keys (${
+            enKeyCount === hiKeyCount ? '100% parity' : 'mismatch detected'
+          }).`,
     },
     {
       id: 'health-logins',
-      label: 'Failed Sign-In Attempts (Local)',
+      label: hi ? 'गलत लॉगिन कोशिशें (लोकल)' : 'Failed Sign-In Attempts (Local)',
       status: failedLoginsCount >= 5 ? 'warn' : 'ok',
-      detail: `${failedLoginsCount} failed attempt(s) recorded locally. Real account lockout requires backend auth.`,
+      detail: hi
+        ? `लोकल लॉग में ${failedLoginsCount} गलत कोशिश दर्ज हैं। असली खाता लॉकआउट के लिए सर्वर चाहिए।`
+        : `${failedLoginsCount} failed attempt(s) recorded locally. Real account lockout requires backend auth.`,
     },
     {
       id: 'health-errors',
-      label: 'Captured Client Runtime Errors',
+      label: hi ? 'पकड़ी गई ब्राउज़र एरर' : 'Captured Client Runtime Errors',
       status: errorLogCount > 0 ? 'warn' : 'ok',
       detail:
         errorLogCount > 0
-          ? `${errorLogCount} error(s) logged in this browser.`
-          : 'Zero runtime errors captured in this browser log.',
+          ? hi
+            ? `इस ब्राउज़र में ${errorLogCount} एरर दर्ज हुई हैं।`
+            : `${errorLogCount} error(s) logged in this browser.`
+          : hi
+            ? 'इस ब्राउज़र लॉग में कोई एरर नहीं मिली।'
+            : 'Zero runtime errors captured in this browser log.',
     },
   ];
 }
@@ -570,7 +599,11 @@ export function buildAutomationMonitorItems(
 
 /* ---------------- Data Migration Readiness ---------------- */
 
-export function buildMigrationReadinessReport(dataset: DemoDataset): MigrationCheckItem[] {
+export function buildMigrationReadinessReport(
+  dataset: DemoDataset,
+  language: 'en' | 'hi' = 'en'
+): MigrationCheckItem[] {
+  const hi = language === 'hi';
   const legacyClosedFlag = dataset.tasks.filter(
     (t) => t.closedIncomplete && t.status !== 'Closed But Incomplete'
   ).length;
@@ -588,39 +621,63 @@ export function buildMigrationReadinessReport(dataset: DemoDataset): MigrationCh
   return [
     {
       id: 'mig-status',
-      label: 'Closed But Incomplete Status Normalization',
+      label: hi
+        ? 'Closed But Incomplete स्थिति जाँच'
+        : 'Closed But Incomplete Status Normalization',
       status: legacyClosedFlag === 0 ? 'ready' : 'attention',
       detail:
         legacyClosedFlag === 0
-          ? 'All incomplete closures use the canonical "Closed But Incomplete" status.'
-          : `${legacyClosedFlag} legacy task(s) still carry the old flag without canonical status.`,
+          ? hi
+            ? 'सभी अधूरे बंद काम सही "Closed But Incomplete" स्थिति का इस्तेमाल करते हैं।'
+            : 'All incomplete closures use the canonical "Closed But Incomplete" status.'
+          : hi
+            ? `${legacyClosedFlag} पुराने काम में अभी पुरानी स्थिति चिह्न है।`
+            : `${legacyClosedFlag} legacy task(s) still carry the old flag without canonical status.`,
     },
     {
       id: 'mig-subdepts',
-      label: 'Department Sub-Department Object Schema',
+      label: hi
+        ? 'सब-डिपार्टमेंट रिकॉर्ड फ़ॉर्मेट'
+        : 'Department Sub-Department Object Schema',
       status: stringSubDepts === 0 ? 'ready' : 'attention',
       detail:
         stringSubDepts === 0
-          ? `All ${dataset.departments.length} departments use restrictable sub-department objects.`
-          : `${stringSubDepts} legacy string sub-department(s) remain unnormalized.`,
+          ? hi
+            ? `सभी ${dataset.departments.length} विभागों में सब-डिपार्टमेंट सुरक्षित ऑब्जेक्ट रूप में हैं।`
+            : `All ${dataset.departments.length} departments use restrictable sub-department objects.`
+          : hi
+            ? `${stringSubDepts} पुराने टेक्स्ट सब-डिपार्टमेंट अभी बदले नहीं गए हैं।`
+            : `${stringSubDepts} legacy string sub-department(s) remain unnormalized.`,
     },
     {
       id: 'mig-closure-history',
-      label: 'Closing Identity & Append-Only History',
+      label: hi
+        ? 'बंद करने वाले की पहचान व इतिहास'
+        : 'Closing Identity & Append-Only History',
       status: closedWithoutHistory === 0 ? 'ready' : 'attention',
       detail:
         closedWithoutHistory === 0
-          ? 'All closed tasks contain structured closureHistory entries.'
-          : `${closedWithoutHistory} legacy closed task(s) display "Not Available" fallback cleanly.`,
+          ? hi
+            ? 'सभी बंद कामों में पूरा closureHistory रिकॉर्ड मौजूद है।'
+            : 'All closed tasks contain structured closureHistory entries.'
+          : hi
+            ? `${closedWithoutHistory} पुराने बंद काम साफ़ "Not Available" दिखाते हैं।`
+            : `${closedWithoutHistory} legacy closed task(s) display "Not Available" fallback cleanly.`,
     },
     {
       id: 'mig-timestamps',
-      label: 'Optimistic Conflict Timestamps (updatedAt)',
+      label: hi
+        ? 'एडिट बदलाव समय (updatedAt)'
+        : 'Optimistic Conflict Timestamps (updatedAt)',
       status: missingUpdatedAt === 0 ? 'ready' : 'attention',
       detail:
         missingUpdatedAt === 0
-          ? 'Every task carries an updatedAt timestamp for edit-conflict detection.'
-          : `${missingUpdatedAt} seeded/legacy task(s) omit updatedAt until next modification.`,
+          ? hi
+            ? 'हर काम में टकराव जाँचने के लिए updatedAt समय मौजूद है।'
+            : 'Every task carries an updatedAt timestamp for edit-conflict detection.'
+          : hi
+            ? `${missingUpdatedAt} पुराने डेमो कामों में अगले बदलाव तक updatedAt नहीं है।`
+            : `${missingUpdatedAt} seeded/legacy task(s) omit updatedAt until next modification.`,
     },
   ];
 }
