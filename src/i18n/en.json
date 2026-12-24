@@ -1882,5 +1882,239 @@
       "colOverdue": "Overdue",
       "subtitle": "Monitor active task load per employee against the default capacity of 5 open tasks."
     }
+  },
+  "p14": {
+    "hub": {
+      "openBtn": "Ops & AI",
+      "closeBtn": "Close",
+      "title": "Intelligence, Operations & AI Preview",
+      "subtitle": "Risk monitoring, company operations, SLA targets, and honestly labelled local AI previews.",
+      "tabPlanner": "Daily Planner",
+      "tabIntelligence": "Intelligence",
+      "tabAnnouncements": "Announcements",
+      "tabPolicies": "Policies",
+      "tabObjectives": "Objectives",
+      "tabSla": "SLA & Rules",
+      "tabTimeline": "Employee Timeline",
+      "tabAi": "AI Studio (Mock)"
+    },
+    "risk": {
+      "title": "Task Risk & Priority",
+      "score": "Risk Score: {score}/100",
+      "levelLow": "Low Risk",
+      "levelMedium": "Medium Risk",
+      "levelHigh": "High Risk",
+      "levelCritical": "Critical Risk",
+      "suggestionTitle": "Smart Priority Suggestion",
+      "applyPriority": "Apply {priority}",
+      "aligned": "Current priority matches schedule and dependency signals."
+    },
+    "emergency": {
+      "bannerTitle": "Emergency Task Mode Active",
+      "flaggedBy": "Flagged by {name} · {time}",
+      "enableBtn": "Flag Emergency",
+      "disableBtn": "Clear Emergency",
+      "reasonPlaceholder": "Enter critical safety, compliance, or dispatch reason...",
+      "reasonRequired": "Please enter a reason to activate Emergency Mode."
+    },
+    "acceptance": {
+      "title": "Task Acceptance",
+      "acceptedBy": "Accepted by {name} · {time}",
+      "pending": "Pending explicit assignee acceptance.",
+      "notePlaceholder": "Optional acceptance note...",
+      "confirmBtn": "Accept Task"
+    },
+    "delay": {
+      "title": "Delay Reasons",
+      "empty": "No delay reasons recorded.",
+      "categoryLabel": "Category",
+      "detailPlaceholder": "Explain the blocker or delay...",
+      "addBtn": "Log Delay"
+    },
+    "evidence": {
+      "title": "Work Evidence",
+      "empty": "No structured work evidence submitted yet.",
+      "labelPlaceholder": "Evidence title (e.g., Signed Gate Pass)",
+      "refPlaceholder": "Reference URL or document code...",
+      "addBtn": "Add Evidence"
+    },
+    "notes": {
+      "title": "Management Review Notes",
+      "empty": "No management review notes recorded.",
+      "placeholder": "Add internal review observation...",
+      "addBtn": "Save Note"
+    },
+    "ownership": {
+      "title": "Ownership History"
+    },
+    "ai": {
+      "mockBadge": "Mock / Local Preview — No Live AI",
+      "disclaimer": "All suggestions below run locally using deterministic templates and your demo data. Nothing is sent to an external AI model, and AI never auto-approves or auto-closes tasks.",
+      "descTitle": "Description Enhancer (Mock)",
+      "descBtn": "Generate Draft Description",
+      "checklistTitle": "Checklist Suggestions (Mock)",
+      "checklistBtn": "Suggest Steps",
+      "addStepBtn": "Add Step",
+      "askTitle": "Ask TASKPAD (Local Data Q&A)",
+      "askPlaceholder": "Ask e.g. overdue, blocked, emergency, approvals, bottlenecks...",
+      "askBtn": "Ask",
+      "meetingTitle": "Meeting-to-Task Extractor (Mock)",
+      "meetingPlaceholder": "Paste meeting action bullets (one per line)...",
+      "meetingBtn": "Extract Draft Tasks",
+      "openQuickCreate": "Create Task",
+      "insightsTitle": "Performance Insights (Mock)",
+      "summaryTitle": "Report Executive Brief (Mock)",
+      "voiceTitle": "Voice-to-Task Draft (Browser Only)",
+      "voiceStart": "Start Mic",
+      "voiceStop": "Stop Mic",
+      "voiceUnsupported": "Browser voice recognition unavailable — paste or type transcript below.",
+      "voicePlaceholder": "Spoken or pasted transcript appears here...",
+      "voiceUseBtn": "Use as Quick Task"
+    },
+    "planner": {
+      "overdue": "Overdue",
+      "dueToday": "Due Today",
+      "nextThreeDays": "Next 3 Days",
+      "blocked": "Blocked",
+      "emergency": "Emergency Mode",
+      "emptyGroup": "Nothing scheduled in this bucket."
+    },
+    "intel": {
+      "bottlenecksTitle": "Bottleneck Detection",
+      "bottlenecksEmpty": "No active bottlenecks detected in your scoped tasks.",
+      "rulesTitle": "Workflow Rules Preview",
+      "matchedCount": "{count} matching task(s)"
+    },
+    "announcements": {
+      "titleLabel": "Announcement Title",
+      "bodyLabel": "Message",
+      "severityLabel": "Severity",
+      "deptLabel": "Target Department",
+      "allDepts": "All Departments",
+      "postBtn": "Post Announcement",
+      "ackBtn": "Acknowledge",
+      "acked": "Acknowledged ({count})"
+    },
+    "policies": {
+      "ackBtn": "I Acknowledge",
+      "acked": "Acknowledged",
+      "countLabel": "{count} acknowledgement(s)",
+      "effective": "Effective {date}"
+    },
+    "objectives": {
+      "titleLabel": "Objective Title",
+      "metricLabel": "Target Metric",
+      "deptLabel": "Department",
+      "dateLabel": "Target Date",
+      "addBtn": "Add Objective",
+      "progress": "Progress: {pct}%"
+    },
+    "sla": {
+      "title": "SLA Targets & Live Breach Monitor",
+      "highRes": "High Resolution (hrs)",
+      "medRes": "Medium Resolution (hrs)",
+      "lowRes": "Low Resolution (hrs)",
+      "reviewTurn": "Reviewer Turnaround (hrs)",
+      "saveBtn": "Save SLA Targets",
+      "breachOverdue": "Overdue Breaches",
+      "breachHigh": "High / SLA Hours",
+      "breachReview": "Review Over SLA",
+      "unacceptedHigh": "Unaccepted High"
+    },
+    "timeline": {
+      "selectEmployee": "Select Employee",
+      "empty": "No recorded timeline events for this employee yet."
+    }
+  },
+  "p15": {
+    "prefs": {
+      "menuItem": "Preferences & Display",
+      "title": "Personal Preferences & Accessibility",
+      "subtitle": "Display density, reading scale, motion, keyboard shortcuts, and instant EN / हिंदी language controls saved locally in this browser.",
+      "closeBtn": "Close",
+      "resetBtn": "Reset Preferences",
+      "sectionDisplay": "Display & Density",
+      "densityLabel": "Interface Density",
+      "densityComfortable": "Comfortable",
+      "densityCompact": "Compact",
+      "fontScaleLabel": "Text Size",
+      "fontNormal": "Default",
+      "fontLarge": "Large (+10%)",
+      "dateFormatLabel": "Date Display Format",
+      "dateIso": "ISO (YYYY-MM-DD)",
+      "dateReadable": "Readable (24 Dec 2026)",
+      "sectionAccess": "Accessibility & Motion",
+      "reducedMotion": "Reduce Motion & Animations",
+      "reducedMotionDesc": "Disables page transitions, modal springs, and shimmer animations.",
+      "highContrastFocus": "Enhanced Focus Outlines",
+      "highContrastFocusDesc": "Shows thicker high-contrast keyboard focus rings across controls.",
+      "shortcutsEnabled": "Enable Keyboard Shortcuts",
+      "shortcutsEnabledDesc": "Allow single-key shortcuts like ? / N O P H T S when not typing.",
+      "sectionDashboard": "Personal Dashboard & Layout",
+      "showRecentPinned": "Show Pinned & Recently Viewed Tasks",
+      "showRecentPinnedDesc": "Display a quick-access strip above your dashboard home screen.",
+      "compactKpis": "Compact Dashboard Cards",
+      "compactKpisDesc": "Reduces card padding on dashboards to fit more information above the fold.",
+      "sidebarCollapsed": "Collapse Sidebar by Default",
+      "sidebarCollapsedDesc": "Start desktop views with the icon-only sidebar.",
+      "showDemoBadges": "Show Demonstration Caveat Badges",
+      "showDemoBadgesDesc": "Keep visible reminders for local/simulated data states."
+    },
+    "shortcuts": {
+      "openBtn": "Shortcuts",
+      "title": "Keyboard Shortcuts",
+      "subtitle": "Navigate DUSAD TASKPAD quickly without leaving the keyboard. Shortcuts pause automatically while typing in inputs.",
+      "enabledLabel": "Single-key shortcuts active",
+      "disabledLabel": "Single-key shortcuts paused",
+      "descHelp": "Open this keyboard shortcuts guide",
+      "descSearch": "Focus global search box",
+      "descQuickCreate": "Open Quick Task Create modal",
+      "descOpsHub": "Open Ops & AI Preview Hub",
+      "descPrefs": "Open Personal Preferences & Accessibility",
+      "descHome": "Go to your default Dashboard",
+      "descTasks": "Go to My Tasks / All Tasks",
+      "descSystemHelp": "Open Help & Instructions",
+      "descEscape": "Close active dialog or menu",
+      "catNavigation": "Navigation",
+      "catActions": "Quick Actions",
+      "catHelp": "Help & Reference"
+    },
+    "quickAccess": {
+      "title": "Pinned & Recently Viewed Tasks",
+      "pinned": "Pinned ({count})",
+      "recent": "Recently Viewed",
+      "pinTask": "Pin Task",
+      "unpinTask": "Unpin",
+      "empty": "Pin key tasks from Task Details or open any task to build quick access here."
+    },
+    "conflict": {
+      "banner": "Another browser tab updated workspace data. Refresh or review before saving to avoid overwriting newer edits."
+    },
+    "reliability": {
+      "title": "Reliability & Security Readiness",
+      "subtitle": "Frontend-only health diagnostics, duplicate scan, local failed-login log, runtime error log, automation monitor, and schema migration checks.",
+      "disclaimer": "All diagnostics below reflect browser-local state only. Real security controls (account lockout, encrypted central logs, signed attachment access, server-side cron automations) require a backend service.",
+      "tabHealth": "App Health",
+      "tabDuplicates": "Duplicates",
+      "tabLogins": "Failed Logins",
+      "tabAutomations": "Automations",
+      "tabErrors": "Error Log",
+      "tabMigrations": "Migrations",
+      "statusOk": "Healthy",
+      "statusWarn": "Review",
+      "statusError": "Attention",
+      "statusReady": "Ready",
+      "statusAttention": "Needs Check",
+      "noDuplicates": "Zero duplicate task titles or duplicate employee emails/codes detected.",
+      "noFailedLogins": "No failed demonstration sign-in attempts recorded in this browser.",
+      "noErrors": "Zero runtime errors captured in this browser session log.",
+      "noAutomations": "No recurring schedules, workflow rules, or escalation triggers configured.",
+      "clearLog": "Clear Log",
+      "activeLabel": "Active",
+      "pausedLabel": "Paused",
+      "simOnlyBadge": "Frontend Simulation Only",
+      "attachmentNoticeTitle": "Attachment Access Control Notice (Frontend-Only)",
+      "attachmentNoticeBody": "Files stored in LocalStorage and IndexedDB are accessible to anyone using this browser profile. Real per-user access control, virus scanning, and signed expiring download URLs require server-side object storage."
+    }
   }
 }

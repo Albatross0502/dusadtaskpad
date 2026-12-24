@@ -6,8 +6,10 @@ import {
   RotateCcw,
   ShieldAlert,
 } from 'lucide-react';
-import type { DemoDataset } from '../../types/domain';
+import type { DemoDataset, OperationsStateRecord } from '../../types/domain';
+import { useLanguage } from '../../contexts/LanguageContext';
 import { getIndexedDbStats, type IndexedDbStats } from '../../utils/fileStore';
+import type { EscalationRuleRecord } from '../../utils/notificationChannels';
 import {
   formatBytes,
   measureLocalStorageKeys,
@@ -16,19 +18,27 @@ import {
 } from '../../utils/system';
 import { Button } from '../ui/Button';
 import { Surface } from '../ui/StateDisplay';
+import { ReliabilityCenterPanel } from './ReliabilityCenterPanel';
 import { SystemSubNav } from './SystemSubNav';
 
 interface SystemDataStatusViewProps {
   dataset: DemoDataset;
+  operationsState?: OperationsStateRecord;
+  escalationRules?: EscalationRuleRecord[];
+  todayIso?: string;
   onNavigate: (routeId: SystemRouteId) => void;
   onResetAllDemoData: (clearIndexedDb: boolean) => Promise<void>;
 }
 
 export function SystemDataStatusView({
   dataset,
+  operationsState,
+  escalationRules,
+  todayIso,
   onNavigate,
   onResetAllDemoData,
 }: SystemDataStatusViewProps) {
+  const { t } = useLanguage();
   const [snapshotTick, setSnapshotTick] = useState(0);
   const [idbStats, setIdbStats] = useState<IndexedDbStats>({
     supported: true,
@@ -192,7 +202,7 @@ export function SystemDataStatusView({
         <p className="mt-0.5 text-xs text-sage-700">
           Live counts loaded from your active browser demonstration dataset.
         </p>
-        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
           {recordTiles.map((tile) => (
             <div
               key={tile.label}
@@ -314,6 +324,29 @@ export function SystemDataStatusView({
           </div>
         </div>
       </Surface>
+
+      {/* Phase 15 Attachment Access Control Notice */}
+      <div className="flex items-start gap-2.5 rounded-lg border border-sage-500 bg-sage-100 px-3.5 py-3 text-xs text-sage-800">
+        <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-dusad-green-700" aria-hidden="true" />
+        <div>
+          <p className="font-semibold text-sage-900">
+            {t('p15.reliability.attachmentNoticeTitle')}
+          </p>
+          <p className="mt-0.5 leading-relaxed">{t('p15.reliability.attachmentNoticeBody')}</p>
+        </div>
+      </div>
+
+      {/* Phase 15 Reliability & Security Readiness Center */}
+      {operationsState && (
+        <ReliabilityCenterPanel
+          dataset={dataset}
+          operationsState={operationsState}
+          escalationRules={escalationRules}
+          storageSnapshot={lsSnapshot}
+          idbSupported={idbStats.supported}
+          todayIso={todayIso ?? new Date().toISOString().slice(0, 10)}
+        />
+      )}
 
       {/* Reset Demo Data Section */}
       <Surface className="relative overflow-hidden border-status-danger/35 p-5">

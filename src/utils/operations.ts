@@ -1,0 +1,1065 @@
+import type {
+  CompanyAnnouncementRecord,
+  DelayReasonCategory,
+  DemoDataset,
+  DepartmentObjectiveRecord,
+  EmployeeRecord,
+  OperationsStateRecord,
+  PolicyAcknowledgementRecord,
+  SlaConfigRecord,
+  SmartPrioritySuggestion,
+  TaskAcceptanceRecord,
+  TaskCategory,
+  TaskDelayReasonRecord,
+  TaskManagementNoteRecord,
+  TaskOwnershipEvent,
+  TaskPriority,
+  TaskRecord,
+  TaskRiskAssessment,
+  TaskRiskLevel,
+  TaskWorkEvidenceRecord,
+  WorkflowRuleRecord,
+} from '../types/domain';
+import { getDependencyState } from './productivity';
+import { daysBetweenIso } from './reports';
+
+function signedDaysFromDueDate(dueIso: string, todayIso: string): number | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dueIso) || !/^\d{4}-\d{2}-\d{2}$/.test(todayIso)) {
+    return null;
+  }
+  const [y1, m1, d1] = dueIso.split('-').map(Number);
+  const [y2, m2, d2] = todayIso.split('-').map(Number);
+  return Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 86400000);
+}
+
+export const OPERATIONS_STORAGE_KEY = 'dusad_taskpad_operations_v1';
+
+export const DELAY_REASON_CATEGORIES: DelayReasonCategory[] = [
+  'Dependency',
+  'Resource',
+  'Approval Pending',
+  'External Vendor',
+  'Scope Change',
+  'Technical Issue',
+  'Other',
+];
+
+function isOpenTask(task: TaskRecord): boolean {
+  return task.status !== 'Completed' && task.status !== 'Closed But Incomplete';
+}
+
+function getStorage(): Storage | null {
+  try {
+    return typeof window !== 'undefined' ? window.localStorage : null;
+  } catch {
+    return null;
+  }
+}
+
+export function getDefaultSlaConfig(): SlaConfigRecord {
+  return {
+    highResponseHours: 2,
+    highResolutionHours: 24,
+    mediumResponseHours: 6,
+    mediumResolutionHours: 72,
+    lowResponseHours: 12,
+    lowResolutionHours: 120,
+    reviewerTurnaroundHours: 12,
+    updatedAt: '2026-12-23 09:00',
+    updatedBy: 'System Default',
+  };
+}
+
+export function getDefaultOperationsState(): OperationsStateRecord {
+  return {
+    workflowRules: [
+      {
+        id: 'wf-rule-1',
+        name: 'Emergency Active Alert',
+        condition: 'emergency_active',
+        thresholdDays: 0,
+        actionLabel: 'Flag on Director & Ops Hub immediately',
+        enabled: true,
+        createdAt: '2026-12-23',
+      },
+      {
+        id: 'wf-rule-2',
+        name: 'Overdue > 2 Days Review',
+        condition: 'overdue_gt_days',
+        thresholdDays: 2,
+        actionLabel: 'Suggest High priority & delay reason capture',
+        enabled: true,
+        createdAt: '2026-12-23',
+      },
+      {
+        id: 'wf-rule-3',
+        name: 'High-Risk Unaccepted Task',
+        condition: 'high_risk_unaccepted',
+        thresholdDays: 1,
+        actionLabel: 'Remind assignee to confirm acceptance',
+        enabled: true,
+        createdAt: '2026-12-23',
+      },
+      {
+        id: 'wf-rule-4',
+        name: 'Blocked Dependency Check',
+        condition: 'blocked_gt_days',
+        thresholdDays: 0,
+        actionLabel: 'Surface prerequisite blocker to manager',
+        enabled: false,
+        createdAt: '2026-12-23',
+      },
+    ],
+    announcements: [
+      {
+        id: 'ann-1',
+        title: 'Monthly Closing & Dispatch Coordination',
+        body: 'All Accounts, Dispatch, and Warehouse leads must submit pending reconciliation evidence before 6:00 PM on month-end closing day.',
+        departmentId: 'all',
+        severity: 'warning',
+        createdById: 'emp-001',
+        createdByName: 'Rajesh Sharma (Demo)',
+        createdAt: '2026-12-22 10:15',
+        acknowledgedByIds: ['emp-001'],
+      },
+      {
+        id: 'ann-2',
+        title: 'Food Safety Audit Readiness Reminder',
+        body: 'Production and Quality teams should verify batch hygiene checklists and attach signed scan copies under Work Evidence.',
+        departmentId: 'dept-prd',
+        severity: 'info',
+        createdById: 'emp-004',
+        createdByName: 'Priya Nair (Demo)',
+        createdAt: '2026-12-21 14:30',
+        acknowledgedByIds: [],
+      },
+    ],
+    policies: [
+      {
+        id: 'pol-1',
+        title: 'Task Closure & Evidence SOP',
+        summary:
+          'Completed tasks must include verifiable work evidence (link, document, or signed scan). Tasks closed without completion must use Closed But Incomplete with a mandatory reason.',
+        version: 'v1.2',
+        effectiveDate: '2026-12-01',
+        departmentId: 'all',
+        acknowledgedBy: [
+          {
+            userId: 'demo-director',
+            userName: 'Rajesh Sharma (Demo)',
+            acknowledgedAt: '2026-12-02 09:30',
+          },
+        ],
+      },
+      {
+        id: 'pol-2',
+        title: 'Emergency Task Escalation Protocol',
+        summary:
+          'Only genuine safety, compliance, or critical dispatch blockers should be marked Emergency Mode. Managers review active emergencies daily.',
+        version: 'v1.0',
+        effectiveDate: '2026-12-10',
+        departmentId: 'all',
+        acknowledgedBy: [],
+      },
+    ],
+    objectives: [
+      {
+        id: 'obj-1',
+        departmentId: 'dept-acc',
+        title: 'Zero Late GST & TDS Filings',
+        targetMetric: '100% on-time filing compliance',
+        progressPercent: 85,
+        status: 'On Track',
+        targetDate: '2026-12-31',
+        updatedAt: '2026-12-22',
+      },
+      {
+        id: 'obj-2',
+        departmentId: 'dept-prd',
+        title: 'Reduce Batch Packaging Rework',
+        targetMetric: '< 2% returned review tasks',
+        progressPercent: 52,
+        status: 'At Risk',
+        targetDate: '2027-01-15',
+        updatedAt: '2026-12-21',
+      },
+      {
+        id: 'obj-3',
+        departmentId: 'dept-qty',
+        title: 'Same-Day Quality Inspection Sign-Off',
+        targetMetric: 'Reviewer turnaround <= 12 hrs',
+        progressPercent: 34,
+        status: 'Behind',
+        targetDate: '2027-01-10',
+        updatedAt: '2026-12-20',
+      },
+    ],
+    slaConfig: getDefaultSlaConfig(),
+  };
+}
+
+export function loadOperationsState(): OperationsStateRecord {
+  const storage = getStorage();
+  const fallback = getDefaultOperationsState();
+  if (!storage) return fallback;
+  try {
+    const raw = storage.getItem(OPERATIONS_STORAGE_KEY);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw) as Partial<OperationsStateRecord>;
+    return {
+      workflowRules: Array.isArray(parsed.workflowRules)
+        ? parsed.workflowRules
+        : fallback.workflowRules,
+      announcements: Array.isArray(parsed.announcements)
+        ? parsed.announcements
+        : fallback.announcements,
+      policies: Array.isArray(parsed.policies) ? parsed.policies : fallback.policies,
+      objectives: Array.isArray(parsed.objectives) ? parsed.objectives : fallback.objectives,
+      slaConfig: parsed.slaConfig
+        ? { ...getDefaultSlaConfig(), ...parsed.slaConfig }
+        : fallback.slaConfig,
+    };
+  } catch {
+    return fallback;
+  }
+}
+
+export function saveOperationsState(state: OperationsStateRecord): OperationsStateRecord {
+  const storage = getStorage();
+  if (storage) {
+    try {
+      storage.setItem(OPERATIONS_STORAGE_KEY, JSON.stringify(state));
+    } catch {
+      // Ignore quota errors in local demo mode
+    }
+  }
+  return state;
+}
+
+/* 1. Task Risk Detection */
+export function computeTaskRisk(
+  task: TaskRecord,
+  allTasks: TaskRecord[],
+  todayIso: string
+): TaskRiskAssessment {
+  if (!isOpenTask(task)) {
+    return { level: 'Low', score: 0, reasons: ['Task is closed.'] };
+  }
+
+  let score = 0;
+  const reasons: string[] = [];
+
+  if (task.isEmergency) {
+    score += 45;
+    reasons.push('Emergency task mode is active');
+  }
+
+  const overdueDays = signedDaysFromDueDate(task.dueDate, todayIso);
+  if (overdueDays !== null && overdueDays > 0) {
+    score += Math.min(45, 25 + overdueDays * 5);
+    reasons.push(`Overdue by ${overdueDays} day(s)`);
+  } else if (overdueDays !== null && overdueDays === 0) {
+    score += 20;
+    reasons.push('Due today');
+  } else if (overdueDays !== null && overdueDays >= -2) {
+    score += 12;
+    reasons.push(`Due in ${Math.abs(overdueDays)} day(s)`);
+  }
+
+  const depState = getDependencyState(task, allTasks);
+  if (depState.isBlocked) {
+    score += 25;
+    reasons.push(`Blocked by ${depState.blockingTasks.length} prerequisite task(s)`);
+  }
+
+  if (task.priority === 'High') {
+    score += 15;
+    reasons.push('High priority task');
+  }
+
+  if (task.status === 'Changes Requested' || Boolean(task.returnReason)) {
+    score += 18;
+    reasons.push('Returned for correction');
+  }
+
+  if (task.progressPercent === 0 && overdueDays !== null && overdueDays >= -1) {
+    score += 10;
+    reasons.push('Zero progress recorded near/past deadline');
+  }
+
+  if (!task.acceptance && task.status !== 'Under Review') {
+    score += 8;
+    reasons.push('Pending assignee acceptance');
+  }
+
+  const clamped = Math.min(100, score);
+  let level: TaskRiskLevel = 'Low';
+  if (clamped >= 70) level = 'Critical';
+  else if (clamped >= 45) level = 'High';
+  else if (clamped >= 22) level = 'Medium';
+
+  if (reasons.length === 0) {
+    reasons.push('On track within normal schedule');
+  }
+
+  return { level, score: clamped, reasons };
+}
+
+/* 2. Smart Priority Suggestions */
+export function suggestTaskPriority(
+  task: TaskRecord,
+  allTasks: TaskRecord[],
+  todayIso: string
+): SmartPrioritySuggestion {
+  if (!isOpenTask(task)) {
+    return {
+      suggestedPriority: task.priority,
+      reason: 'Closed tasks do not require priority changes.',
+      shouldChange: false,
+    };
+  }
+
+  const blockingOthers = allTasks.filter(
+    (other) => isOpenTask(other) && (other.dependsOnTaskIds ?? []).includes(task.id)
+  ).length;
+  const overdueDays = signedDaysFromDueDate(task.dueDate, todayIso);
+
+  if (task.isEmergency) {
+    return {
+      suggestedPriority: 'High',
+      reason: 'Emergency mode tasks should be tracked at High priority.',
+      shouldChange: task.priority !== 'High',
+    };
+  }
+
+  if (overdueDays !== null && overdueDays > 0) {
+    return {
+      suggestedPriority: 'High',
+      reason: `Task is overdue by ${overdueDays} day(s) and needs immediate focus.`,
+      shouldChange: task.priority !== 'High',
+    };
+  }
+
+  if (blockingOthers > 0) {
+    return {
+      suggestedPriority: 'High',
+      reason: `Task blocks ${blockingOthers} downstream open task(s).`,
+      shouldChange: task.priority !== 'High',
+    };
+  }
+
+  if (overdueDays !== null && overdueDays >= -2) {
+    return {
+      suggestedPriority: task.priority === 'Low' ? 'Medium' : task.priority,
+      reason: 'Deadline is within 2 days.',
+      shouldChange: task.priority === 'Low',
+    };
+  }
+
+  return {
+    suggestedPriority: task.priority,
+    reason: 'Current priority aligns with schedule and dependencies.',
+    shouldChange: false,
+  };
+}
+
+/* 3. Bottleneck Detection */
+export interface BottleneckEntry {
+  kind: 'department' | 'reviewer' | 'employee';
+  id: string;
+  name: string;
+  overdueCount: number;
+  blockedCount: number;
+  pendingReviewCount: number;
+  emergencyCount: number;
+  score: number;
+}
+
+export function detectBottlenecks(
+  dataset: DemoDataset,
+  tasks: TaskRecord[],
+  todayIso: string
+): BottleneckEntry[] {
+  const deptStats = new Map<string, BottleneckEntry>();
+  const reviewerStats = new Map<string, BottleneckEntry>();
+  const employeeStats = new Map<string, BottleneckEntry>();
+
+  const empName = (id: string) =>
+    dataset.employees.find((e) => e.id === id)?.name ?? id;
+  const deptName = (id: string) =>
+    dataset.departments.find((d) => d.id === id)?.name ?? id;
+
+  for (const task of tasks) {
+    if (!isOpenTask(task)) continue;
+    const overdueDays = signedDaysFromDueDate(task.dueDate, todayIso);
+    const isOverdue = overdueDays !== null && overdueDays > 0;
+    const isBlocked = getDependencyState(task, dataset.tasks).isBlocked;
+    const isPendingReview = task.status === 'Under Review';
+    const isEmergency = Boolean(task.isEmergency);
+
+    if (!isOverdue && !isBlocked && !isPendingReview && !isEmergency) continue;
+
+    const addTo = (
+      map: Map<string, BottleneckEntry>,
+      kind: BottleneckEntry['kind'],
+      id: string,
+      name: string
+    ) => {
+      const existing = map.get(id) ?? {
+        kind,
+        id,
+        name,
+        overdueCount: 0,
+        blockedCount: 0,
+        pendingReviewCount: 0,
+        emergencyCount: 0,
+        score: 0,
+      };
+      if (isOverdue) existing.overdueCount += 1;
+      if (isBlocked) existing.blockedCount += 1;
+      if (isPendingReview) existing.pendingReviewCount += 1;
+      if (isEmergency) existing.emergencyCount += 1;
+      existing.score =
+        existing.overdueCount * 3 +
+        existing.blockedCount * 2 +
+        existing.pendingReviewCount * 2 +
+        existing.emergencyCount * 4;
+      map.set(id, existing);
+    };
+
+    addTo(deptStats, 'department', task.departmentId, deptName(task.departmentId));
+    addTo(employeeStats, 'employee', task.assigneeId, empName(task.assigneeId));
+    if (isPendingReview && task.reviewerId) {
+      addTo(reviewerStats, 'reviewer', task.reviewerId, empName(task.reviewerId));
+    }
+  }
+
+  return [
+    ...Array.from(deptStats.values()),
+    ...Array.from(reviewerStats.values()),
+    ...Array.from(employeeStats.values()),
+  ]
+    .filter((entry) => entry.score >= 2)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 10);
+}
+
+/* 4. Workflow Rules Live Evaluation */
+export interface MatchedWorkflowRuleItem {
+  rule: WorkflowRuleRecord;
+  tasks: TaskRecord[];
+}
+
+export function evaluateWorkflowRules(
+  rules: WorkflowRuleRecord[],
+  tasks: TaskRecord[],
+  allTasks: TaskRecord[],
+  todayIso: string
+): MatchedWorkflowRuleItem[] {
+  return rules
+    .filter((rule) => rule.enabled)
+    .map((rule) => {
+      const matched = tasks.filter((task) => {
+        if (!isOpenTask(task)) return false;
+        if (rule.condition === 'emergency_active') {
+          return Boolean(task.isEmergency);
+        }
+        if (rule.condition === 'overdue_gt_days') {
+          const overdue = signedDaysFromDueDate(task.dueDate, todayIso);
+          return overdue !== null && overdue > rule.thresholdDays;
+        }
+        if (rule.condition === 'high_risk_unaccepted') {
+          const risk = computeTaskRisk(task, allTasks, todayIso);
+          return (risk.level === 'High' || risk.level === 'Critical') && !task.acceptance;
+        }
+        if (rule.condition === 'blocked_gt_days') {
+          return getDependencyState(task, allTasks).isBlocked;
+        }
+        return false;
+      });
+      return { rule, tasks: matched };
+    });
+}
+
+/* 5. Task Acceptance, Delay Reasons, Work Evidence, Mgmt Notes & Emergency Mode */
+export function recordTaskAcceptance(
+  task: TaskRecord,
+  actorId: string,
+  actorName: string,
+  timestamp: string,
+  note?: string
+): TaskRecord {
+  const acceptance: TaskAcceptanceRecord = {
+    acceptedById: actorId,
+    acceptedByName: actorName,
+    acceptedAt: timestamp,
+    note: note?.trim() || undefined,
+  };
+  return {
+    ...task,
+    acceptance,
+    updatedAt: timestamp,
+  };
+}
+
+export function appendDelayReason(
+  task: TaskRecord,
+  category: DelayReasonCategory,
+  detail: string,
+  actorId: string,
+  actorName: string,
+  timestamp: string
+): TaskRecord {
+  const entry: TaskDelayReasonRecord = {
+    id: `delay-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+    category,
+    detail: detail.trim(),
+    recordedById: actorId,
+    recordedByName: actorName,
+    recordedAt: timestamp,
+  };
+  return {
+    ...task,
+    delayReasons: [entry, ...(task.delayReasons ?? [])],
+    updatedAt: timestamp,
+  };
+}
+
+export function appendWorkEvidence(
+  task: TaskRecord,
+  label: string,
+  reference: string,
+  actorId: string,
+  actorName: string,
+  timestamp: string
+): TaskRecord {
+  const entry: TaskWorkEvidenceRecord = {
+    id: `ev-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+    label: label.trim(),
+    reference: reference.trim(),
+    submittedById: actorId,
+    submittedByName: actorName,
+    submittedAt: timestamp,
+  };
+  return {
+    ...task,
+    workEvidence: [entry, ...(task.workEvidence ?? [])],
+    updatedAt: timestamp,
+  };
+}
+
+export function removeWorkEvidence(
+  task: TaskRecord,
+  evidenceId: string,
+  timestamp: string
+): TaskRecord {
+  return {
+    ...task,
+    workEvidence: (task.workEvidence ?? []).filter((item) => item.id !== evidenceId),
+    updatedAt: timestamp,
+  };
+}
+
+export function appendManagementNote(
+  task: TaskRecord,
+  body: string,
+  actorId: string,
+  actorName: string,
+  timestamp: string
+): TaskRecord {
+  const entry: TaskManagementNoteRecord = {
+    id: `mnote-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+    body: body.trim(),
+    authorId: actorId,
+    authorName: actorName,
+    createdAt: timestamp,
+  };
+  return {
+    ...task,
+    managementNotes: [entry, ...(task.managementNotes ?? [])],
+    updatedAt: timestamp,
+  };
+}
+
+export function toggleEmergencyTaskMode(
+  task: TaskRecord,
+  isEmergency: boolean,
+  reason: string,
+  actorName: string,
+  timestamp: string
+): TaskRecord {
+  return {
+    ...task,
+    isEmergency,
+    emergencyReason: isEmergency ? reason.trim() : undefined,
+    emergencyFlaggedByName: isEmergency ? actorName : undefined,
+    emergencyFlaggedAt: isEmergency ? timestamp : undefined,
+    updatedAt: timestamp,
+  };
+}
+
+/* 6. Ownership History Synthesis */
+export function buildOwnershipHistory(
+  task: TaskRecord,
+  employees: EmployeeRecord[]
+): TaskOwnershipEvent[] {
+  const findName = (id: string) =>
+    employees.find((e) => e.id === id)?.name ?? id;
+  const events: TaskOwnershipEvent[] = [
+    {
+      id: `own-create-${task.id}`,
+      type: 'created',
+      ownerId: task.creatorId,
+      ownerName: findName(task.creatorId),
+      actorName: findName(task.creatorId),
+      timestamp: task.startDate,
+      note: 'Task created',
+    },
+  ];
+
+  const initialOwner =
+    task.handoverHistory && task.handoverHistory.length > 0
+      ? task.handoverHistory[0].fromEmployeeId
+      : task.assigneeId;
+
+  events.push({
+    id: `own-init-${task.id}`,
+    type: 'assigned',
+    ownerId: initialOwner,
+    ownerName: findName(initialOwner),
+    actorName: findName(task.creatorId),
+    timestamp: task.startDate,
+    note: 'Primary assignee',
+  });
+
+  for (const h of task.handoverHistory ?? []) {
+    events.push({
+      id: `own-ho-${h.id}`,
+      type: 'handover',
+      ownerId: h.toEmployeeId,
+      ownerName: h.toEmployeeName,
+      actorName: h.handedOverByName,
+      timestamp: h.handedOverAt,
+      note: `${h.fromEmployeeName} → ${h.toEmployeeName} (${h.reason})`,
+    });
+  }
+
+  for (const edit of task.editHistory ?? []) {
+    const assigneeChange = edit.changes.find((c) => c.field === 'assigneeId');
+    if (assigneeChange) {
+      events.push({
+        id: `own-edit-${edit.id}`,
+        type: 'reassigned',
+        ownerId: assigneeChange.newValue,
+        ownerName: assigneeChange.newValue,
+        actorName: edit.editorName,
+        timestamp: edit.changedAt,
+        note: `${assigneeChange.oldValue} → ${assigneeChange.newValue}`,
+      });
+    }
+  }
+
+  return events;
+}
+
+/* 7. Employee Activity Timeline */
+export interface EmployeeTimelineItem {
+  id: string;
+  taskId: string;
+  taskTitle: string;
+  kind: 'activity' | 'acceptance' | 'delay' | 'evidence' | 'note' | 'closure';
+  summary: string;
+  timestamp: string;
+}
+
+export function buildEmployeeTimeline(
+  employeeId: string,
+  dataset: DemoDataset
+): EmployeeTimelineItem[] {
+  const items: EmployeeTimelineItem[] = [];
+  const taskMap = new Map(dataset.tasks.map((t) => [t.id, t]));
+
+  for (const act of dataset.activities) {
+    if (act.actorId !== employeeId) continue;
+    const task = act.taskId ? taskMap.get(act.taskId) : undefined;
+    items.push({
+      id: `tl-act-${act.id}`,
+      taskId: act.taskId ?? '',
+      taskTitle: task?.title ?? '',
+      kind: 'activity',
+      summary: `${act.action}: ${act.detail}`,
+      timestamp: act.timestamp,
+    });
+  }
+
+  for (const task of dataset.tasks) {
+    if (task.acceptance && task.acceptance.acceptedById === employeeId) {
+      items.push({
+        id: `tl-acc-${task.id}`,
+        taskId: task.id,
+        taskTitle: task.title,
+        kind: 'acceptance',
+        summary: `Accepted task${task.acceptance.note ? ` — ${task.acceptance.note}` : ''}`,
+        timestamp: task.acceptance.acceptedAt,
+      });
+    }
+    for (const d of task.delayReasons ?? []) {
+      if (d.recordedById === employeeId) {
+        items.push({
+          id: `tl-del-${d.id}`,
+          taskId: task.id,
+          taskTitle: task.title,
+          kind: 'delay',
+          summary: `Delay (${d.category}): ${d.detail}`,
+          timestamp: d.recordedAt,
+        });
+      }
+    }
+    for (const e of task.workEvidence ?? []) {
+      if (e.submittedById === employeeId) {
+        items.push({
+          id: `tl-ev-${e.id}`,
+          taskId: task.id,
+          taskTitle: task.title,
+          kind: 'evidence',
+          summary: `Evidence added: ${e.label}`,
+          timestamp: e.submittedAt,
+        });
+      }
+    }
+    for (const n of task.managementNotes ?? []) {
+      if (n.authorId === employeeId) {
+        items.push({
+          id: `tl-mn-${n.id}`,
+          taskId: task.id,
+          taskTitle: task.title,
+          kind: 'note',
+          summary: `Review note: ${n.body}`,
+          timestamp: n.createdAt,
+        });
+      }
+    }
+    for (const c of task.closureHistory ?? []) {
+      if (c.closedById === employeeId) {
+        items.push({
+          id: `tl-cl-${c.id}`,
+          taskId: task.id,
+          taskTitle: task.title,
+          kind: 'closure',
+          summary: `Closed as ${c.closureStatus}${c.closureReason ? ` — ${c.closureReason}` : ''}`,
+          timestamp: `${c.closedDate} ${c.closedTime}`,
+        });
+      }
+    }
+  }
+
+  return items.sort((a, b) => b.timestamp.localeCompare(a.timestamp)).slice(0, 40);
+}
+
+/* 8. Daily Work Planner Grouping */
+export interface DailyPlannerGroups {
+  overdue: TaskRecord[];
+  dueToday: TaskRecord[];
+  nextThreeDays: TaskRecord[];
+  blocked: TaskRecord[];
+  emergency: TaskRecord[];
+}
+
+export function buildDailyPlannerGroups(
+  tasks: TaskRecord[],
+  allTasks: TaskRecord[],
+  todayIso: string
+): DailyPlannerGroups {
+  const overdue: TaskRecord[] = [];
+  const dueToday: TaskRecord[] = [];
+  const nextThreeDays: TaskRecord[] = [];
+  const blocked: TaskRecord[] = [];
+  const emergency: TaskRecord[] = [];
+
+  for (const task of tasks) {
+    if (!isOpenTask(task)) continue;
+    if (task.isEmergency) emergency.push(task);
+    if (getDependencyState(task, allTasks).isBlocked) blocked.push(task);
+    const diff = signedDaysFromDueDate(task.dueDate, todayIso);
+    if (diff === null) continue;
+    if (diff > 0) overdue.push(task);
+    else if (diff === 0) dueToday.push(task);
+    else if (diff >= -3) nextThreeDays.push(task);
+  }
+
+  return { overdue, dueToday, nextThreeDays, blocked, emergency };
+}
+
+/* 9. SLA Breach Summary */
+export interface SlaBreachSummary {
+  totalOpen: number;
+  overdueBreaches: number;
+  highPriorityBreaches: number;
+  reviewPendingOverSla: number;
+  unacceptedHighPriority: number;
+}
+
+export function computeSlaBreaches(
+  tasks: TaskRecord[],
+  slaConfig: SlaConfigRecord,
+  todayIso: string
+): SlaBreachSummary {
+  let totalOpen = 0;
+  let overdueBreaches = 0;
+  let highPriorityBreaches = 0;
+  let reviewPendingOverSla = 0;
+  let unacceptedHighPriority = 0;
+
+  for (const task of tasks) {
+    if (!isOpenTask(task)) continue;
+    totalOpen += 1;
+    const overdueDays = signedDaysFromDueDate(task.dueDate, todayIso) ?? 0;
+    if (overdueDays > 0) {
+      overdueBreaches += 1;
+      if (task.priority === 'High' || overdueDays * 24 > slaConfig.highResolutionHours) {
+        highPriorityBreaches += 1;
+      }
+    }
+    if (task.status === 'Under Review' && task.submittedAt) {
+      const waitDays = daysBetweenIso(task.submittedAt.slice(0, 10), todayIso) ?? 0;
+      if (waitDays * 24 >= slaConfig.reviewerTurnaroundHours) {
+        reviewPendingOverSla += 1;
+      }
+    }
+    if (task.priority === 'High' && !task.acceptance) {
+      unacceptedHighPriority += 1;
+    }
+  }
+
+  return {
+    totalOpen,
+    overdueBreaches,
+    highPriorityBreaches,
+    reviewPendingOverSla,
+    unacceptedHighPriority,
+  };
+}
+
+/* 10. Announcements, Policies & Objectives Helpers */
+export function deriveObjectiveStatus(progressPercent: number): DepartmentObjectiveRecord['status'] {
+  if (progressPercent >= 70) return 'On Track';
+  if (progressPercent >= 45) return 'At Risk';
+  return 'Behind';
+}
+
+export function toggleAnnouncementAck(
+  announcements: CompanyAnnouncementRecord[],
+  announcementId: string,
+  userId: string
+): CompanyAnnouncementRecord[] {
+  return announcements.map((a) => {
+    if (a.id !== announcementId) return a;
+    if (a.acknowledgedByIds.includes(userId)) return a;
+    return { ...a, acknowledgedByIds: [...a.acknowledgedByIds, userId] };
+  });
+}
+
+export function acknowledgePolicyRecord(
+  policies: PolicyAcknowledgementRecord[],
+  policyId: string,
+  userId: string,
+  userName: string,
+  timestamp: string
+): PolicyAcknowledgementRecord[] {
+  return policies.map((p) => {
+    if (p.id !== policyId) return p;
+    if (p.acknowledgedBy.some((ack) => ack.userId === userId)) return p;
+    return {
+      ...p,
+      acknowledgedBy: [...p.acknowledgedBy, { userId, userName, acknowledgedAt: timestamp }],
+    };
+  });
+}
+
+/* 11. Deterministic Local Mock AI Assistance Helpers (NO external API calls) */
+
+export function generateMockTaskDescription(
+  title: string,
+  category: TaskCategory,
+  departmentName: string
+): string {
+  const cleanTitle = title.trim() || 'Operational Task';
+  return [
+    `Objective: Complete "${cleanTitle}" for ${departmentName || 'the assigned department'} under the ${category} category.`,
+    `Scope: Review prior cycle references, execute required verification steps, and flag blockers early.`,
+    `Evidence Required: Attach signed checklist, ledger export, or reference link under Work Evidence before requesting review.`,
+    `Completion Check: Confirm all subtasks are checked off and update progress to 100% prior to submission.`,
+  ].join('\n');
+}
+
+export function generateMockChecklistSuggestions(
+  title: string,
+  category: TaskCategory
+): string[] {
+  const lower = title.toLowerCase();
+  if (lower.includes('gst') || lower.includes('tds') || lower.includes('tax') || lower.includes('audit')) {
+    return [
+      'Export source ledger and reconcile totals',
+      'Cross-verify invoices against supporting vouchers',
+      'Prepare draft filing summary for manager check',
+      'Upload signed acknowledgement copy as evidence',
+    ];
+  }
+  if (lower.includes('quality') || lower.includes('batch') || lower.includes('inspect') || lower.includes('hygiene')) {
+    return [
+      'Inspect physical sample / batch parameters',
+      'Record deviation or defect observations',
+      'Verify corrective action with line supervisor',
+      'Attach inspection report and submit for review',
+    ];
+  }
+  if (lower.includes('dispatch') || lower.includes('warehouse') || lower.includes('stock') || lower.includes('store')) {
+    return [
+      'Verify physical stock count against system entry',
+      'Confirm packaging integrity and labelling',
+      'Match gate pass / LR documents with order',
+      'Update dispatch confirmation log',
+    ];
+  }
+  const freqLabel = category === 'Daily' ? 'today' : `for this ${category.toLowerCase()} cycle`;
+  return [
+    `Confirm scope and prerequisites ${freqLabel}`,
+    'Execute primary action items and update progress',
+    'Attach verifiable work evidence or notes',
+    'Perform self-check before submitting for review',
+  ];
+}
+
+export function answerMockAskTaskpad(
+  query: string,
+  dataset: DemoDataset,
+  tasks: TaskRecord[],
+  todayIso: string
+): string {
+  const q = query.trim().toLowerCase();
+  const openTasks = tasks.filter(isOpenTask);
+  const overdue = openTasks.filter((t) => (signedDaysFromDueDate(t.dueDate, todayIso) ?? 0) > 0);
+  const blocked = openTasks.filter((t) => getDependencyState(t, dataset.tasks).isBlocked);
+  const emergency = openTasks.filter((t) => Boolean(t.isEmergency));
+  const pendingReview = openTasks.filter((t) => t.status === 'Under Review');
+  const highPriority = openTasks.filter((t) => t.priority === 'High');
+
+  if (!q) {
+    return 'Ask about overdue tasks, blocked items, emergencies, pending approvals, or department workload.';
+  }
+  if (q.includes('emergency') || q.includes('urgent')) {
+    return emergency.length === 0
+      ? 'No open tasks are currently flagged in Emergency Mode.'
+      : `${emergency.length} Emergency task(s): ${emergency.map((t) => `${t.id} (${t.title})`).join('; ')}.`;
+  }
+  if (q.includes('overdue') || q.includes('late') || q.includes('delay')) {
+    return overdue.length === 0
+      ? 'Great — there are zero overdue open tasks in your current view.'
+      : `${overdue.length} overdue task(s): ${overdue.slice(0, 5).map((t) => `${t.id} (due ${t.dueDate})`).join(', ')}${overdue.length > 5 ? '…' : ''}.`;
+  }
+  if (q.includes('block') || q.includes('depend')) {
+    return blocked.length === 0
+      ? 'No tasks are currently blocked by open prerequisites.'
+      : `${blocked.length} blocked task(s): ${blocked.map((t) => `${t.id} (${t.title})`).join('; ')}.`;
+  }
+  if (q.includes('approv') || q.includes('review') || q.includes('pending')) {
+    return pendingReview.length === 0
+      ? 'Zero tasks are currently waiting in Under Review.'
+      : `${pendingReview.length} task(s) awaiting review: ${pendingReview.map((t) => `${t.id} (${t.title})`).join('; ')}.`;
+  }
+  if (q.includes('high') || q.includes('priority')) {
+    return `${highPriority.length} open High-priority task(s) out of ${openTasks.length} total open tasks.`;
+  }
+  if (q.includes('department') || q.includes('bottleneck')) {
+    const top = detectBottlenecks(dataset, tasks, todayIso).filter((b) => b.kind === 'department')[0];
+    return top
+      ? `Top department bottleneck: ${top.name} (${top.overdueCount} overdue, ${top.blockedCount} blocked, ${top.pendingReviewCount} pending review).`
+      : 'No severe department bottlenecks detected from the current sample tasks.';
+  }
+  return `Local preview summary: ${openTasks.length} open task(s), ${overdue.length} overdue, ${blocked.length} blocked, ${pendingReview.length} awaiting review, ${emergency.length} emergency. Try asking about "overdue", "blocked", "emergency", "approvals", or "bottlenecks".`;
+}
+
+export interface MeetingTaskDraftPreview {
+  id: string;
+  title: string;
+  priority: TaskPriority;
+  suggestedCategory: TaskCategory;
+}
+
+export function extractMeetingTasksMock(notes: string): MeetingTaskDraftPreview[] {
+  const lines = notes
+    .split(/\r?\n/)
+    .map((line) => line.replace(/^[-*•\d.)\s]+/, '').trim())
+    .filter((line) => line.length >= 6);
+
+  return lines.slice(0, 8).map((line, idx) => {
+    const lower = line.toLowerCase();
+    let priority: TaskPriority = 'Medium';
+    if (lower.includes('urgent') || lower.includes('asap') || lower.includes('today') || lower.includes('high')) {
+      priority = 'High';
+    } else if (lower.includes('later') || lower.includes('low')) {
+      priority = 'Low';
+    }
+    let suggestedCategory: TaskCategory = 'Other';
+    if (lower.includes('daily') || lower.includes('today')) suggestedCategory = 'Daily';
+    else if (lower.includes('weekly') || lower.includes('week')) suggestedCategory = 'Weekly';
+    else if (lower.includes('monthly') || lower.includes('month')) suggestedCategory = 'Monthly';
+
+    return {
+      id: `mtg-${idx + 1}`,
+      title: line.slice(0, 90),
+      priority,
+      suggestedCategory,
+    };
+  });
+}
+
+export function buildMockPerformanceInsights(
+  dataset: DemoDataset,
+  tasks: TaskRecord[],
+  todayIso: string
+): string[] {
+  const open = tasks.filter(isOpenTask);
+  const completed = tasks.filter((t) => t.status === 'Completed');
+  const incomplete = tasks.filter((t) => t.status === 'Closed But Incomplete');
+  const overdue = open.filter((t) => (signedDaysFromDueDate(t.dueDate, todayIso) ?? 0) > 0);
+  const early = completed.filter(
+    (t) => t.completedAt && (daysBetweenIso(t.completedAt.slice(0, 10), t.dueDate) ?? 0) > 0
+  );
+  const unverified = completed.filter((t) => !t.verifiedApproved);
+  const bottlenecks = detectBottlenecks(dataset, tasks, todayIso);
+
+  const insights = [
+    `${completed.length} Completed (${early.length} early, ${unverified.length} Not Checked), ${incomplete.length} Closed But Incomplete, and ${open.length} open task(s).`,
+    overdue.length > 0
+      ? `${overdue.length} open task(s) are overdue — prioritise Delay Reason capture and Deadline Extension review.`
+      : 'No open tasks are currently overdue.',
+  ];
+  if (bottlenecks[0]) {
+    insights.push(
+      `Primary bottleneck: ${bottlenecks[0].name} (${bottlenecks[0].kind}) with score ${bottlenecks[0].score}.`
+    );
+  }
+  return insights;
+}
+
+export function buildMockReportSummary(
+  dataset: DemoDataset,
+  tasks: TaskRecord[],
+  todayIso: string
+): string {
+  const open = tasks.filter(isOpenTask).length;
+  const completed = tasks.filter((t) => t.status === 'Completed').length;
+  const incomplete = tasks.filter((t) => t.status === 'Closed But Incomplete').length;
+  const overdue = tasks.filter((t) => isOpenTask(t) && (daysBetweenIso(t.dueDate, todayIso) ?? 0) > 0).length;
+  const emergency = tasks.filter((t) => isOpenTask(t) && Boolean(t.isEmergency)).length;
+  const activeDepts = dataset.departments.filter((d) => d.active).length;
+  return [
+    `EXECUTIVE BRIEF (Mock Preview — ${todayIso})`,
+    `Active Departments: ${activeDepts} | Total Scoped Tasks: ${tasks.length}`,
+    `Open: ${open} | Completed: ${completed} | Closed But Incomplete: ${incomplete} | Overdue: ${overdue} | Emergency: ${emergency}`,
+    overdue > 0
+      ? `Recommended Action: Review the ${overdue} overdue task(s) and confirm ownership/handover coverage in Operations Hub.`
+      : `Recommended Action: Maintain current review turnaround and ensure work evidence is attached before approval.`,
+  ].join('\n');
+}

@@ -22,6 +22,7 @@ import {
   type LoginValidationErrors,
 } from '../../utils/auth';
 import { getRoleLabel, translateLoginError } from '../../utils/i18n';
+import { appendFailedLogin } from '../../utils/reliability';
 import { CompanyLogo } from '../ui/CompanyLogo';
 import { Button } from '../ui/Button';
 import { LanguageSwitcher } from '../ui/LanguageSwitcher';
@@ -97,7 +98,13 @@ export function LoginScreen({
       setSubmitting(false);
 
       if (result.error || !result.user) {
-        setAuthError(result.error ?? 'Unable to sign in with those credentials.');
+        const reason = result.error ?? 'Unable to sign in with those credentials.';
+        appendFailedLogin(
+          email,
+          reason,
+          new Date().toISOString().replace('T', ' ').slice(0, 16)
+        );
+        setAuthError(reason);
         return;
       }
 

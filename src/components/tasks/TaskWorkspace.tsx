@@ -13,6 +13,8 @@ import {
   Paperclip,
   PauseCircle,
   Pencil,
+  Pin,
+  PinOff,
   Play,
   RotateCcw,
   Send,
@@ -24,10 +26,12 @@ import {
 } from 'lucide-react';
 import type {
   ApprovalStageHistoryEntry,
+  DelayReasonCategory,
   DemoDataset,
   DemoUser,
   TaskAttachmentRecord,
   TaskCommentRecord,
+  TaskPriority,
   TaskRecord,
 } from '../../types/domain';
 import { useLanguage } from '../../contexts/LanguageContext';
@@ -76,6 +80,7 @@ import {
 } from '../../utils/productivity';
 import { TaskAttachmentsPanel } from './TaskAttachmentsPanel';
 import { TaskProductivityPanels } from './TaskProductivityPanels';
+import { TaskIntelligencePanels } from './TaskIntelligencePanels';
 
 interface TaskWorkspaceProps {
   task: TaskRecord | null;
@@ -117,6 +122,16 @@ interface TaskWorkspaceProps {
     decision: 'approved' | 'rejected',
     note: string
   ) => void;
+  canManageOps?: boolean;
+  onAcceptTask?: (taskId: string, note: string) => void;
+  onAddDelayReason?: (taskId: string, category: DelayReasonCategory, detail: string) => void;
+  onAddWorkEvidence?: (taskId: string, label: string, reference: string) => void;
+  onRemoveWorkEvidence?: (taskId: string, evidenceId: string) => void;
+  onAddManagementNote?: (taskId: string, body: string) => void;
+  onToggleEmergency?: (taskId: string, nextEmergency: boolean, reason: string) => void;
+  onApplySuggestedPriority?: (taskId: string, priority: TaskPriority) => void;
+  isPinned?: boolean;
+  onTogglePin?: (taskId: string) => void;
 }
 
 const BILINGUAL_QUICK_REPLIES = [
@@ -177,6 +192,16 @@ export function TaskWorkspace({
   onRemoveDependency,
   onRequestExtension,
   onDecideExtension,
+  canManageOps = false,
+  onAcceptTask,
+  onAddDelayReason,
+  onAddWorkEvidence,
+  onRemoveWorkEvidence,
+  onAddManagementNote,
+  onToggleEmergency,
+  onApplySuggestedPriority,
+  isPinned = false,
+  onTogglePin,
 }: TaskWorkspaceProps) {
   const { language, t } = useLanguage();
   const [progressDraft, setProgressDraft] = useState<number>(task?.progressPercent ?? 0);
@@ -414,6 +439,22 @@ export function TaskWorkspace({
           {t('tasks.common.backToTasks')}
         </Button>
         <div className="flex flex-wrap items-center gap-2">
+          {onTogglePin && (
+            <Button
+              variant={isPinned ? 'primary' : 'secondary'}
+              size="sm"
+              icon={
+                isPinned ? (
+                  <PinOff className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : (
+                  <Pin className="h-3.5 w-3.5" aria-hidden="true" />
+                )
+              }
+              onClick={() => onTogglePin(task.id)}
+            >
+              {isPinned ? t('p15.quickAccess.unpinTask') : t('p15.quickAccess.pinTask')}
+            </Button>
+          )}
           {canEdit && (
             <Button
               variant="secondary"
@@ -1140,6 +1181,31 @@ export function TaskWorkspace({
               </ol>
             )}
           </Surface>
+
+          {/* Phase 14 Primary Cards (Evidence, Delay Reasons, Mgmt Notes, Mock AI) */}
+          {onAcceptTask &&
+            onAddDelayReason &&
+            onAddWorkEvidence &&
+            onRemoveWorkEvidence &&
+            onAddManagementNote &&
+            onToggleEmergency &&
+            onApplySuggestedPriority && (
+              <TaskIntelligencePanels
+                section="primary"
+                task={task}
+                dataset={dataset}
+                todayIso={todayIso}
+                canManageOps={canManageOps}
+                onAcceptTask={onAcceptTask}
+                onAddDelayReason={onAddDelayReason}
+                onAddWorkEvidence={onAddWorkEvidence}
+                onRemoveWorkEvidence={onRemoveWorkEvidence}
+                onAddManagementNote={onAddManagementNote}
+                onToggleEmergency={onToggleEmergency}
+                onApplySuggestedPriority={onApplySuggestedPriority}
+                onAddSubtaskFromAi={onAddSubtask}
+              />
+            )}
         </div>
 
         {/* Side Column (1/3 width on desktop) */}
@@ -1260,6 +1326,31 @@ export function TaskWorkspace({
                   const found = dataset.tasks.find((item) => item.id === targetId);
                   if (found) onSelectTask(found);
                 }}
+              />
+            )}
+
+          {/* Phase 14 Sidebar Cards (Risk/Priority/Emergency, Acceptance, Ownership History) */}
+          {onAcceptTask &&
+            onAddDelayReason &&
+            onAddWorkEvidence &&
+            onRemoveWorkEvidence &&
+            onAddManagementNote &&
+            onToggleEmergency &&
+            onApplySuggestedPriority && (
+              <TaskIntelligencePanels
+                section="sidebar"
+                task={task}
+                dataset={dataset}
+                todayIso={todayIso}
+                canManageOps={canManageOps}
+                onAcceptTask={onAcceptTask}
+                onAddDelayReason={onAddDelayReason}
+                onAddWorkEvidence={onAddWorkEvidence}
+                onRemoveWorkEvidence={onRemoveWorkEvidence}
+                onAddManagementNote={onAddManagementNote}
+                onToggleEmergency={onToggleEmergency}
+                onApplySuggestedPriority={onApplySuggestedPriority}
+                onAddSubtaskFromAi={onAddSubtask}
               />
             )}
 

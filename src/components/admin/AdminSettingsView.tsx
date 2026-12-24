@@ -9,9 +9,11 @@ import {
   type SystemSettingsErrors,
 } from '../../utils/admin';
 import { useLanguage } from '../../contexts/LanguageContext';
+import type { UserPreferences } from '../../utils/reliability';
 import { Button } from '../ui/Button';
 import { LanguageSwitcher } from '../ui/LanguageSwitcher';
 import { Surface } from '../ui/StateDisplay';
+import { PersonalPreferencesPanel } from '../system/PersonalPreferencesPanel';
 import { AdminSubNav } from './AdminSubNav';
 
 interface AdminSettingsViewProps {
@@ -19,6 +21,8 @@ interface AdminSettingsViewProps {
   onNavigate: (routeId: AdminRouteId) => void;
   onSaveSettings: (next: Omit<SystemSettings, 'updatedAt' | 'updatedBy'>) => boolean;
   onResetSettings: () => void;
+  userPrefs?: UserPreferences;
+  onUpdateUserPrefs?: (next: UserPreferences) => void;
 }
 
 const CATEGORIES: TaskCategory[] = ['Daily', 'Weekly', 'Monthly', 'Other'];
@@ -29,6 +33,8 @@ export function AdminSettingsView({
   onNavigate,
   onSaveSettings,
   onResetSettings,
+  userPrefs,
+  onUpdateUserPrefs,
 }: AdminSettingsViewProps) {
   const { t } = useLanguage();
   const [companyName, setCompanyName] = useState(settings.companyName);
@@ -144,6 +150,15 @@ export function AdminSettingsView({
           {t('settings.languageScopeNote')} <span className="font-medium text-sage-800">{t('settings.languageSavedHint')}</span>
         </p>
       </Surface>
+
+      {userPrefs && onUpdateUserPrefs && (
+        <PersonalPreferencesPanel
+          prefs={userPrefs}
+          onChange={onUpdateUserPrefs}
+          showLanguageSwitcher={false}
+          embedded
+        />
+      )}
 
       <form onSubmit={handleSubmit} className="flex flex-col gap-5">
         {/* Identity */}

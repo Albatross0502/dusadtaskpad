@@ -1,15 +1,18 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AlertCircle, CheckCircle2, X } from 'lucide-react';
 import { APP_NAVIGATION } from './constants/navigation';
 import { DEMO_USERS } from './constants/demoUsers';
 import { createDemoDataset } from './data/demoDataset';
 import type {
+  DelayReasonCategory,
   DemoDataset,
   DemoUser,
   NotificationRecord,
+  OperationsStateRecord,
   PermissionPolicyConfig,
   RecurringTemplateRecord,
   TaskAttachmentRecord,
+  TaskPriority,
   TaskRecord,
   TaskTemplateRecord,
 } from './types/domain';
@@ -24,6 +27,7 @@ import {
   applyAuditedTaskUpdate,
   canEditTask,
   createTasksFromForm,
+  DATASET_STORAGE_KEY,
   duplicateTaskRecord,
   getAuthorisedTasksForRole,
   getTasksForRoute,
@@ -78,6 +82,17 @@ import { TaskForm } from './components/tasks/TaskForm';
 import { TaskWorkspace } from './components/tasks/TaskWorkspace';
 import { QuickCreateModal, type QuickCreatePayload } from './components/tasks/QuickCreateModal';
 import { WorkloadEscalationsModal } from './components/tasks/WorkloadEscalationsModal';
+import { OperationsAndAiHubModal } from './components/operations/OperationsAndAiHubModal';
+import {
+  appendDelayReason,
+  appendManagementNote,
+  appendWorkEvidence,
+  loadOperationsState,
+  recordTaskAcceptance,
+  removeWorkEvidence,
+  saveOperationsState,
+  toggleEmergencyTaskMode,
+} from './utils/operations';
 import {
   addSubtask,
   applyAbsenceHandover,
@@ -173,6 +188,18 @@ import {
 import { SystemDataStatusView } from './components/system/SystemDataStatusView';
 import { SystemBackupStatusView } from './components/system/SystemBackupStatusView';
 import { SystemHelpView } from './components/system/SystemHelpView';
+import { KeyboardShortcutsModal } from './components/system/KeyboardShortcutsModal';
+import { PersonalPreferencesModal } from './components/system/PersonalPreferencesPanel';
+import { QuickAccessRail } from './components/tasks/QuickAccessRail';
+import { useLanguage } from './contexts/LanguageContext';
+import {
+  appendClientError,
+  loadUserPreferences,
+  recordRecentlyViewedTask,
+  saveUserPreferences,
+  togglePinnedTask,
+  type UserPreferences,
+} from './utils/reliability';
 import { FoundationArchive } from './components/f1/FoundationArchive';
 
 function resolveInitialUser(): DemoUser | null {
@@ -330,8 +357,71 @@ export default function App() {
   );
   const [feedback, setFeedback] = useState<FeedbackBanner | null>(null);
   const [quickCreateOpen, setQuickCreateOpen] = useState(false);
+  const [quickCreateInitialTitle, setQuickCreateInitialTitle] = useState<string | undefined>(undefined);
   const [workloadHubOpen, setWorkloadHubOpen] = useState(false);
+  const [operationsHubOpen, setOperationsHubOpen] = useState(false);
+  const [operationsState, setOperationsState] = useState<OperationsStateRecord>(() =>
+    loadOperationsState()
+  );
   const [savedDraftCount, setSavedDraftCount] = useState(() => loadTaskDrafts().length);
+  const [userPrefs, setUserPrefs] = useState<UserPreferences>(() => loadUserPreferences());
+  const [prefsOpen, setPrefsOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [crossTabConflict, setCrossTabConflict] = useState(false);
+  const { t } = useLanguage();
+
+  function handleUpdateUserPrefs(next: UserPreferences) {
+    setUserPrefs(next);
+    saveUserPreferences(next);
+  }
+
+  function handleTogglePinTask(taskId: string) {
+    handleUpdateUserPrefs(togglePinnedTask(userPrefs, taskId));
+  }
+
+  // Apply root accessibility & display preference attributes live
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.density = userPrefs.density;
+    root.dataset.fontScale = userPrefs.fontScale;
+    root.dataset.reducedMotion = String(userPrefs.reducedMotion);
+    root.dataset.highContrastFocus = String(userPrefs.highContrastFocus);
+    root.dataset.compactKpis = String(userPrefs.compactDashboardKpis);
+  }, [userPrefs]);
+
+  // Capture unhandled runtime errors & cross-tab storage edits
+  useEffect(() => {
+    const stampNow = () => new Date().toISOString().replace('T', ' ').slice(0, 16);
+    const onError = (event: ErrorEvent) => {
+      appendClientError({
+        source: 'window',
+        message: event.message || 'Unhandled window error',
+        detail: event.filename ? `${event.filename}:${event.lineno}` : undefined,
+        timestamp: stampNow(),
+      });
+    };
+    const onRejection = (event: PromiseRejectionEvent) => {
+      const reason = event.reason instanceof Error ? event.reason.message : String(event.reason ?? 'Promise rejection');
+      appendClientError({
+        source: 'promise',
+        message: reason,
+        timestamp: stampNow(),
+      });
+    };
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === DATASET_STORAGE_KEY && event.newValue !== null) {
+        setCrossTabConflict(true);
+      }
+    };
+    window.addEventListener('error', onError);
+    window.addEventListener('unhandledrejection', onRejection);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener('error', onError);
+      window.removeEventListener('unhandledrejection', onRejection);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, []);
 
   function refreshDraftCount() {
     setSavedDraftCount(loadTaskDrafts().length);
@@ -401,6 +491,9 @@ export default function App() {
     setTaskFormDirty(false);
     setFeedback(null);
     setActiveRouteId(routeId);
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0 });
+    }
   }
 
   function handleNavigate(routeId: string) {
@@ -425,6 +518,9 @@ export default function App() {
     setLastTaskListRoute(nextRole === 'employee' ? 'tasks-my' : 'tasks-all');
     setViewingFoundation(false);
     setFeedback(null);
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0 });
+    }
   }
 
   function handleLoginSuccess(user: DemoUser, rememberMe: boolean) {
@@ -466,7 +562,61 @@ export default function App() {
   function handleViewTask(task: TaskRecord) {
     setSelectedTaskId(task.id);
     setActiveRouteId('tasks-details');
+    handleUpdateUserPrefs(recordRecentlyViewedTask(userPrefs, task.id));
   }
+
+  // Global keyboard shortcuts (paused while typing in form controls or when disabled)
+  useEffect(() => {
+    if (!currentUser || !userPrefs.shortcutsEnabled) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (
+        tag === 'input' ||
+        tag === 'textarea' ||
+        tag === 'select' ||
+        target?.isContentEditable
+      ) {
+        return;
+      }
+      const key = event.key;
+      if (key === '?') {
+        event.preventDefault();
+        setShortcutsOpen(true);
+      } else if (key === '/') {
+        event.preventDefault();
+        const searchEl = document.getElementById('global-nav-search');
+        searchEl?.focus();
+      } else if (key === 'n' || key === 'N') {
+        if (permissionMatrix[currentUser.role]?.create_tasks) {
+          event.preventDefault();
+          setQuickCreateInitialTitle(undefined);
+          setQuickCreateOpen(true);
+        }
+      } else if (key === 'o' || key === 'O') {
+        event.preventDefault();
+        setOperationsHubOpen(true);
+      } else if (key === 'p' || key === 'P') {
+        event.preventDefault();
+        setPrefsOpen(true);
+      } else if (key === 'h' || key === 'H') {
+        event.preventDefault();
+        handleNavigate(getDefaultRouteForRole(currentUser.role));
+      } else if (key === 't' || key === 'T') {
+        event.preventDefault();
+        handleNavigate(currentUser.role === 'employee' ? 'tasks-my' : 'tasks-all');
+      } else if (key === 's' || key === 'S') {
+        event.preventDefault();
+        handleNavigate('system-help');
+      } else if (key === 'Escape') {
+        setShortcutsOpen(false);
+        setPrefsOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
 
   const canCreateTaskNow = Boolean(
     currentUser && permissionMatrix[currentUser.role]?.create_tasks
@@ -902,6 +1052,148 @@ export default function App() {
       ],
     };
     persistDataset(next, `Deadline extension ${decision} for ${taskId}.`);
+  }
+
+  /* Phase 14 — Intelligence, Operations & AI Preview Handlers */
+  const canManageOpsNow = Boolean(
+    currentUser &&
+      ['director', 'super_admin', 'department_manager', 'team_leader'].includes(currentUser.role)
+  );
+
+  function handleUpdateOperations(next: OperationsStateRecord, toastMessage?: string) {
+    saveOperationsState(next);
+    setOperationsState(next);
+    if (toastMessage) {
+      setFeedback({ type: 'success', message: toastMessage });
+    }
+  }
+
+  function mutateTaskIntelligence(
+    taskId: string,
+    updater: (task: TaskRecord, actorId: string, actorName: string, stamp: string) => TaskRecord,
+    actionLabel: string,
+    detail: string,
+    toastMessage: string
+  ) {
+    if (!currentUser) return;
+    const target = dataset.tasks.find((t) => t.id === taskId);
+    if (!target) return;
+    const actorId = activeEmployee?.id ?? dataset.employees[0].id;
+    const actorName = activeEmployee?.name ?? currentUser.name;
+    const stamp = formatNowStamp();
+    const updatedTask = updater(target, actorId, actorName, stamp);
+    const next: DemoDataset = {
+      ...dataset,
+      tasks: dataset.tasks.map((t) => (t.id === taskId ? updatedTask : t)),
+      activities: [
+        {
+          id: `ACT-${Date.now()}`,
+          taskId,
+          actorId,
+          actorName,
+          departmentId: target.departmentId,
+          action: actionLabel,
+          detail,
+          timestamp: stamp,
+        },
+        ...dataset.activities,
+      ],
+    };
+    persistDataset(next, toastMessage);
+  }
+
+  function handleAcceptTask(taskId: string, note: string) {
+    mutateTaskIntelligence(
+      taskId,
+      (task, actorId, actorName, stamp) =>
+        recordTaskAcceptance(task, actorId, actorName, stamp, note),
+      'Task Accepted',
+      note.trim() ? `Accepted task: ${note.trim()}` : 'Assignee confirmed task acceptance.',
+      `Task ${taskId} accepted.`
+    );
+  }
+
+  function handleAddDelayReason(taskId: string, category: DelayReasonCategory, detail: string) {
+    mutateTaskIntelligence(
+      taskId,
+      (task, actorId, actorName, stamp) =>
+        appendDelayReason(task, category, detail, actorId, actorName, stamp),
+      'Delay Reason Logged',
+      `${category}: ${detail.trim()}`,
+      `Delay reason logged on ${taskId}.`
+    );
+  }
+
+  function handleAddWorkEvidence(taskId: string, label: string, reference: string) {
+    mutateTaskIntelligence(
+      taskId,
+      (task, actorId, actorName, stamp) =>
+        appendWorkEvidence(task, label, reference, actorId, actorName, stamp),
+      'Work Evidence Added',
+      `${label.trim()} (${reference.trim()})`,
+      `Work evidence added to ${taskId}.`
+    );
+  }
+
+  function handleRemoveWorkEvidence(taskId: string, evidenceId: string) {
+    mutateTaskIntelligence(
+      taskId,
+      (task, _actorId, _actorName, stamp) => removeWorkEvidence(task, evidenceId, stamp),
+      'Work Evidence Removed',
+      `Removed work evidence item ${evidenceId}.`,
+      `Work evidence removed from ${taskId}.`
+    );
+  }
+
+  function handleAddManagementNote(taskId: string, body: string) {
+    mutateTaskIntelligence(
+      taskId,
+      (task, actorId, actorName, stamp) =>
+        appendManagementNote(task, body, actorId, actorName, stamp),
+      'Management Review Note',
+      body.trim(),
+      `Management note saved on ${taskId}.`
+    );
+  }
+
+  function handleToggleEmergency(taskId: string, nextEmergency: boolean, reason: string) {
+    mutateTaskIntelligence(
+      taskId,
+      (task, _actorId, actorName, stamp) =>
+        toggleEmergencyTaskMode(task, nextEmergency, reason, actorName, stamp),
+      nextEmergency ? 'Emergency Mode Enabled' : 'Emergency Mode Cleared',
+      nextEmergency ? reason.trim() : 'Cleared emergency task flag.',
+      nextEmergency
+        ? `${taskId} flagged as Emergency Mode.`
+        : `Emergency Mode cleared for ${taskId}.`
+    );
+  }
+
+  function handleApplySuggestedPriority(taskId: string, priority: TaskPriority) {
+    mutateTaskIntelligence(
+      taskId,
+      (task, actorId, actorName, stamp) => ({
+        ...task,
+        priority,
+        updatedAt: stamp,
+        editHistory: [
+          ...(task.editHistory ?? []),
+          {
+            id: `EDIT-${Date.now()}`,
+            editorId: actorId,
+            editorName: actorName,
+            changedAt: stamp,
+            reason: 'Applied Smart Priority suggestion',
+            changes: [
+              { field: 'priority', label: 'Priority', oldValue: task.priority, newValue: priority },
+            ],
+          },
+        ],
+      }),
+      'Priority Updated',
+      `Applied smart priority suggestion: ${priority}.`,
+      `Priority updated to ${priority} for ${taskId}.`
+    );
   }
 
   function handleDeleteTask(task: TaskRecord) {
@@ -2301,7 +2593,14 @@ export default function App() {
       searchableDepartments={dataset.departments}
       canQuickCreate={canCreateTaskNow}
       savedDraftCount={savedDraftCount}
-      onQuickCreate={() => setQuickCreateOpen(true)}
+      onQuickCreate={() => {
+        setQuickCreateInitialTitle(undefined);
+        setQuickCreateOpen(true);
+      }}
+      onOpenOperationsHub={() => setOperationsHubOpen(true)}
+      onOpenPreferences={() => setPrefsOpen(true)}
+      onOpenShortcuts={() => setShortcutsOpen(true)}
+      defaultSidebarCollapsed={userPrefs.sidebarDefaultCollapsed}
       onOpenSearchTask={handleViewTask}
       onOpenSearchEmployee={() => handleNavigate('org-employees')}
       onOpenSearchDepartment={(dept) => {
@@ -2309,6 +2608,22 @@ export default function App() {
         handleNavigate('org-employees');
       }}
     >
+      {crossTabConflict && (
+        <div
+          role="alert"
+          className="anim-banner-enter mb-4 flex items-center justify-between gap-3 rounded-lg border border-dusad-warm-200 bg-brand-orange-soft px-4 py-2.5 text-xs text-[#7A3B08]"
+        >
+          <span>{t('p15.conflict.banner')}</span>
+          <button
+            type="button"
+            aria-label="Dismiss conflict notice"
+            onClick={() => setCrossTabConflict(false)}
+            className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded hover:bg-black/5"
+          >
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        </div>
+      )}
       {feedback && (
         <div
           role={feedback.type === 'error' ? 'alert' : 'status'}
@@ -2338,14 +2653,25 @@ export default function App() {
       )}
 
       {isDashboardRoute ? (
-        <DashboardRouter
-          routeId={routeId}
-          currentUser={currentUser}
-          dataset={dataset}
-          todayIso={todayIso}
-          onNavigate={handleNavigate}
-          onViewTask={handleViewTask}
-        />
+        <>
+          {userPrefs.showRecentAndPinnedOnDashboard && (
+            <QuickAccessRail
+              tasks={getAuthorisedTasksForRole(dataset.tasks, currentUser.role, activeEmployee)}
+              pinnedIds={userPrefs.pinnedTaskIds}
+              recentIds={userPrefs.recentTaskIds}
+              onViewTask={handleViewTask}
+              onTogglePin={handleTogglePinTask}
+            />
+          )}
+          <DashboardRouter
+            routeId={routeId}
+            currentUser={currentUser}
+            dataset={dataset}
+            todayIso={todayIso}
+            onNavigate={handleNavigate}
+            onViewTask={handleViewTask}
+          />
+        </>
       ) : routeId === 'tasks-create' ? (
         <TaskForm
           key={editingTask?.id ?? (templatePrefill ? `tpl-${templatePrefill.templateId}` : 'new')}
@@ -2403,6 +2729,16 @@ export default function App() {
           onRemoveDependency={handleRemoveDependency}
           onRequestExtension={handleRequestExtension}
           onDecideExtension={handleDecideExtension}
+          canManageOps={canManageOpsNow}
+          onAcceptTask={handleAcceptTask}
+          onAddDelayReason={handleAddDelayReason}
+          onAddWorkEvidence={handleAddWorkEvidence}
+          onRemoveWorkEvidence={handleRemoveWorkEvidence}
+          onAddManagementNote={handleAddManagementNote}
+          onToggleEmergency={handleToggleEmergency}
+          onApplySuggestedPriority={handleApplySuggestedPriority}
+          isPinned={selectedTask ? userPrefs.pinnedTaskIds.includes(selectedTask.id) : false}
+          onTogglePin={handleTogglePinTask}
         />
       ) : routeId === 'planning-recurring' ? (
         <RecurringTasksView
@@ -2675,10 +3011,15 @@ export default function App() {
           onNavigate={handleNavigate}
           onSaveSettings={handleSaveSystemSettings}
           onResetSettings={handleResetSystemSettings}
+          userPrefs={userPrefs}
+          onUpdateUserPrefs={handleUpdateUserPrefs}
         />
       ) : routeId === 'system-data' ? (
         <SystemDataStatusView
           dataset={dataset}
+          operationsState={operationsState}
+          escalationRules={channelState.escalationRules}
+          todayIso={todayIso}
           onNavigate={handleNavigate}
           onResetAllDemoData={handleResetAllDemoData}
         />
@@ -2700,6 +3041,8 @@ export default function App() {
         <SystemHelpView
           onNavigate={handleNavigate}
           onOpenFoundation={() => setViewingFoundation(true)}
+          onOpenPreferences={() => setPrefsOpen(true)}
+          onOpenShortcuts={() => setShortcutsOpen(true)}
         />
       ) : isTaskListRoute && taskViewMeta ? (
         <TaskListView
@@ -2753,7 +3096,11 @@ export default function App() {
         todayIso={todayIso}
         defaultDepartmentId={activeEmployee?.departmentId}
         defaultAssigneeId={activeEmployee?.id}
-        onClose={() => setQuickCreateOpen(false)}
+        initialTitle={quickCreateInitialTitle}
+        onClose={() => {
+          setQuickCreateOpen(false);
+          setQuickCreateInitialTitle(undefined);
+        }}
         onSubmit={handleQuickCreateSubmit}
         onOpenFullForm={handleQuickCreateOpenFullForm}
       />
@@ -2769,6 +3116,44 @@ export default function App() {
           const found = dataset.tasks.find((item) => item.id === targetId);
           if (found) handleViewTask(found);
         }}
+      />
+
+      <OperationsAndAiHubModal
+        open={operationsHubOpen}
+        dataset={dataset}
+        scopedTasks={getAuthorisedTasksForRole(dataset.tasks, currentUser.role, activeEmployee)}
+        operationsState={operationsState}
+        todayIso={todayIso}
+        timestamp={formatNowStamp()}
+        currentUserId={currentUser.id}
+        currentUserName={activeEmployee?.name ?? currentUser.name}
+        canManageOps={canManageOpsNow}
+        onClose={() => setOperationsHubOpen(false)}
+        onUpdateOperations={handleUpdateOperations}
+        onOpenTask={(targetId) => {
+          const found = dataset.tasks.find((item) => item.id === targetId);
+          if (found) handleViewTask(found);
+        }}
+        onOpenQuickCreateWithTitle={(title) => {
+          setQuickCreateInitialTitle(title);
+          setQuickCreateOpen(true);
+        }}
+      />
+
+      <PersonalPreferencesModal
+        open={prefsOpen}
+        prefs={userPrefs}
+        onChange={handleUpdateUserPrefs}
+        onClose={() => setPrefsOpen(false)}
+      />
+
+      <KeyboardShortcutsModal
+        open={shortcutsOpen}
+        shortcutsEnabled={userPrefs.shortcutsEnabled}
+        onToggleShortcutsEnabled={(enabled) =>
+          handleUpdateUserPrefs({ ...userPrefs, shortcutsEnabled: enabled })
+        }
+        onClose={() => setShortcutsOpen(false)}
       />
     </AppShell>
   );

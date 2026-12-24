@@ -1,6 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { AlertTriangle, RotateCcw } from 'lucide-react';
 import { APP_NAME, COMPANY_NAME } from '../../constants/foundation';
+import { appendClientError } from '../../utils/reliability';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -24,9 +25,14 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     };
   }
 
-  public override componentDidCatch(_error: Error, _errorInfo: ErrorInfo): void {
-    // Error details are rendered in the fallback UI; no external reporting is used
-    // in this frontend-only demonstration workspace.
+  public override componentDidCatch(error: Error, errorInfo: ErrorInfo): void {
+    // Log strictly in browser LocalStorage; no external error reporting is used.
+    appendClientError({
+      source: 'boundary',
+      message: error.message || 'Unhandled React rendering error',
+      detail: errorInfo.componentStack?.trim().split('\n').slice(0, 4).join(' | '),
+      timestamp: new Date().toISOString().replace('T', ' ').slice(0, 16),
+    });
   }
 
   private handleResetView = () => {

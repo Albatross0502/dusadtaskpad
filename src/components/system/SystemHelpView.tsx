@@ -3,10 +3,14 @@ import {
   ArrowRight,
   ChevronDown,
   Info,
+  Keyboard,
   Layers,
   Search,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { DEMO_USERS } from '../../constants/demoUsers';
+import { useLanguage } from '../../contexts/LanguageContext';
+import { KEYBOARD_SHORTCUTS } from '../../utils/reliability';
 import {
   getHelpFaqItems,
   getHelpGuideSections,
@@ -19,9 +23,17 @@ import { SystemSubNav } from './SystemSubNav';
 interface SystemHelpViewProps {
   onNavigate: (routeId: string) => void;
   onOpenFoundation: () => void;
+  onOpenPreferences?: () => void;
+  onOpenShortcuts?: () => void;
 }
 
-export function SystemHelpView({ onNavigate, onOpenFoundation }: SystemHelpViewProps) {
+export function SystemHelpView({
+  onNavigate,
+  onOpenFoundation,
+  onOpenPreferences,
+  onOpenShortcuts,
+}: SystemHelpViewProps) {
+  const { t } = useLanguage();
   const [query, setQuery] = useState('');
   const [openFaqId, setOpenFaqId] = useState<string>('faq-reset');
 
@@ -69,14 +81,36 @@ export function SystemHelpView({ onNavigate, onOpenFoundation }: SystemHelpViewP
             TASKPAD.
           </p>
         </div>
-        <Button
-          variant="secondary"
-          size="sm"
-          icon={<Layers className="h-3.5 w-3.5" aria-hidden="true" />}
-          onClick={onOpenFoundation}
-        >
-          Open F1 Foundation
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {onOpenPreferences && (
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />}
+              onClick={onOpenPreferences}
+            >
+              {t('p15.prefs.menuItem')}
+            </Button>
+          )}
+          {onOpenShortcuts && (
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<Keyboard className="h-3.5 w-3.5" aria-hidden="true" />}
+              onClick={onOpenShortcuts}
+            >
+              {t('p15.shortcuts.openBtn')}
+            </Button>
+          )}
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={<Layers className="h-3.5 w-3.5" aria-hidden="true" />}
+            onClick={onOpenFoundation}
+          >
+            Open F1 Foundation
+          </Button>
+        </div>
       </div>
 
       <div className="flex items-start gap-2.5 rounded-lg border border-sage-500/80 bg-sage-100 px-3.5 py-2.5 text-xs text-sage-800">
@@ -145,6 +179,32 @@ export function SystemHelpView({ onNavigate, onOpenFoundation }: SystemHelpViewP
           </Surface>
         )}
       </div>
+
+      {/* Keyboard Shortcuts Reference */}
+      <Surface className="p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="flex items-center gap-2 font-display text-base font-semibold text-sage-900">
+              <Keyboard className="h-4 w-4 text-dusad-green-700" aria-hidden="true" />
+              {t('p15.shortcuts.title')}
+            </h3>
+            <p className="mt-0.5 text-xs text-sage-700">{t('p15.shortcuts.subtitle')}</p>
+          </div>
+        </div>
+        <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+          {KEYBOARD_SHORTCUTS.map((sc) => (
+            <div
+              key={sc.id}
+              className="flex items-center justify-between gap-2 rounded-lg border border-sage-400/75 bg-sage-100/60 px-3 py-2 text-xs"
+            >
+              <span className="min-w-0 truncate text-sage-800">{t(sc.descriptionKey)}</span>
+              <kbd className="inline-flex min-w-[26px] shrink-0 items-center justify-center rounded border border-sage-500 bg-white px-1.5 py-0.5 font-mono text-[11px] font-semibold text-sage-900">
+                {sc.keyLabel}
+              </kbd>
+            </div>
+          ))}
+        </div>
+      </Surface>
 
       {/* Demo Accounts Quick Reference */}
       <Surface className="overflow-hidden">

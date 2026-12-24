@@ -12,6 +12,7 @@ import {
   FileSpreadsheet,
   HardDrive,
   History,
+  Keyboard,
   Layers,
   LayoutDashboard,
   ListFilter,
@@ -25,6 +26,8 @@ import {
   Search,
   Settings,
   ShieldCheck,
+  SlidersHorizontal,
+  Sparkles,
   UserCheck,
   WifiOff,
   X,
@@ -79,6 +82,10 @@ interface AppShellProps {
   canQuickCreate?: boolean;
   savedDraftCount?: number;
   onQuickCreate?: () => void;
+  onOpenOperationsHub?: () => void;
+  onOpenPreferences?: () => void;
+  onOpenShortcuts?: () => void;
+  defaultSidebarCollapsed?: boolean;
   onOpenSearchTask?: (task: TaskRecord) => void;
   onOpenSearchEmployee?: (employee: EmployeeRecord) => void;
   onOpenSearchDepartment?: (department: DepartmentRecord) => void;
@@ -108,6 +115,10 @@ export function AppShell({
   canQuickCreate = false,
   savedDraftCount = 0,
   onQuickCreate,
+  onOpenOperationsHub,
+  onOpenPreferences,
+  onOpenShortcuts,
+  defaultSidebarCollapsed = false,
   onOpenSearchTask,
   onOpenSearchEmployee,
   onOpenSearchDepartment,
@@ -123,8 +134,12 @@ export function AppShell({
 }: AppShellProps) {
   const { language, t } = useLanguage();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(defaultSidebarCollapsed);
   const [expandedGroupId, setExpandedGroupId] = useState<string | null>(activeGroup.id);
+
+  useEffect(() => {
+    setSidebarCollapsed(defaultSidebarCollapsed);
+  }, [defaultSidebarCollapsed]);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
@@ -726,6 +741,23 @@ export function AppShell({
               </button>
             )}
 
+            {/* Phase 14 Operations & AI Preview Hub */}
+            {onOpenOperationsHub && (
+              <button
+                type="button"
+                aria-label={t('p14.hub.title')}
+                title={t('p14.hub.title')}
+                onClick={() => {
+                  closePopovers();
+                  onOpenOperationsHub();
+                }}
+                className="inline-flex h-10 items-center gap-1 rounded-lg border border-sage-500 bg-white px-2.5 text-xs font-semibold text-dusad-green-700 transition-colors hover:bg-brand-green-soft"
+              >
+                <Sparkles className="h-4 w-4" aria-hidden="true" />
+                <span className="hidden xl:inline">{t('p14.hub.openBtn')}</span>
+              </button>
+            )}
+
             {/* Always-Visible EN | हिंदी Switcher */}
             <LanguageSwitcher variant="light" size="sm" showIcon={false} />
 
@@ -934,6 +966,32 @@ export function AppShell({
 
                   {/* Account Actions */}
                   <div className="p-1.5">
+                    {onOpenPreferences && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setProfileMenuOpen(false);
+                          onOpenPreferences();
+                        }}
+                        className="flex min-h-9 w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-xs text-sage-800 transition-colors hover:bg-sage-100"
+                      >
+                        <SlidersHorizontal className="h-3.5 w-3.5 text-sage-700" aria-hidden="true" />
+                        <span>{t('p15.prefs.menuItem')}</span>
+                      </button>
+                    )}
+                    {onOpenShortcuts && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setProfileMenuOpen(false);
+                          onOpenShortcuts();
+                        }}
+                        className="flex min-h-9 w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-xs text-sage-800 transition-colors hover:bg-sage-100"
+                      >
+                        <Keyboard className="h-3.5 w-3.5 text-sage-700" aria-hidden="true" />
+                        <span>{t('p15.shortcuts.title')}</span>
+                      </button>
+                    )}
                     {visibleGroups.some((g) => g.id === 'administration') && (
                       <button
                         type="button"

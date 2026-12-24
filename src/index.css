@@ -340,3 +340,43 @@
     animation: none !important;
   }
 }
+
+/* Phase 15 — User Accessibility & Display Preference Hooks */
+html[data-font-scale="large"] {
+  font-size: 110%;
+}
+
+html[data-reduced-motion="true"] *,
+html[data-reduced-motion="true"] *::before,
+html[data-reduced-motion="true"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+html[data-high-contrast-focus="true"] button:focus-visible,
+html[data-high-contrast-focus="true"] a:focus-visible,
+html[data-high-contrast-focus="true"] input:focus-visible,
+html[data-high-contrast-focus="true"] select:focus-visible,
+html[data-high-contrast-focus="true"] textarea:focus-visible {
+  outline: 3px solid #0F291A !important;
+  outline-offset: 2px !important;
+  box-shadow: 0 0 0 5px #7BC943 !important;
+}
+
+html[data-density="compact"] main {
+  padding-top: 1rem;
+  padding-bottom: 1.5rem;
+}
+
+html[data-density="compact"] table th,
+html[data-density="compact"] table td {
+  padding-top: 0.45rem;
+  padding-bottom: 0.45rem;
+}
+
+html[data-compact-kpis="true"] .surface-card {
+  border-radius: 0.625rem;
+}
+

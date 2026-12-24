@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, Zap } from 'lucide-react';
 import { useLanguage } from '../../contexts/LanguageContext';
 import type {
@@ -24,6 +24,7 @@ interface QuickCreateModalProps {
   todayIso: string;
   defaultDepartmentId?: string;
   defaultAssigneeId?: string;
+  initialTitle?: string;
   onClose: () => void;
   onSubmit: (payload: QuickCreatePayload) => void;
   onOpenFullForm: (prefill: Partial<QuickCreatePayload>) => void;
@@ -35,6 +36,7 @@ export function QuickCreateModal({
   todayIso,
   defaultDepartmentId,
   defaultAssigneeId,
+  initialTitle,
   onClose,
   onSubmit,
   onOpenFullForm,
@@ -58,13 +60,19 @@ export function QuickCreateModal({
       ? defaultAssigneeId
       : activeEmployees.find((e) => e.departmentId === initialDept)?.id ?? activeEmployees[0]?.id ?? '';
 
-  const [title, setTitle] = useState('');
+  const [title, setTitle] = useState(initialTitle ?? '');
   const [departmentId, setDepartmentId] = useState(initialDept);
   const [assigneeId, setAssigneeId] = useState(initialEmp);
   const [category, setCategory] = useState<TaskCategory>('Daily');
   const [priority, setPriority] = useState<TaskPriority>('Medium');
   const [dueDate, setDueDate] = useState(todayIso);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (open && initialTitle) {
+      setTitle(initialTitle);
+    }
+  }, [open, initialTitle]);
 
   function handleDeptChange(nextDept: string) {
     setDepartmentId(nextDept);

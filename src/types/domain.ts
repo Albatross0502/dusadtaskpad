@@ -223,6 +223,14 @@ export interface TaskRecord {
   subtasks?: TaskSubtaskRecord[];
   extensionRequests?: TaskExtensionRequest[];
   handoverHistory?: TaskHandoverRecord[];
+  acceptance?: TaskAcceptanceRecord;
+  delayReasons?: TaskDelayReasonRecord[];
+  workEvidence?: TaskWorkEvidenceRecord[];
+  managementNotes?: TaskManagementNoteRecord[];
+  isEmergency?: boolean;
+  emergencyReason?: string;
+  emergencyFlaggedByName?: string;
+  emergencyFlaggedAt?: string;
   updatedAt?: string;
 }
 
@@ -532,4 +540,137 @@ export interface EscalationRuleRecord {
   createdAt: string;
 }
 
+/* Phase 14 — Advanced Intelligence, Operations & Mock AI UI Types */
 
+export type TaskRiskLevel = 'Low' | 'Medium' | 'High' | 'Critical';
+
+export interface TaskRiskAssessment {
+  level: TaskRiskLevel;
+  score: number; // 0..100
+  reasons: string[];
+}
+
+export interface SmartPrioritySuggestion {
+  suggestedPriority: TaskPriority;
+  reason: string;
+  shouldChange: boolean;
+}
+
+export type DelayReasonCategory =
+  | 'Dependency'
+  | 'Resource'
+  | 'Approval Pending'
+  | 'External Vendor'
+  | 'Scope Change'
+  | 'Technical Issue'
+  | 'Other';
+
+export interface TaskDelayReasonRecord {
+  id: string;
+  category: DelayReasonCategory;
+  detail: string;
+  recordedById: string;
+  recordedByName: string;
+  recordedAt: string; // YYYY-MM-DD HH:mm
+}
+
+export interface TaskWorkEvidenceRecord {
+  id: string;
+  label: string;
+  reference: string; // URL or reference note
+  submittedById: string;
+  submittedByName: string;
+  submittedAt: string; // YYYY-MM-DD HH:mm
+}
+
+export interface TaskManagementNoteRecord {
+  id: string;
+  body: string;
+  authorId: string;
+  authorName: string;
+  createdAt: string; // YYYY-MM-DD HH:mm
+}
+
+export interface TaskAcceptanceRecord {
+  acceptedById: string;
+  acceptedByName: string;
+  acceptedAt: string; // YYYY-MM-DD HH:mm
+  note?: string;
+}
+
+export interface TaskOwnershipEvent {
+  id: string;
+  type: 'created' | 'assigned' | 'handover' | 'reassigned';
+  ownerId: string;
+  ownerName: string;
+  actorName: string;
+  timestamp: string;
+  note?: string;
+}
+
+export interface WorkflowRuleRecord {
+  id: string;
+  name: string;
+  condition: 'overdue_gt_days' | 'high_risk_unaccepted' | 'blocked_gt_days' | 'emergency_active';
+  thresholdDays: number;
+  actionLabel: string;
+  enabled: boolean;
+  createdAt: string;
+}
+
+export interface CompanyAnnouncementRecord {
+  id: string;
+  title: string;
+  body: string;
+  departmentId: string | 'all';
+  severity: 'info' | 'warning' | 'urgent';
+  createdById: string;
+  createdByName: string;
+  createdAt: string;
+  acknowledgedByIds: string[];
+}
+
+export interface PolicyAcknowledgementRecord {
+  id: string;
+  title: string;
+  summary: string;
+  version: string;
+  effectiveDate: string;
+  departmentId: string | 'all';
+  acknowledgedBy: Array<{
+    userId: string;
+    userName: string;
+    acknowledgedAt: string;
+  }>;
+}
+
+export interface DepartmentObjectiveRecord {
+  id: string;
+  departmentId: string;
+  title: string;
+  targetMetric: string;
+  progressPercent: number; // 0..100
+  status: 'On Track' | 'At Risk' | 'Behind';
+  targetDate: string;
+  updatedAt: string;
+}
+
+export interface SlaConfigRecord {
+  highResponseHours: number;
+  highResolutionHours: number;
+  mediumResponseHours: number;
+  mediumResolutionHours: number;
+  lowResponseHours: number;
+  lowResolutionHours: number;
+  reviewerTurnaroundHours: number;
+  updatedAt: string;
+  updatedBy: string;
+}
+
+export interface OperationsStateRecord {
+  workflowRules: WorkflowRuleRecord[];
+  announcements: CompanyAnnouncementRecord[];
+  policies: PolicyAcknowledgementRecord[];
+  objectives: DepartmentObjectiveRecord[];
+  slaConfig: SlaConfigRecord;
+}

@@ -450,6 +450,19 @@ export function getHelpGuideSections(): HelpGuideSection[] {
         'Use System → Backup Status to export manual JSON snapshots, and note that IndexedDB binary blobs are excluded from JSON exports.',
       ],
     },
+    {
+      id: 'shortcuts-prefs-ai',
+      category: 'Getting Started',
+      title: 'Shortcuts, Preferences, Mock AI & Reliability Checks',
+      summary:
+        'Personalise your workspace experience and review honest local diagnostic signals.',
+      points: [
+        'Press ? anytime (outside text inputs) for keyboard shortcuts, / to focus search, N for Quick Task, O for Ops & AI Hub, and P for Preferences & Accessibility.',
+        'Pin key tasks inside Task Details to keep them above your dashboard alongside recently viewed items.',
+        'All AI features inside Ops & AI Preview Hub are deterministic local mock previews and never auto-approve or auto-close tasks.',
+        'Visit System → Data Status to inspect App Health, duplicate scan, failed sign-in log, simulated automations, error log, and schema migration readiness.',
+      ],
+    },
   ];
 }
 
