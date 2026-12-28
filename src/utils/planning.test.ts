@@ -6,6 +6,8 @@ import {
   advanceOccurrenceDate,
   buildCalendarMonthGrid,
   buildTaskFormInputFromTemplate,
+  computeBoardAutoScrollDelta,
+  evaluateBoardDrop,
   generateNextTaskTemplateId,
   generateTaskFromReusableTemplate,
   generateTaskFromTemplate,
@@ -15,6 +17,7 @@ import {
   getTaskTemplatesList,
   getValidBoardDestinations,
   previewNextOccurrences,
+  requiresBoardTransitionReason,
   validateRecurringTemplateForm,
   validateTaskTemplateForm,
 } from './planning';
@@ -275,4 +278,127 @@ test('reusable Task Template Library validates inputs, generates unique IDs, and
   assert.match(blockedPaused.error ?? '', /paused/i);
 });
 
+test('evaluateBoardDrop enforces lifecycle rules, mandatory reasons, and role permissions', () => {
+  const ds = createDemoDataset(REF_DATE);
+  const underReviewTask = ds.tasks.find((t) => t.status === 'Under Review')!;
+  const assignedTask = ds.tasks.find((t) => t.status === 'Assigned')!;
 
+  assert.equal(requiresBoardTransitionReason('return'), true);
+  assert.equal(requiresBoardTransitionReason('close_incomplete'), true);
+  assert.equal(requiresBoardTransitionReason('approve'), false);
+
+  // Same column is rejected cleanly
+  assert.deepEqual(
+    evaluateBoardDrop({
+      task: assignedTask,
+      targetStatus: 'Assigned',
+      role: 'director',
+      actorId: 'emp-001',
+    }),
+    { allowed: false, reason: 'same_column' }
+  );
+
+  // Illegal lifecycle jump is rejected
+  assert.deepEqual(
+    evaluateBoardDrop({
+      task: assignedTask,
+      targetStatus: 'Completed',
+      role: 'director',
+      actorId: 'emp-001',
+    }),
+    { allowed: false, reason: 'invalid_transition' }
+  );
+
+  // Director can approve Under Review -> Completed without reason modal
+  assert.deepEqual(
+    evaluateBoardDrop({
+      task: underReviewTask,
+      targetStatus: 'Completed',
+      role: 'director',
+      actorId: 'emp-001',
+    }),
+    { allowed: true, action: 'approve', requiresReason: false }
+  );
+
+  // Director returning Under Review -> Changes Requested requires reason modal
+  assert.deepEqual(
+    evaluateBoardDrop({
+      task: underReviewTask,
+      targetStatus: 'Changes Requested',
+      role: 'director',
+      actorId: 'emp-001',
+    }),
+    { allowed: true, action: 'return', requiresReason: true }
+  );
+
+  // Director closing Under Review -> Closed But Incomplete requires reason modal
+  assert.deepEqual(
+    evaluateBoardDrop({
+      task: underReviewTask,
+      targetStatus: 'Closed But Incomplete',
+      role: 'director',
+      actorId: 'emp-001',
+    }),
+    { allowed: true, action: 'close_incomplete', requiresReason: true }
+  );
+
+  // Plain employee cannot approve a review task
+  assert.deepEqual(
+    evaluateBoardDrop({
+      task: underReviewTask,
+      targetStatus: 'Completed',
+      role: 'employee',
+      actorId: underReviewTask.assigneeId,
+    }),
+    { allowed: false, reason: 'permission_denied' }
+  );
+
+  // Assignee can start an Assigned task
+  assert.deepEqual(
+    evaluateBoardDrop({
+      task: assignedTask,
+      targetStatus: 'In Progress',
+      role: 'employee',
+      actorId: assignedTask.assigneeId,
+    }),
+    { allowed: true, action: 'start', requiresReason: false }
+  );
+});
+
+test('computeBoardAutoScrollDelta scrolls near edges and stays idle in center', () => {
+  assert.equal(
+    computeBoardAutoScrollDelta({
+      pointerX: 500,
+      containerLeft: 100,
+      containerRight: 1100,
+    }),
+    0
+  );
+  assert.ok(
+    computeBoardAutoScrollDelta({
+      pointerX: 110,
+      containerLeft: 100,
+      containerRight: 1100,
+      edgeThreshold: 80,
+      maxSpeed: 20,
+    }) < 0
+  );
+  assert.ok(
+    computeBoardAutoScrollDelta({
+      pointerX: 1090,
+      containerLeft: 100,
+      containerRight: 1100,
+      edgeThreshold: 80,
+      maxSpeed: 20,
+    }) > 0
+  );
+  // Outside container bounds does not scroll
+  assert.equal(
+    computeBoardAutoScrollDelta({
+      pointerX: 80,
+      containerLeft: 100,
+      containerRight: 1100,
+    }),
+    0
+  );
+});

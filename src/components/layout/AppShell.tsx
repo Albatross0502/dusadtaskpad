@@ -44,11 +44,22 @@ import type {
   NotificationRecord,
   TaskRecord,
 } from '../../types/domain';
+import {
+  MENU_MODE_STORAGE_KEY,
+  getVisibleGroupsForMenuMode,
+  resolveInitialMenuMode,
+  toggleMenuMode,
+  type MenuMode,
+} from '../../utils/menuMode';
 import { getNavGroupLabel, getNavItemLabel, getRoleLabel } from '../../utils/i18n';
 import { formatHeaderDate, registerModalBackCloser } from '../../utils/navigation';
 import { searchGlobalEntities } from '../../utils/productivity';
+import { MobileBottomNav } from './MobileBottomNav';
 import { CompanyLogo } from '../ui/CompanyLogo';
 import { LanguageSwitcher } from '../ui/LanguageSwitcher';
+import { OfflineIndicator } from '../ui/OfflineIndicator';
+import { PWAInstallButton } from '../ui/PWAInstallButton';
+import { ThemeToggle } from '../ui/ThemeToggle';
 import { Tooltip } from '../ui/Tooltip';
 
 const ICON_MAP: Record<NavGroupConfig['iconName'], typeof LayoutDashboard> = {
@@ -146,9 +157,33 @@ export function AppShell({
   const [searchFocused, setSearchFocused] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [menuMode, setMenuMode] = useState<MenuMode>(() => {
+    try {
+      return resolveInitialMenuMode(window.localStorage.getItem(MENU_MODE_STORAGE_KEY));
+    } catch {
+      return 'simple';
+    }
+  });
   const [isOnline, setIsOnline] = useState(
     typeof navigator === 'undefined' ? true : navigator.onLine
   );
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(MENU_MODE_STORAGE_KEY, menuMode);
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [menuMode]);
+
+  const displayedGroups = getVisibleGroupsForMenuMode(
+    visibleGroups,
+    menuMode,
+    currentUser.role,
+    activeItem.id
+  );
+  const approvalNavBadge =
+    pendingApprovalCount > 0 ? pendingApprovalCount : myReviewCount;
 
   useEffect(() => {
     const handleOnline = () => setIsOnline(true);
@@ -351,7 +386,7 @@ export function AppShell({
         {/* Scrollable 13-Group Navigation */}
         <nav className={`flex-1 overflow-y-auto py-3 ${sidebarCollapsed ? 'px-3 lg:px-2' : 'px-3'}`}>
           <div className="flex flex-col gap-0.5">
-            {visibleGroups.map((group) => {
+            {displayedGroups.map((group) => {
               const Icon = ICON_MAP[group.iconName];
               const isExpanded = expandedGroupId === group.id;
               const isGroupActive = group.id === activeGroup.id;
@@ -507,6 +542,32 @@ export function AppShell({
 
         {/* Sidebar Footer */}
         <div className="border-t border-white/10 px-3 py-3">
+          <button
+            type="button"
+            data-testid="menu-mode-toggle"
+            onClick={() => setMenuMode((prev) => toggleMenuMode(prev))}
+            title={
+              menuMode === 'simple' ? t('menuMode.switchToFull') : t('menuMode.switchToSimple')
+            }
+            className={`mb-1.5 flex min-h-9 w-full items-center rounded-lg border border-white/15 bg-white/6 px-2 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-white/12 ${
+              sidebarCollapsed ? 'justify-center' : 'justify-between gap-2'
+            }`}
+          >
+            <span className="flex min-w-0 items-center gap-2">
+              <SlidersHorizontal
+                className="h-3.5 w-3.5 shrink-0 text-brand-lime"
+                aria-hidden="true"
+              />
+              <span className={`truncate ${sidebarCollapsed ? 'lg:hidden' : ''}`}>
+                {menuMode === 'simple' ? t('menuMode.showFull') : t('menuMode.showSimple')}
+              </span>
+            </span>
+            {!sidebarCollapsed && (
+              <span className="shrink-0 rounded bg-brand-lime/20 px-1.5 py-0.5 text-[10px] font-bold text-brand-lime">
+                {menuMode === 'simple' ? t('menuMode.simpleTag') : t('menuMode.fullTag')}
+              </span>
+            )}
+          </button>
           <button
             type="button"
             onClick={() => {
@@ -782,6 +843,14 @@ export function AppShell({
               </button>
             )}
 
+            {/* PWA Install Button (desktop; also inside profile menu) */}
+            <div className="hidden lg:inline-flex">
+              <PWAInstallButton variant="header" />
+            </div>
+
+            {/* Dark / Light Theme Toggle */}
+            <ThemeToggle variant="light" compact />
+
             {/* Always-Visible EN | हिंदी Switcher (sm+; inside profile menu on phones) */}
             <div className="hidden sm:inline-flex">
               <LanguageSwitcher variant="light" size="sm" showIcon={false} />
@@ -948,12 +1017,30 @@ export function AppShell({
                     </p>
                   </div>
 
-                  {/* Language Switcher inside Profile Menu */}
+                  {/* Language Switcher & Theme inside Profile Menu */}
                   <div className="flex items-center justify-between gap-2 border-b border-sage-300 px-4 py-2.5">
                     <span className="text-[11px] font-semibold text-sage-700">
                       {t('language.switcherLabel')}
                     </span>
                     <LanguageSwitcher variant="light" size="sm" />
+                  </div>
+                  <div className="flex items-center justify-between gap-2 border-b border-sage-300 px-4 py-2">
+                    <span className="text-[11px] font-semibold text-sage-700">
+                      {t('theme.appearanceLabel')}
+                    </span>
+                    <ThemeToggle variant="light" />
+                  </div>
+                  <div className="flex items-center justify-between gap-2 border-b border-sage-300 px-4 py-2">
+                    <span className="text-[11px] font-semibold text-sage-700">
+                      {t('menuMode.label')}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setMenuMode((prev) => toggleMenuMode(prev))}
+                      className="rounded-md border border-sage-400 bg-sage-100 px-2.5 py-1 text-[11px] font-semibold text-sage-900 transition-colors hover:border-brand-green hover:text-brand-green"
+                    >
+                      {menuMode === 'simple' ? t('menuMode.simpleTag') : t('menuMode.fullTag')}
+                    </button>
                   </div>
 
                   {/* Quick Role Switcher */}
@@ -992,6 +1079,7 @@ export function AppShell({
 
                   {/* Account Actions */}
                   <div className="p-1.5">
+                    <PWAInstallButton variant="menu" />
                     {onOpenOperationsHub && (
                       <button
                         type="button"
@@ -1194,13 +1282,27 @@ export function AppShell({
         <main
           id="main-content"
           tabIndex={-1}
-          className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 focus:outline-none sm:px-6 lg:py-8 print:max-w-none print:p-0"
+          className="mx-auto w-full max-w-7xl flex-1 px-4 pb-24 pt-5 focus:outline-none sm:px-6 lg:pb-8 lg:pt-8 print:max-w-none print:p-0"
         >
           <div key={activeItem.id} className="anim-page-enter">
             {children}
           </div>
         </main>
       </div>
+      <MobileBottomNav
+        role={currentUser.role}
+        activeRouteId={activeItem.id}
+        approvalBadgeCount={approvalNavBadge}
+        onNavigate={(routeId) => {
+          const found = visibleGroups.find((g) => g.items.some((i) => i.id === routeId));
+          handleSelectRoute(routeId, found?.id ?? activeGroup.id);
+        }}
+        onOpenMenu={() => {
+          closePopovers();
+          setMobileMenuOpen(true);
+        }}
+      />
+      <OfflineIndicator />
     </div>
   );
 }

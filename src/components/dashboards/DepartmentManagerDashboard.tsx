@@ -16,6 +16,7 @@ import {
 } from '../../utils/dashboard';
 import { getRecurrenceFrequencyLabel } from '../../utils/i18n';
 import { Surface } from '../ui/StateDisplay';
+import { EmployeeWorkloadChart } from '../charts/AnalyticsCharts';
 import {
   DashboardHero,
   KpiCard,
@@ -198,12 +199,28 @@ export function DepartmentManagerDashboard({
         />
       </div>
 
-      {/* Department Status Breakdown */}
-      <TaskStatusBreakdownBar
-        summary={summary}
-        title={t('dashboard.deptManager.breakdownTitle', { department: activeDepartment.name })}
-        subtitle={t('dashboard.deptManager.breakdownSubtitle')}
-      />
+      {/* Department Status Breakdown & Workload Chart */}
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+        <TaskStatusBreakdownBar
+          summary={summary}
+          title={t('dashboard.deptManager.breakdownTitle', { department: activeDepartment.name })}
+          subtitle={t('dashboard.deptManager.breakdownSubtitle')}
+        />
+        <EmployeeWorkloadChart
+          title={t('charts.empWorkloadTitle')}
+          subtitle={t('charts.empWorkloadDeptSub', { department: activeDepartment.name })}
+          data={employeeRows
+            .filter((e) => e.total > 0)
+            .sort((a, b) => b.total - a.total)
+            .map((e) => ({
+              name: e.employeeName,
+              completed: e.completed,
+              inProgress: e.inProgress,
+              review: e.awaitingApproval,
+              overdue: e.overdue,
+            }))}
+        />
+      </div>
 
       {/* Employee-wise Task Status */}
       <Surface className="overflow-hidden">

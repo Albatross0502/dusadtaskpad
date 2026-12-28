@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *, [data-theme="dark"], [data-theme="dark"] *));
 
 :root {
   --bg-main: #EEF5F0;
@@ -379,4 +380,212 @@ html[data-density="compact"] table td {
 html[data-compact-kpis="true"] .surface-card {
   border-radius: 0.625rem;
 }
+
+/* Dark Mode — Deep Pine Forest Theme (DUSAD AGROFOOD) */
+html[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg-main: #0B1A12;
+  --bg-section-alt: #10241A;
+  --bg-card: #132A1E;
+  --bg-soft-tint: #173224;
+  --bg-footer: #08130D;
+
+  --brand-primary: #2DB65A;
+  --brand-primary-hover: #3BC869;
+  --brand-primary-soft: #183E26;
+  --brand-lime: #8AD454;
+
+  --accent-orange: #F59448;
+  --accent-orange-hover: #FAAB68;
+  --accent-orange-soft: #362211;
+  --accent-red: #F25C60;
+
+  --text-heading: #EAF5EE;
+  --text-body: #C9DDD0;
+  --text-muted: #93B19E;
+  --text-on-dark: #EAF5EE;
+
+  --border-color: #274736;
+
+  --shadow-card: 0 8px 24px rgba(0, 0, 0, 0.32);
+  --shadow-btn: 0 4px 14px rgba(45, 182, 90, 0.28);
+  --shadow-popover: 0 16px 36px rgba(0, 0, 0, 0.48);
+
+  --grad-hero: linear-gradient(
+    135deg,
+    #0E2218 0%,
+    #0B1A12 55%,
+    #08140E 100%
+  );
+
+  --grad-primary: linear-gradient(
+    135deg,
+    #1F9E4A 0%,
+    #0F7732 100%
+  );
+
+  /* Remap Tailwind theme tokens dynamically in dark mode */
+  --color-sage-100: #173224;
+  --color-sage-200: #0F2318;
+  --color-sage-300: #1C3A2A;
+  --color-sage-400: #224231;
+  --color-sage-500: #2A4D3B;
+  --color-sage-600: #93B19E;
+  --color-sage-700: #A3BFAE;
+  --color-sage-800: #C9DDD0;
+  --color-sage-900: #EAF5EE;
+
+  --color-dusad-green-100: #173923;
+  --color-dusad-green-200: #8AD454;
+  --color-dusad-green-500: #2DB65A;
+  --color-dusad-green-700: #6CD883;
+  --color-dusad-green-900: #08150E;
+
+  --color-dusad-warm-100: #382311;
+  --color-dusad-warm-200: #9C5A25;
+  --color-dusad-warm-500: #F59448;
+  --color-dusad-warm-700: #FBB37A;
+  --color-dusad-warm-900: #F25C60;
+
+  --color-charcoal-950: #07120C;
+  --color-charcoal-900: #EAF5EE;
+  --color-charcoal-800: #D8EADF;
+  --color-charcoal-700: #C2D7C9;
+  --color-charcoal-600: #A8C3B2;
+  --color-charcoal-500: #93B19E;
+  --color-charcoal-400: #7B9B87;
+  --color-charcoal-300: #2E523F;
+  --color-charcoal-200: #274736;
+  --color-charcoal-100: #1A3727;
+  --color-charcoal-50: #132A1E;
+
+  --color-brand-green: #2DB65A;
+  --color-brand-green-hover: #3BC869;
+  --color-brand-green-soft: #173923;
+  --color-brand-green-text: #72DE89;
+  --color-brand-lime: #8AD454;
+
+  --color-brand-orange: #F59448;
+  --color-brand-orange-hover: #FAAB68;
+  --color-brand-orange-soft: #382311;
+  --color-brand-orange-text: #FBB37A;
+
+  --color-brand-gold: #F59448;
+  --color-brand-gold-soft: #382311;
+  --color-brand-gold-text: #FBB37A;
+
+  --color-status-success: #5ED478;
+  --color-status-warning: #FBB37A;
+  --color-status-danger: #F7767A;
+  --color-status-info: #6CD883;
+}
+
+/* Override literal light surfaces across existing screens when dark mode is active */
+html[data-theme="dark"] .bg-white,
+html[data-theme="dark"] .bg-white\/95,
+html[data-theme="dark"] .bg-white\/90,
+html[data-theme="dark"] .bg-white\/80 {
+  background-color: #132A1E;
+}
+
+html[data-theme="dark"] .bg-white\/70,
+html[data-theme="dark"] .bg-white\/60 {
+  background-color: #173224;
+}
+
+html[data-theme="dark"] .hover\:bg-white:hover,
+html[data-theme="dark"] .focus\:bg-white:focus {
+  background-color: #1B3929;
+}
+
+html[data-theme="dark"] .bg-\[\#EEF5F0\],
+html[data-theme="dark"] .bg-\[\#F7FBF8\],
+html[data-theme="dark"] .bg-\[\#E2EFE6\],
+html[data-theme="dark"] .bg-\[\#F4F9F5\],
+html[data-theme="dark"] .bg-\[\#F0F7F2\] {
+  background-color: #0F2318;
+}
+
+html[data-theme="dark"] .text-\[\#7A3B08\],
+html[data-theme="dark"] .text-\[\#9E470A\],
+html[data-theme="dark"] .text-\[\#8A3F09\] {
+  color: #FBB37A;
+}
+
+html[data-theme="dark"] .text-\[\#112418\],
+html[data-theme="dark"] .text-\[\#0F291A\],
+html[data-theme="dark"] .text-\[\#193725\] {
+  color: #EAF5EE;
+}
+
+html[data-theme="dark"] .text-\[\#3B5244\],
+html[data-theme="dark"] .text-\[\#647A6D\] {
+  color: #B4CCB9;
+}
+
+html[data-theme="dark"] input,
+html[data-theme="dark"] select,
+html[data-theme="dark"] textarea {
+  color: #EAF5EE;
+  background-color: #10241A;
+  border-color: #2A4D3B;
+}
+
+html[data-theme="dark"] input::placeholder,
+html[data-theme="dark"] textarea::placeholder {
+  color: #7FA08B;
+}
+
+html[data-theme="dark"] .skeleton-shimmer {
+  background: linear-gradient(
+    90deg,
+    #163022 25%,
+    #214431 50%,
+    #163022 75%
+  );
+  background-size: 200% 100%;
+}
+
+html[data-theme="dark"] .ring-white {
+  --tw-ring-color: #132A1E;
+}
+
+html[data-theme="dark"] .surface-card {
+  background-color: var(--bg-card);
+  border-color: var(--border-color);
+}
+
+html[data-theme="dark"] .bg-white.shadow-sm,
+html[data-theme="dark"] aside .bg-white {
+  background-color: #132A1E;
+}
+
+@media print {
+  html[data-theme="dark"] {
+    color-scheme: light;
+    --bg-main: #FFFFFF;
+    --bg-card: #FFFFFF;
+    --text-heading: #112418;
+    --text-body: #3B5244;
+    --text-muted: #647A6D;
+    --border-color: #CFE0D4;
+    --color-sage-100: #F7FBF8;
+    --color-sage-200: #EEF5F0;
+    --color-sage-300: #E2EFE6;
+    --color-sage-500: #CFE0D4;
+    --color-sage-700: #647A6D;
+    --color-sage-800: #3B5244;
+    --color-sage-900: #112418;
+  }
+  html[data-theme="dark"] .bg-white,
+  html[data-theme="dark"] .surface-card {
+    background-color: #FFFFFF !important;
+  }
+  html[data-theme="dark"] body {
+    background: #FFFFFF !important;
+    color: #112418 !important;
+  }
+}
+
 

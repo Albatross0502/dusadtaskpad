@@ -516,6 +516,8 @@ export interface SavedTaskViewFilters {
   priorityFilter: 'All' | TaskPriority;
   statusFilter: 'All' | TaskStatus;
   blockedOnly?: boolean;
+  dateFrom?: string;
+  dateTo?: string;
   customDates?: CustomDateSelection;
 }
 

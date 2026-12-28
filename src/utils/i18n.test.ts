@@ -24,7 +24,7 @@ describe('i18n foundation', () => {
 
   it('translates static keys and interpolates variables', () => {
     assert.equal(translate('en', 'login.signIn'), 'Sign In');
-    assert.equal(translate('hi', 'login.signIn'), 'साइन इन करें');
+    assert.equal(translate('hi', 'login.signIn'), 'लॉगिन करें');
     assert.equal(
       translate('en', 'login.passwordChip', { password: 'demo123' }),
       'Password: demo123'
@@ -34,8 +34,8 @@ describe('i18n foundation', () => {
       'पासवर्ड: demo123'
     );
     assert.equal(
-      translate('hi', 'shell.demoRoleLabel', { role: 'निदेशक (Director)' }),
-      'डेमो भूमिका: निदेशक (Director)'
+      translate('hi', 'shell.demoRoleLabel', { role: 'डायरेक्टर (Director)' }),
+      'डेमो रोल: डायरेक्टर (Director)'
     );
   });
 
@@ -80,7 +80,7 @@ describe('i18n foundation', () => {
 
     assert.equal(
       translateLoginError('hi', 'Email or account ID is required.'),
-      'ईमेल या खाता आईडी आवश्यक है।'
+      'ईमेल या अकाउंट ID डालना ज़रूरी है।'
     );
     assert.equal(
       translateLoginError('en', 'Password is required.'),

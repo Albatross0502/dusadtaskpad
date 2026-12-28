@@ -45,6 +45,7 @@ import {
   type TaskFormInput,
 } from './utils/tasks';
 import { ConfirmDialog } from './components/ui/ConfirmDialog';
+import { UndoToast } from './components/ui/UndoToast';
 import {
   addTaskAttachment,
   addTaskComment,
@@ -351,6 +352,13 @@ interface FeedbackBanner {
   message: string;
 }
 
+interface UndoSnapshot {
+  id: number;
+  message: string;
+  previousTasks: TaskRecord[];
+  previousActivities: DemoDataset['activities'];
+}
+
 interface PendingLeaveTarget {
   routeId: string;
   taskId: string | null;
@@ -403,6 +411,7 @@ export default function App() {
     loadLastBackupMeta()
   );
   const [feedback, setFeedback] = useState<FeedbackBanner | null>(null);
+  const [undoSnapshot, setUndoSnapshot] = useState<UndoSnapshot | null>(null);
   const [quickCreateOpen, setQuickCreateOpen] = useState(false);
   const [quickCreateInitialTitle, setQuickCreateInitialTitle] = useState<string | undefined>(undefined);
   const [workloadHubOpen, setWorkloadHubOpen] = useState(false);
@@ -535,6 +544,26 @@ export default function App() {
       return;
     }
     setFeedback({ type: 'success', message: successMessage });
+  }
+
+  function captureUndoSnapshot(message: string) {
+    setUndoSnapshot({
+      id: Date.now(),
+      message,
+      previousTasks: dataset.tasks,
+      previousActivities: dataset.activities,
+    });
+  }
+
+  function handleUndo() {
+    if (!undoSnapshot) return;
+    const restored: DemoDataset = {
+      ...dataset,
+      tasks: undoSnapshot.previousTasks,
+      activities: undoSnapshot.previousActivities,
+    };
+    setUndoSnapshot(null);
+    persistDataset(restored, t('undo.restoredMsg'));
   }
 
   function formatNowStamp(): string {
@@ -948,6 +977,29 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   });
 
+  // Global Ctrl+Z / Cmd+Z shortcut when an Undo toast snapshot is active
+  useEffect(() => {
+    if (!undoSnapshot) return;
+    const onUndoKey = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey) return;
+      if (event.key.toLowerCase() !== 'z') return;
+      const target = event.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (
+        tag === 'input' ||
+        tag === 'textarea' ||
+        tag === 'select' ||
+        target?.isContentEditable
+      ) {
+        return;
+      }
+      event.preventDefault();
+      handleUndo();
+    };
+    window.addEventListener('keydown', onUndoKey);
+    return () => window.removeEventListener('keydown', onUndoKey);
+  });
+
   const canCreateTaskNow = Boolean(
     currentUser && permissionMatrix[currentUser.role]?.create_tasks
   );
@@ -1219,7 +1271,36 @@ export default function App() {
       res.skippedCount > 0
         ? ` (${res.skippedCount} skipped${res.skippedReasons[0] ? `: ${res.skippedReasons[0]}` : ''})`
         : '';
+    if (res.updatedCount > 0) {
+      captureUndoSnapshot(t('undo.bulkMsg', { count: res.updatedCount }));
+    }
     persistDataset(next, `Updated ${res.updatedCount} task(s)${suffix}.`);
+  }
+
+  function handleImportTasks(importedTasks: TaskRecord[]) {
+    if (!currentUser || importedTasks.length === 0) return;
+    const actorId = activeEmployee?.id ?? dataset.employees[0].id;
+    const actorName = activeEmployee?.name ?? currentUser.name;
+    const stamp = formatNowStamp();
+    captureUndoSnapshot(t('undo.importMsg', { count: importedTasks.length }));
+    const next: DemoDataset = {
+      ...dataset,
+      tasks: [...importedTasks, ...dataset.tasks],
+      activities: [
+        {
+          id: `ACT-${Date.now()}`,
+          taskId: importedTasks[0].id,
+          actorId,
+          actorName,
+          departmentId: importedTasks[0].departmentId,
+          action: 'Tasks Imported',
+          detail: `Bulk imported ${importedTasks.length} task(s) via CSV/Excel.`,
+          timestamp: stamp,
+        },
+        ...dataset.activities,
+      ],
+    };
+    persistDataset(next, t('import.successBanner', { count: importedTasks.length }));
   }
 
   function handleExecuteHandover(fromEmployeeId: string, toEmployeeId: string, reason: string) {
@@ -1560,6 +1641,7 @@ export default function App() {
         ...dataset.activities,
       ],
     };
+    captureUndoSnapshot(t('undo.deletedMsg', { id: task.id }));
     persistDataset(next, `Deleted task ${task.id}.`);
     if (selectedTaskId === task.id) {
       const targetListRoute =
@@ -1623,6 +1705,7 @@ export default function App() {
       });
       return;
     }
+    captureUndoSnapshot(t('undo.workflowMsg', { id: taskId }));
     persistDataset(result.dataset, result.message ?? `Updated ${taskId}.`);
   }
 
@@ -3421,6 +3504,7 @@ export default function App() {
           onDuplicateTask={handleDuplicateTask}
           onDeleteTask={handleDeleteTask}
           onBulkAction={handleBulkTaskAction}
+          onImportTasks={handleImportTasks}
           onOpenWorkloadHub={() => setWorkloadHubOpen(true)}
         />
       ) : (
@@ -3519,6 +3603,15 @@ export default function App() {
         }
         onClose={() => setShortcutsOpen(false)}
       />
+
+      {undoSnapshot && (
+        <UndoToast
+          key={undoSnapshot.id}
+          message={undoSnapshot.message}
+          onUndo={handleUndo}
+          onDismiss={() => setUndoSnapshot(null)}
+        />
+      )}
     </AppShell>
   );
 }

@@ -21,6 +21,7 @@ import {
 } from '../../utils/dashboard';
 import { getTaskCategoryLabel } from '../../utils/i18n';
 import { Surface } from '../ui/StateDisplay';
+import { CategoryCompletionChart } from '../charts/AnalyticsCharts';
 import {
   DashboardHero,
   KpiCard,
@@ -275,6 +276,23 @@ export function EmployeeDashboard({
           />
         </Surface>
       </div>
+
+      {/* Personal Category Completion Chart */}
+      <CategoryCompletionChart
+        title={t('perf.my.categoryTitle')}
+        subtitle={t('perf.my.categorySub')}
+        data={(['Daily', 'Weekly', 'Monthly', 'Other'] as const).map((cat) => {
+          const subset = myTasks.filter((tk) => tk.category === cat);
+          const done = subset.filter((tk) => tk.status === 'Completed').length;
+          const pct = subset.length > 0 ? Math.round((done / subset.length) * 100) : 0;
+          return {
+            category: getTaskCategoryLabel(language, cat),
+            completed: done,
+            remaining: Math.max(0, subset.length - done),
+            completionRate: pct,
+          };
+        })}
+      />
 
       {/* Performance Overview & Recent Task Discussions */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">

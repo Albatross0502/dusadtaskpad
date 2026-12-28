@@ -26,6 +26,7 @@ import { appendFailedLogin } from '../../utils/reliability';
 import { CompanyLogo } from '../ui/CompanyLogo';
 import { Button } from '../ui/Button';
 import { LanguageSwitcher } from '../ui/LanguageSwitcher';
+import { ThemeToggle } from '../ui/ThemeToggle';
 
 interface LoginScreenProps {
   onLoginSuccess: (user: DemoUser, rememberMe: boolean) => void;
@@ -141,7 +142,10 @@ export function LoginScreen({
                   <p className="text-xs font-medium text-[#9FC0AA]">{COMPANY_NAME}</p>
                 </div>
               </div>
-              <LanguageSwitcher variant="dark" size="sm" />
+              <div className="flex items-center gap-2">
+                <ThemeToggle variant="dark" compact />
+                <LanguageSwitcher variant="dark" size="sm" />
+              </div>
             </div>
 
             <div className="mt-5 sm:mt-8 lg:mt-14">

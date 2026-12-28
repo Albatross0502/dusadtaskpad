@@ -7,10 +7,15 @@ import type {
   TaskRecord,
   TaskStatus,
   TaskTemplateRecord,
+  UserRole,
 } from '../types/domain';
 import { isValidIsoDate } from './dashboard';
 import { generateNextTaskNumber, type TaskFormInput } from './tasks';
-import type { TaskWorkflowAction } from './taskWorkspace';
+import {
+  canPerformWorkflowAction,
+  type TaskWorkflowAction,
+  type WorkflowPermissionOptions,
+} from './taskWorkspace';
 
 export const TASK_BOARD_COLUMNS: TaskStatus[] = [
   'Assigned',
@@ -371,6 +376,69 @@ export function getValidBoardDestinations(fromStatus: TaskStatus): TaskStatus[] 
   return TASK_BOARD_COLUMNS.filter(
     (col) => col !== fromStatus && getBoardTransitionAction(fromStatus, col) !== null
   );
+}
+
+export function requiresBoardTransitionReason(action: TaskWorkflowAction): boolean {
+  return action === 'return' || action === 'close_incomplete';
+}
+
+export type BoardDropOutcome =
+  | { allowed: true; action: TaskWorkflowAction; requiresReason: boolean }
+  | { allowed: false; reason: 'same_column' | 'invalid_transition' | 'permission_denied' };
+
+/**
+ * Evaluates whether dragging a task card onto a Status Board column is allowed
+ * under workflow lifecycle rules and role/matrix permissions.
+ */
+export function evaluateBoardDrop(params: {
+  task: TaskRecord;
+  targetStatus: TaskStatus;
+  role: UserRole;
+  actorId?: string;
+  options?: WorkflowPermissionOptions;
+}): BoardDropOutcome {
+  if (params.task.status === params.targetStatus) {
+    return { allowed: false, reason: 'same_column' };
+  }
+  const action = getBoardTransitionAction(params.task.status, params.targetStatus);
+  if (!action) {
+    return { allowed: false, reason: 'invalid_transition' };
+  }
+  if (!canPerformWorkflowAction(params.task, action, params.role, params.actorId, params.options)) {
+    return { allowed: false, reason: 'permission_denied' };
+  }
+  return {
+    allowed: true,
+    action,
+    requiresReason: requiresBoardTransitionReason(action),
+  };
+}
+
+/**
+ * Computes horizontal auto-scroll delta (px) when a pointer drags near the left
+ * or right edge of the scrollable Status Board container.
+ */
+export function computeBoardAutoScrollDelta(params: {
+  pointerX: number;
+  containerLeft: number;
+  containerRight: number;
+  edgeThreshold?: number;
+  maxSpeed?: number;
+}): number {
+  const edgeThreshold = Math.max(1, params.edgeThreshold ?? 72);
+  const maxSpeed = Math.max(1, params.maxSpeed ?? 22);
+  const distLeft = params.pointerX - params.containerLeft;
+  const distRight = params.containerRight - params.pointerX;
+
+  if (distLeft >= 0 && distLeft < edgeThreshold) {
+    const ratio = (edgeThreshold - distLeft) / edgeThreshold;
+    return -Math.ceil(ratio * maxSpeed);
+  }
+  if (distRight >= 0 && distRight < edgeThreshold) {
+    const ratio = (edgeThreshold - distRight) / edgeThreshold;
+    return Math.ceil(ratio * maxSpeed);
+  }
+  return 0;
 }
 
 /* -------------------------------------------------------------------------- */

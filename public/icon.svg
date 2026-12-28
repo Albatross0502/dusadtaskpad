@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="DUSAD TASKPAD">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0F291A"/>
+      <stop offset="100%" stop-color="#006B23"/>
+    </linearGradient>
+    <linearGradient id="leaf" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0%" stop-color="#008A2E"/>
+      <stop offset="100%" stop-color="#7BC943"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="108" fill="url(#bg)"/>
+  <circle cx="364" cy="146" r="34" fill="#F58634"/>
+  <path d="M132 332 C132 204 226 126 336 126 C336 236 258 332 132 332 Z" fill="url(#leaf)"/>
+  <path d="M148 318 C202 254 256 202 318 148" fill="none" stroke="#E4F5E9" stroke-width="14" stroke-linecap="round"/>
+  <rect x="136" y="360" width="240" height="24" rx="12" fill="#E4F5E9" opacity="0.95"/>
+  <rect x="176" y="398" width="160" height="18" rx="9" fill="#7BC943" opacity="0.88"/>
+</svg>

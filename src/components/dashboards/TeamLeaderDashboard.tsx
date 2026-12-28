@@ -16,6 +16,7 @@ import {
   isTaskUpcoming,
 } from '../../utils/dashboard';
 import { Surface } from '../ui/StateDisplay';
+import { EmployeeWorkloadChart } from '../charts/AnalyticsCharts';
 import {
   DashboardHero,
   KpiCard,
@@ -152,12 +153,28 @@ export function TeamLeaderDashboard({
         />
       </div>
 
-      {/* Team Status Breakdown */}
-      <TaskStatusBreakdownBar
-        summary={summary}
-        title={t('dashboard.teamLeader.breakdownTitle')}
-        subtitle={t('dashboard.teamLeader.breakdownSubtitle')}
-      />
+      {/* Team Status Breakdown & Member Workload Chart */}
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+        <TaskStatusBreakdownBar
+          summary={summary}
+          title={t('dashboard.teamLeader.breakdownTitle')}
+          subtitle={t('dashboard.teamLeader.breakdownSubtitle')}
+        />
+        <EmployeeWorkloadChart
+          title={t('charts.teamWorkloadTitle')}
+          subtitle={t('charts.empWorkloadSub')}
+          data={workloadRows
+            .filter((e) => e.total > 0)
+            .sort((a, b) => b.total - a.total)
+            .map((e) => ({
+              name: e.employeeName,
+              completed: e.completed,
+              inProgress: e.inProgress,
+              review: e.awaitingApproval,
+              overdue: e.overdue,
+            }))}
+        />
+      </div>
 
       {/* Team Deadlines & Team Member Workload */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">

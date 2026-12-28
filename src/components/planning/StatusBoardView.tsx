@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Search } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent } from 'react';
+import { GripVertical, Search, X } from 'lucide-react';
 import { useLanguage } from '../../contexts/LanguageContext';
 import type {
   CustomDateSelection,
@@ -20,8 +20,11 @@ import { isClosedIncompleteTask } from '../../utils/foundationSchema';
 import { getTaskPriorityLabel, getTaskStatusLabel } from '../../utils/i18n';
 import {
   TASK_BOARD_COLUMNS,
+  computeBoardAutoScrollDelta,
+  evaluateBoardDrop,
   getBoardTransitionAction,
   getValidBoardDestinations,
+  requiresBoardTransitionReason,
 } from '../../utils/planning';
 import { canPerformWorkflowAction, type TaskWorkflowAction } from '../../utils/taskWorkspace';
 import { Button } from '../ui/Button';
@@ -72,6 +75,10 @@ export function StatusBoardView({
     createEmptyCustomDateSelection()
   );
   const [pendingReturn, setPendingReturn] = useState<{ task: TaskRecord; action: TaskWorkflowAction } | null>(null);
+  const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null);
+  const [dragOverStatus, setDragOverStatus] = useState<TaskStatus | null>(null);
+  const [dropNotice, setDropNotice] = useState<string | null>(null);
+  const boardScrollRef = useRef<HTMLDivElement | null>(null);
 
   useEscapeKey(Boolean(pendingReturn), () => setPendingReturn(null));
   const [returnReason, setReturnReason] = useState('');
@@ -91,6 +98,9 @@ export function StatusBoardView({
     setPendingReturn(null);
     setReturnReason('');
     setReturnError(null);
+    setDraggedTaskId(null);
+    setDragOverStatus(null);
+    setDropNotice(null);
   }, [currentUser.id]);
 
   const hasFilters =
@@ -131,18 +141,124 @@ export function StatusBoardView({
     });
   }, [authorisedTasks, effectiveDepartmentFilter, priorityFilter, customDates, searchQuery, empName]);
 
+  const activeDraggedTask = useMemo(
+    () => (draggedTaskId ? filteredTasks.find((task) => task.id === draggedTaskId) ?? null : null),
+    [draggedTaskId, filteredTasks]
+  );
+
+  function clearDragState() {
+    setDraggedTaskId(null);
+    setDragOverStatus(null);
+  }
+
   function handleMove(task: TaskRecord, targetStatus: TaskStatus) {
-    const action = getBoardTransitionAction(task.status, targetStatus);
-    if (!action) {
+    const outcome = evaluateBoardDrop({
+      task,
+      targetStatus,
+      role: currentUser.role,
+      actorId,
+      options: workflowOptions,
+    });
+    if (!outcome.allowed) {
+      if (outcome.reason === 'invalid_transition') {
+        setDropNotice(
+          t('board.dropRejectedInvalid', {
+            id: task.id,
+            from: getTaskStatusLabel(language, task.status),
+            to: getTaskStatusLabel(language, targetStatus),
+          })
+        );
+      } else if (outcome.reason === 'permission_denied') {
+        setDropNotice(
+          t('board.dropRejectedPermission', {
+            id: task.id,
+            role: currentUser.roleLabel,
+            to: getTaskStatusLabel(language, targetStatus),
+          })
+        );
+      }
       return;
     }
-    if (action === 'return' || action === 'close_incomplete') {
-      setPendingReturn({ task, action });
+    setDropNotice(null);
+    if (outcome.requiresReason) {
+      setPendingReturn({ task, action: outcome.action });
       setReturnReason('');
       setReturnError(null);
       return;
     }
-    onWorkflowAction(task.id, action, '');
+    onWorkflowAction(task.id, outcome.action, '');
+  }
+
+  function handleCardDragStart(event: DragEvent<HTMLElement>, task: TaskRecord) {
+    setDropNotice(null);
+    setDraggedTaskId(task.id);
+    setDragOverStatus(task.status);
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('text/plain', task.id);
+  }
+
+  function handleBoardDragOver(event: DragEvent<HTMLDivElement>) {
+    if (!draggedTaskId || !boardScrollRef.current) {
+      return;
+    }
+    const rect = boardScrollRef.current.getBoundingClientRect();
+    const delta = computeBoardAutoScrollDelta({
+      pointerX: event.clientX,
+      containerLeft: rect.left,
+      containerRight: rect.right,
+    });
+    if (delta !== 0) {
+      boardScrollRef.current.scrollLeft += delta;
+    }
+  }
+
+  function handleColumnDragOver(event: DragEvent<HTMLElement>, status: TaskStatus) {
+    const taskId = draggedTaskId || event.dataTransfer.getData('text/plain');
+    if (!taskId) {
+      return;
+    }
+    const draggedTask = filteredTasks.find((item) => item.id === taskId);
+    if (!draggedTask) {
+      return;
+    }
+    const outcome = evaluateBoardDrop({
+      task: draggedTask,
+      targetStatus: status,
+      role: currentUser.role,
+      actorId,
+      options: workflowOptions,
+    });
+    // Always allow drop handling so invalid drops surface a clear inline explanation
+    event.preventDefault();
+    event.dataTransfer.dropEffect = outcome.allowed ? 'move' : 'none';
+    if (dragOverStatus !== status) {
+      setDragOverStatus(status);
+    }
+  }
+
+  function handleColumnDragLeave(event: DragEvent<HTMLElement>, status: TaskStatus) {
+    if (dragOverStatus !== status) {
+      return;
+    }
+    const related = event.relatedTarget as Node | null;
+    if (related && event.currentTarget.contains(related)) {
+      return;
+    }
+    setDragOverStatus(null);
+  }
+
+  function handleColumnDrop(event: DragEvent<HTMLElement>, status: TaskStatus) {
+    event.preventDefault();
+    const taskId = draggedTaskId || event.dataTransfer.getData('text/plain');
+    clearDragState();
+    if (!taskId) {
+      return;
+    }
+    const task = filteredTasks.find((item) => item.id === taskId);
+    if (!task) {
+      return;
+    }
+    handleMove(task, status);
   }
 
   function submitReturnModal(event: FormEvent<HTMLFormElement>) {
@@ -180,6 +296,10 @@ export function StatusBoardView({
         </h2>
         <p className="mt-1 text-sm text-sage-700">
           {t('board.subtitle', { role: currentUser.roleLabel })}
+        </p>
+        <p className="mt-1 inline-flex items-center gap-1.5 text-xs font-medium text-dusad-green-700">
+          <GripVertical className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span>{t('board.dragHint')}</span>
         </p>
       </div>
 
@@ -257,19 +377,80 @@ export function StatusBoardView({
         </div>
       </Surface>
 
+      {/* Drop feedback notice */}
+      {dropNotice && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex items-center justify-between gap-3 rounded-lg border border-status-danger/35 bg-status-danger/5 px-3.5 py-2.5 text-xs text-status-danger"
+        >
+          <span>{dropNotice}</span>
+          <button
+            type="button"
+            onClick={() => setDropNotice(null)}
+            aria-label={t('board.dismissNotice')}
+            className="shrink-0 rounded p-0.5 text-status-danger transition-colors hover:bg-status-danger/10"
+          >
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
       {/* Scrollable 8-Column Board */}
-      <div className="overflow-x-auto pb-2">
+      <div
+        ref={boardScrollRef}
+        onDragOver={handleBoardDragOver}
+        className="overflow-x-auto pb-2"
+      >
         <div className="grid min-w-[1680px] grid-cols-8 gap-3">
           {TASK_BOARD_COLUMNS.map((status) => {
             const colTasks = filteredTasks.filter((task) => task.status === status);
+            const dropEvaluation = activeDraggedTask
+              ? evaluateBoardDrop({
+                  task: activeDraggedTask,
+                  targetStatus: status,
+                  role: currentUser.role,
+                  actorId,
+                  options: workflowOptions,
+                })
+              : null;
+            const isHovered = dragOverStatus === status;
+            const dropState = !dropEvaluation
+              ? 'idle'
+              : !dropEvaluation.allowed
+                ? dropEvaluation.reason === 'same_column'
+                  ? 'source'
+                  : isHovered
+                    ? 'invalid-hover'
+                    : 'invalid'
+                : isHovered
+                  ? 'valid-hover'
+                  : 'valid';
+
+            const columnSurfaceClass =
+              dropState === 'valid-hover'
+                ? 'border-brand-green bg-brand-lime/15 ring-2 ring-brand-green/40'
+                : dropState === 'valid'
+                  ? 'border-dashed border-brand-green/70 bg-brand-lime/5'
+                  : dropState === 'invalid-hover'
+                    ? 'border-dashed border-status-danger/70 bg-status-danger/5'
+                    : dropState === 'invalid'
+                      ? 'border-sage-500/60 bg-sage-300/35 opacity-65'
+                      : 'border-sage-500/75 bg-sage-300/50';
+
             return (
               <section
                 key={status}
+                data-status-column={status}
+                data-drop-state={dropState}
                 aria-label={`${getTaskStatusLabel(language, status)} column`}
-                className="flex flex-col overflow-hidden rounded-xl border border-sage-500/75 bg-sage-300/50"
+                onDragOver={(e) => handleColumnDragOver(e, status)}
+                onDragLeave={(e) => handleColumnDragLeave(e, status)}
+                onDrop={(e) => handleColumnDrop(e, status)}
+                className={`flex flex-col overflow-hidden rounded-xl border transition-all duration-150 ${columnSurfaceClass}`}
               >
                 <div className={`h-[3px] w-full ${COLUMN_ACCENT_BAR[status]}`} aria-hidden="true" />
-                <div className="flex flex-col p-2.5">
+                <div className="flex flex-1 flex-col p-2.5">
                   <div className="flex items-center justify-between gap-1 px-1 pb-2.5">
                     <h3 className="text-xs font-semibold text-sage-900">
                       {getTaskStatusLabel(language, status)}
@@ -279,9 +460,27 @@ export function StatusBoardView({
                     </span>
                   </div>
 
-                  <div className="flex flex-col gap-2">
+                  <div className="relative flex min-h-[160px] flex-1 flex-col gap-2">
+                    {(dropState === 'valid' || dropState === 'valid-hover') && dropEvaluation?.allowed && (
+                      <div className="pointer-events-none absolute inset-x-0 -top-2 z-10 flex justify-center">
+                        <span className="rounded-md border border-brand-green/70 bg-white px-2 py-0.5 text-[10px] font-semibold text-dusad-green-700 shadow-xs">
+                          {requiresBoardTransitionReason(dropEvaluation.action)
+                            ? t('board.dropHereReason')
+                            : t('board.dropHere')}
+                        </span>
+                      </div>
+                    )}
+
+                    {dropState === 'invalid-hover' && (
+                      <div className="pointer-events-none absolute inset-x-0 -top-2 z-10 flex justify-center">
+                        <span className="rounded-md border border-status-danger/60 bg-white px-2 py-0.5 text-[10px] font-semibold text-status-danger shadow-xs">
+                          {t('board.dropNotAllowed')}
+                        </span>
+                      </div>
+                    )}
+
                     {colTasks.length === 0 ? (
-                      <p className="rounded-lg border border-dashed border-sage-500 px-2.5 py-4 text-center text-[11px] text-sage-700">
+                      <p className="rounded-lg border border-dashed border-sage-500 px-2.5 py-6 text-center text-[11px] text-sage-700">
                         {t('board.emptyColumn')}
                       </p>
                     ) : (
@@ -301,16 +500,44 @@ export function StatusBoardView({
                             )
                           );
                         });
+                        const isDraggable = validTargets.length > 0;
+                        const isDragging = draggedTaskId === task.id;
 
                         return (
                           <article
                             key={task.id}
-                            className="rounded-lg border border-sage-300 bg-white p-3 shadow-2xs transition-colors hover:border-brand-green/60"
+                            data-task-id={task.id}
+                            data-draggable={isDraggable ? 'true' : 'false'}
+                            draggable={isDraggable}
+                            title={
+                              isDraggable
+                                ? t('board.dragCardAria', { id: task.id, title: task.title })
+                                : undefined
+                            }
+                            onDragStart={
+                              isDraggable ? (e) => handleCardDragStart(e, task) : undefined
+                            }
+                            onDragEnd={clearDragState}
+                            className={`rounded-lg border bg-white p-3 shadow-2xs transition-colors duration-150 ${
+                              isDragging
+                                ? 'border-dashed border-brand-green opacity-45 ring-2 ring-brand-green/35'
+                                : isDraggable
+                                  ? 'cursor-grab border-sage-300 hover:border-brand-green/60 hover:shadow-xs active:cursor-grabbing'
+                                  : 'border-sage-300'
+                            }`}
                           >
                             <div className="flex items-center justify-between gap-2">
-                              <span className="font-mono text-[10px] font-medium tabular-nums text-dusad-green-700">
-                                {task.id}
-                              </span>
+                              <div className="flex items-center gap-1">
+                                {isDraggable && (
+                                  <GripVertical
+                                    className="h-3.5 w-3.5 shrink-0 text-sage-500"
+                                    aria-hidden="true"
+                                  />
+                                )}
+                                <span className="font-mono text-[10px] font-medium tabular-nums text-dusad-green-700">
+                                  {task.id}
+                                </span>
+                              </div>
                               <PriorityText priority={task.priority} />
                             </div>
                             <button
@@ -341,6 +568,7 @@ export function StatusBoardView({
                               <select
                                 aria-label={`Move ${task.id} to status`}
                                 value=""
+                                onMouseDown={(e) => e.stopPropagation()}
                                 onChange={(e) => {
                                   const val = e.target.value as TaskStatus;
                                   if (val) {

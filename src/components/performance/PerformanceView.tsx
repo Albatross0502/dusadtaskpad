@@ -26,6 +26,12 @@ import { Button } from '../ui/Button';
 import { CustomDateFilter } from '../ui/CustomDateFilter';
 import { EmptyState, Surface } from '../ui/StateDisplay';
 import { DailySummaryPanel } from '../reports/DailySummaryPanel';
+import {
+  CategoryCompletionChart,
+  CompletionRateBarChart,
+  DepartmentComparisonChart,
+  EmployeeWorkloadChart,
+} from '../charts/AnalyticsCharts';
 import { HorizontalBarList } from './PerformanceBars';
 import { PerformanceSubNav } from './PerformanceSubNav';
 
@@ -120,29 +126,6 @@ export function PerformanceView({
     () => computeCompanyPerformanceBreakdown(dataset, todayIso, dateWindow, customDates),
     [dataset, todayIso, dateWindow, customDates]
   );
-
-  const myCategoryBars = useMemo(() => {
-    const categories = ['Daily', 'Weekly', 'Monthly', 'Other'] as const;
-    return categories.map((cat) => {
-      const subset = myTasks.filter((t) => t.category === cat);
-      const done = subset.filter((t) => t.status === 'Completed').length;
-      const pct = subset.length > 0 ? Math.round((done / subset.length) * 100) : 0;
-      return {
-        id: cat,
-        label: t(`taskMeta.category.${cat}`),
-        sublabel: `${done} / ${subset.length}`,
-        valueText: `${pct}%`,
-        percent: pct,
-        tone: (cat === 'Daily'
-          ? 'green'
-          : cat === 'Weekly'
-            ? 'info'
-            : cat === 'Monthly'
-              ? 'gold'
-              : 'slate') as 'green' | 'info' | 'gold' | 'slate',
-      };
-    });
-  }, [myTasks, t]);
 
   function buildExportSheet(): XlsxSheetInput {
     const metadataLines = [
@@ -553,15 +536,21 @@ export function PerformanceView({
               </div>
 
               <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-                <Surface className="p-5">
-                  <h3 className="font-display text-base font-semibold text-sage-900">
-                    {t('perf.my.categoryTitle')}
-                  </h3>
-                  <p className="mt-0.5 text-xs text-sage-700">{t('perf.my.categorySub')}</p>
-                  <div className="mt-4">
-                    <HorizontalBarList items={myCategoryBars} />
-                  </div>
-                </Surface>
+                <CategoryCompletionChart
+                  title={t('perf.my.categoryTitle')}
+                  subtitle={t('perf.my.categorySub')}
+                  data={(['Daily', 'Weekly', 'Monthly', 'Other'] as const).map((cat) => {
+                    const subset = myTasks.filter((tk) => tk.category === cat);
+                    const done = subset.filter((tk) => tk.status === 'Completed').length;
+                    const pct = subset.length > 0 ? Math.round((done / subset.length) * 100) : 0;
+                    return {
+                      category: t(`taskMeta.category.${cat}`),
+                      completed: done,
+                      remaining: Math.max(0, subset.length - done),
+                      completionRate: pct,
+                    };
+                  })}
+                />
 
                 <Surface className="p-5">
                   <h3 className="font-display text-base font-semibold text-sage-900">
@@ -669,6 +658,42 @@ export function PerformanceView({
                   </select>
                 </div>
               </Surface>
+
+              {employeeRows.length > 0 && (
+                <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+                  <EmployeeWorkloadChart
+                    title={t('charts.empWorkloadTitle')}
+                    subtitle={t('charts.empWorkloadSub')}
+                    maxItems={10}
+                    data={employeeRows
+                      .filter((r) => r.metrics.total > 0)
+                      .map((r) => ({
+                        name: r.name,
+                        completed: r.metrics.completed,
+                        inProgress: Math.max(
+                          0,
+                          r.metrics.open - r.metrics.underReview - r.metrics.overdue
+                        ),
+                        review: r.metrics.underReview,
+                        overdue: r.metrics.overdue,
+                      }))}
+                  />
+                  <CompletionRateBarChart
+                    title={t('charts.completionRateTitle')}
+                    subtitle={t('charts.completionVsOnTimeSub')}
+                    showOnTime
+                    data={employeeRows
+                      .filter((r) => r.metrics.total > 0)
+                      .slice(0, 10)
+                      .map((r) => ({
+                        name: r.name,
+                        completionRate: r.metrics.completionRate,
+                        onTimeRate: r.metrics.onTimeRate,
+                        overdue: r.metrics.overdue,
+                      }))}
+                  />
+                </div>
+              )}
 
               <Surface className="overflow-hidden">
                 {employeeRows.length === 0 ? (
@@ -825,6 +850,32 @@ export function PerformanceView({
 
           {/* DEPARTMENT PERFORMANCE */}
           {routeId === 'perf-department' && (
+            <div className="flex flex-col gap-5">
+              <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+                <DepartmentComparisonChart
+                  title={t('charts.deptComparisonTitle')}
+                  subtitle={t('charts.deptComparisonSub')}
+                  data={departmentRows.map((d) => ({
+                    name: d.departmentName,
+                    completed: d.metrics.completed,
+                    open: d.metrics.open,
+                    overdue: d.metrics.overdue,
+                    completionRate: d.metrics.completionRate,
+                  }))}
+                />
+                <CompletionRateBarChart
+                  title={t('charts.deptCompletionTitle')}
+                  subtitle={t('charts.completionVsOnTimeSub')}
+                  showOnTime
+                  data={departmentRows.map((d) => ({
+                    name: d.departmentName,
+                    completionRate: d.metrics.completionRate,
+                    onTimeRate: d.metrics.onTimeRate,
+                    overdue: d.metrics.overdue,
+                  }))}
+                />
+              </div>
+
             <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
               <Surface className="p-5 xl:col-span-5">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -942,6 +993,7 @@ export function PerformanceView({
                 </div>
               </Surface>
             </div>
+            </div>
           )}
 
           {/* COMPANY PERFORMANCE */}
@@ -1045,6 +1097,31 @@ export function PerformanceView({
                     </p>
                   </div>
                 </Surface>
+              </div>
+
+              <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+                <DepartmentComparisonChart
+                  title={t('charts.deptComparisonTitle')}
+                  subtitle={t('charts.deptComparisonSub')}
+                  data={company.departments.map((d) => ({
+                    name: d.departmentName,
+                    completed: d.metrics.completed,
+                    open: d.metrics.open,
+                    overdue: d.metrics.overdue,
+                    completionRate: d.metrics.completionRate,
+                  }))}
+                />
+                <CompletionRateBarChart
+                  title={t('charts.deptCompletionTitle')}
+                  subtitle={t('charts.completionVsOnTimeSub')}
+                  showOnTime
+                  data={company.departments.map((d) => ({
+                    name: d.departmentName,
+                    completionRate: d.metrics.completionRate,
+                    onTimeRate: d.metrics.onTimeRate,
+                    overdue: d.metrics.overdue,
+                  }))}
+                />
               </div>
 
               <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">

@@ -101,3 +101,60 @@ test('buildXlsxWorkbook generates a valid multi-sheet OOXML ZIP package with Uni
   assert.ok(workbookXml.includes('name="Summary रिपोर्ट"'));
   assert.ok(workbookXml.includes('name="Details"'));
 });
+
+test('buildXlsxWorkbook applies executive formatting, autoFilter, merged banner, summaryRow, print setup, and formula-injection escaping', () => {
+  const bytes = buildXlsxWorkbook([
+    {
+      name: 'Formatted Report',
+      metadataLines: ['DUSAD TASKPAD — Formatted Summary', 'Generated: 2026-12-28'],
+      headers: ['Item', 'Count', 'Variance', 'Formula Risk'],
+      rows: [
+        ['Alpha', 12, -3.5, '=SUM(1,2)'],
+        ['Beta', 8, 4.25, '+CMD()'],
+        ['Gamma', 5, -2, '@HYPERLINK'],
+      ],
+      summaryRow: ['TOTAL', 25, 0, ''],
+    },
+  ]);
+
+  const entries = readZipEntries(bytes);
+  const stylesXml = entries.get('xl/styles.xml')!;
+  const sheetXml = entries.get('xl/worksheets/sheet1.xml')!;
+
+  // Custom numeric formats and brand palette styles
+  assert.ok(stylesXml.includes('numFmtId="164" formatCode="#,##0"'));
+  assert.ok(stylesXml.includes('numFmtId="165" formatCode="#,##0.0"'));
+  assert.ok(stylesXml.includes('rgb="FF0F291A"'));
+  assert.ok(stylesXml.includes('rgb="FFE4F5E9"'));
+  assert.ok(stylesXml.includes('rgb="FFF7FBF8"'));
+  assert.ok(stylesXml.includes('rgb="FF008A2E"'));
+
+  // Title banner merged across columns, metadata row merged, autoFilter over header+data only
+  assert.ok(sheetXml.includes('<mergeCells count="2">'));
+  assert.ok(sheetXml.includes('<mergeCell ref="A1:D1"/>'));
+  assert.ok(sheetXml.includes('<mergeCell ref="A2:D2"/>'));
+  assert.ok(sheetXml.includes('s="3"'));
+  assert.ok(sheetXml.includes('<autoFilter ref="A4:D7"/>'));
+
+  // Alternating zebra row & numeric styles
+  assert.ok(sheetXml.includes('r="A5" t="inlineStr" s="0"')); // odd data row white
+  assert.ok(sheetXml.includes('r="A6" t="inlineStr" s="4"')); // even data row zebra
+  assert.ok(sheetXml.includes('r="B5" t="n" s="5"><v>12</v>')); // int white
+  assert.ok(sheetXml.includes('r="B6" t="n" s="6"><v>8</v>')); // int zebra
+  assert.ok(sheetXml.includes('r="C5" t="n" s="7"><v>-3.5</v>')); // negative float stays numeric
+  assert.ok(sheetXml.includes('r="C6" t="n" s="8"><v>4.25</v>')); // float zebra
+  assert.ok(sheetXml.includes('r="C7" t="n" s="5"><v>-2</v>')); // negative int stays numeric
+
+  // Summary row styled with soft mint totals styles (11 text / 12 int)
+  assert.ok(sheetXml.includes('r="A8" t="inlineStr" s="11"'));
+  assert.ok(sheetXml.includes('r="B8" t="n" s="12"><v>25</v>'));
+
+  // Print setup: landscape fit-to-width
+  assert.ok(sheetXml.includes('<pageSetUpPr fitToPage="1"/>'));
+  assert.ok(sheetXml.includes('orientation="landscape" fitToWidth="1" fitToHeight="0"'));
+
+  // Formula-injection protection on string cells (apostrophe escaped as &apos; in XML)
+  assert.ok(sheetXml.includes('&apos;=SUM(1,2)'));
+  assert.ok(sheetXml.includes('&apos;+CMD()'));
+  assert.ok(sheetXml.includes('&apos;@HYPERLINK'));
+});

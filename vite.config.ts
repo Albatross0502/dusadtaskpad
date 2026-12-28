@@ -3,12 +3,78 @@ import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
+import {VitePWA} from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
   return {
     plugins: [
       react(),
       tailwindcss(),
+      VitePWA({
+        registerType: 'autoUpdate',
+        includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
+        manifest: {
+          id: '/',
+          name: 'DUSAD TASKPAD',
+          short_name: 'DUSAD Pad',
+          description: 'Company Work Management & Employee Performance System for DUSAD AGROFOOD PVT. LTD.',
+          theme_color: '#0F291A',
+          background_color: '#EEF5F0',
+          display: 'standalone',
+          orientation: 'any',
+          scope: '/',
+          start_url: '/',
+          icons: [
+            {
+              src: '/pwa-192x192.png',
+              sizes: '192x192',
+              type: 'image/png',
+              purpose: 'any',
+            },
+            {
+              src: '/pwa-512x512.png',
+              sizes: '512x512',
+              type: 'image/png',
+              purpose: 'any',
+            },
+            {
+              src: '/pwa-maskable-512x512.png',
+              sizes: '512x512',
+              type: 'image/png',
+              purpose: 'maskable',
+            },
+          ],
+        },
+        workbox: {
+          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2,json}'],
+          maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
+          navigateFallback: '/index.html',
+          navigateFallbackDenylist: [/^\/api\//],
+          runtimeCaching: [
+            {
+              urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
+              handler: 'StaleWhileRevalidate',
+              options: {
+                cacheName: 'google-fonts-stylesheets',
+                expiration: { maxEntries: 10, maxAgeSeconds: 60 * 60 * 24 * 365 },
+                cacheableResponse: { statuses: [0, 200] },
+              },
+            },
+            {
+              urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'google-fonts-webfonts',
+                expiration: { maxEntries: 20, maxAgeSeconds: 60 * 60 * 24 * 365 },
+                cacheableResponse: { statuses: [0, 200] },
+              },
+            },
+          ],
+        },
+        devOptions: {
+          enabled: false,
+        },
+      }),
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.
@@ -40,6 +106,7 @@ export default defineConfig(() => {
       },
     },
     build: {
+      chunkSizeWarningLimit: 900,
       rolldownOptions: {
         output: {
           codeSplitting: {
@@ -52,18 +119,35 @@ export default defineConfig(() => {
                     if (id.includes('/lucide-react/')) {
                       return 'vendor-icons';
                     }
+                    if (
+                      id.includes('/jspdf/') ||
+                      id.includes('/jspdf-autotable/') ||
+                      id.includes('/html2canvas/') ||
+                      id.includes('/dompurify/') ||
+                      id.includes('/canvg/')
+                    ) {
+                      return 'vendor-pdf';
+                    }
+                    if (
+                      id.includes('/recharts/') ||
+                      id.includes('/d3-') ||
+                      id.includes('/victory-vendor/')
+                    ) {
+                      return 'vendor-charts';
+                    }
                     return 'vendor-react';
+                  }
+                  if (id.includes('/src/i18n/')) {
+                    return 'module-i18n';
                   }
                   if (id.includes('/src/components/f1/') || id.includes('/src/constants/foundation')) {
                     return 'module-foundation';
                   }
-                  if (
-                    id.includes('/src/components/reports/') ||
-                    id.includes('/src/components/performance/') ||
-                    id.includes('/src/utils/reports') ||
-                    id.includes('/src/utils/performance')
-                  ) {
-                    return 'module-analytics';
+                  if (id.includes('/src/components/reports/') || id.includes('/src/utils/reports')) {
+                    return 'module-reports';
+                  }
+                  if (id.includes('/src/components/performance/') || id.includes('/src/utils/performance')) {
+                    return 'module-performance';
                   }
                   if (
                     id.includes('/src/components/admin/') ||

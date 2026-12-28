@@ -4,7 +4,11 @@ import { createDemoDataset } from '../data/demoDataset';
 import {
   buildApprovalHistoryCsv,
   buildOverdueCsv,
+  buildPriorityDistributionData,
+  buildPriorityStatusStackData,
+  buildStatusDistributionData,
   buildTasksCsv,
+  buildTasksCsvFilename,
   daysBetweenIso,
   filterTasksForReport,
   getApprovalLogReportRows,
@@ -158,5 +162,71 @@ test('supports not_checked, closed_incomplete, early_completed presets, Timeline
 
   const queueRows = getApprovalQueueReportRows(dataset, augmented, base);
   assert.ok(queueRows.some((r) => r.queueState === 'Closed But Incomplete'));
+});
+
+test('buildTasksCsvFilename sanitizes titles, marks filtered exports, and falls back safely', () => {
+  assert.equal(buildTasksCsvFilename('All Tasks', TODAY_ISO, false), 'dusad-all-tasks-2026-12-20.csv');
+  assert.equal(
+    buildTasksCsvFilename('Overdue / Returned Tasks!', TODAY_ISO, true),
+    'dusad-overdue-returned-tasks-filtered-2026-12-20.csv'
+  );
+  assert.equal(buildTasksCsvFilename('सभी कार्य', TODAY_ISO, true), 'dusad-tasks-filtered-2026-12-20.csv');
+  assert.equal(buildTasksCsvFilename('Daily Tasks', 'bad-date', false), 'dusad-daily-tasks-export.csv');
+});
+
+test('buildTasksCsv preserves filtered row order and escapes commas, quotes, and formulas', () => {
+  const dataset = createDemoDataset(FIXED_TODAY);
+  const first = {
+    ...dataset.tasks[1],
+    id: 'TSK-202',
+    title: '=SUM(A1:A2), "Quarterly" Check',
+  };
+  const second = {
+    ...dataset.tasks[0],
+    id: 'TSK-201',
+    title: 'Hindi कार्य मिलान',
+  };
+  const csv = buildTasksCsv(dataset, [first, second]);
+  const lines = csv.split(/\r?\n/);
+  assert.equal(lines.length, 3);
+  assert.ok(lines[1].startsWith('TSK-202,'));
+  assert.ok(lines[1].includes('"\'=SUM(A1:A2), ""Quarterly"" Check"'));
+  assert.ok(lines[2].startsWith('TSK-201,Hindi कार्य मिलान,'));
+});
+
+test('builds accurate priority, status, and stacked priority-status chart distribution data', () => {
+  assert.deepEqual(
+    buildPriorityDistributionData([]).map((d) => d.count),
+    [0, 0, 0]
+  );
+  assert.deepEqual(buildStatusDistributionData([]), []);
+  assert.deepEqual(buildPriorityStatusStackData([]), []);
+
+  const dataset = createDemoDataset(FIXED_TODAY);
+  const sample = [
+    { ...dataset.tasks[0], priority: 'High' as const, status: 'Completed' as const, closedIncomplete: false },
+    { ...dataset.tasks[1], priority: 'Medium' as const, status: 'Completed' as const, closedIncomplete: false },
+    { ...dataset.tasks[2], priority: 'High' as const, status: 'In Progress' as const, closedIncomplete: false },
+    { ...dataset.tasks[3], priority: 'Low' as const, status: 'On Hold' as const, closedIncomplete: true },
+  ];
+
+  const byPriority = buildPriorityDistributionData(sample);
+  assert.equal(byPriority.find((d) => d.key === 'High')?.count, 2);
+  assert.equal(byPriority.find((d) => d.key === 'High')?.percent, 50);
+  assert.equal(byPriority.find((d) => d.key === 'Medium')?.count, 1);
+  assert.equal(byPriority.find((d) => d.key === 'Low')?.count, 1);
+
+  const byStatus = buildStatusDistributionData(sample);
+  assert.equal(byStatus.find((d) => d.key === 'Completed')?.count, 2);
+  assert.equal(byStatus.find((d) => d.key === 'In Progress')?.count, 1);
+  assert.equal(byStatus.find((d) => d.key === 'Closed But Incomplete')?.count, 1);
+  assert.equal(byStatus.find((d) => d.key === 'On Hold'), undefined);
+
+  const stacked = buildPriorityStatusStackData(sample);
+  const completedRow = stacked.find((r) => r.status === 'Completed');
+  assert.deepEqual(completedRow, { status: 'Completed', High: 1, Medium: 1, Low: 0, total: 2 });
+  const closedIncRow = stacked.find((r) => r.status === 'Closed But Incomplete');
+  assert.deepEqual(closedIncRow, { status: 'Closed But Incomplete', High: 0, Medium: 0, Low: 1, total: 1 });
+  assert.equal(stacked.reduce((sum, r) => sum + r.total, 0), sample.length);
 });
 

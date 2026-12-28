@@ -5,14 +5,19 @@ import {
   ArrowUp,
   Bookmark,
   Copy,
+  Download,
   Eye,
+  FileSpreadsheet,
+  FileText,
   Pencil,
   Plus,
   Search,
   Trash2,
+  Upload,
   Users,
   X,
 } from 'lucide-react';
+import { APP_NAME, COMPANY_NAME } from '../../constants/foundation';
 import type {
   CustomDateSelection,
   DemoDataset,
@@ -47,12 +52,36 @@ import {
   type SortDirection,
   type TaskSortField,
 } from '../../utils/tasks';
+import {
+  buildPriorityDistributionData,
+  buildStatusDistributionData,
+  buildTasksCsv,
+  buildTasksCsvFilename,
+  buildTasksTableMatrix,
+  buildTasksXlsxFilename,
+  downloadUtf8Csv,
+} from '../../utils/reports';
+import {
+  formatDateRangeLabel,
+  isDateInIsoRange,
+} from '../../utils/dateRange';
+import { downloadXlsxWorkbook, type XlsxSheetInput } from '../../utils/xlsxExport';
+import {
+  paginateRows,
+  readHiddenColumns,
+  toggleColumnVisibility,
+  writeHiddenColumns,
+  type PageSizeOption,
+} from '../../utils/tableControls';
 import { Button } from '../ui/Button';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { CustomDateFilter } from '../ui/CustomDateFilter';
+import { DateRangePicker } from '../ui/DateRangePicker';
 import { Modal } from '../ui/Modal';
 import { EmptyState, Surface } from '../ui/StateDisplay';
+import { ColumnToggleMenu, TablePaginationBar, type ColumnOption } from '../ui/TableControls';
 import { PriorityText, StatusText } from '../dashboards/DashboardShared';
+import { TaskImportModal } from './TaskImportModal';
 
 interface TaskListViewProps {
   title: string;
@@ -70,8 +99,11 @@ interface TaskListViewProps {
   onDuplicateTask?: (task: TaskRecord) => void;
   onDeleteTask: (task: TaskRecord) => void;
   onBulkAction?: (selectedIds: string[], action: BulkTaskAction) => void;
+  onImportTasks?: (tasks: TaskRecord[]) => void;
   onOpenWorkloadHub?: () => void;
 }
+
+const TASKS_HIDDEN_COLS_KEY = 'dusad-tasks-hidden-cols';
 
 const ALL_STATUSES: TaskStatus[] = [
   'Assigned',
@@ -100,6 +132,7 @@ export function TaskListView({
   onDuplicateTask,
   onDeleteTask,
   onBulkAction,
+  onImportTasks,
   onOpenWorkloadHub,
 }: TaskListViewProps) {
   const { language, t } = useLanguage();
@@ -109,6 +142,8 @@ export function TaskListView({
   const [priorityFilter, setPriorityFilter] = useState<'All' | TaskPriority>('All');
   const [statusFilter, setStatusFilter] = useState<'All' | TaskStatus>('All');
   const [blockedOnly, setBlockedOnly] = useState(false);
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
   const [customDates, setCustomDates] = useState<CustomDateSelection>(() =>
     createEmptyCustomDateSelection()
   );
@@ -126,6 +161,40 @@ export function TaskListView({
   const [bulkMode, setBulkMode] = useState<BulkTaskAction['type']>('set_priority');
   const [bulkValue, setBulkValue] = useState<string>('High');
   const [bulkConfirmOpen, setBulkConfirmOpen] = useState(false);
+  const [exportingPdf, setExportingPdf] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<PageSizeOption>(10);
+  const [hiddenCols, setHiddenCols] = useState<string[]>(() =>
+    readHiddenColumns(TASKS_HIDDEN_COLS_KEY)
+  );
+  const isColVisible = (colId: string) => !hiddenCols.includes(colId);
+
+  const columnOptions = useMemo<ColumnOption[]>(
+    () => [
+      { id: 'id', label: t('tasks.list.colId') },
+      { id: 'task', label: t('tasks.list.colTask'), locked: true },
+      { id: 'assignee', label: t('tasks.list.colAssignee') },
+      { id: 'category', label: t('tasks.list.colCategory') },
+      { id: 'priority', label: t('tasks.list.colPriority') },
+      { id: 'status', label: t('tasks.list.colStatus') },
+      { id: 'due', label: t('tasks.list.colDue') },
+      { id: 'actions', label: t('tasks.list.colActions'), locked: true },
+    ],
+    [t]
+  );
+
+  function handleToggleCol(colId: string) {
+    const allIds = columnOptions.map((c) => c.id);
+    const next = toggleColumnVisibility(hiddenCols, colId, allIds);
+    setHiddenCols(next);
+    writeHiddenColumns(TASKS_HIDDEN_COLS_KEY, next);
+  }
+
+  function handleResetCols() {
+    setHiddenCols([]);
+    writeHiddenColumns(TASKS_HIDDEN_COLS_KEY, []);
+  }
 
   const deptNameById = useMemo(
     () => new Map(dataset.departments.map((d) => [d.id, d.name])),
@@ -148,6 +217,7 @@ export function TaskListView({
     priorityFilter !== 'All' ||
     statusFilter !== 'All' ||
     blockedOnly ||
+    Boolean(dateFrom || dateTo) ||
     isCustomDateSelectionActive(customDates);
 
   function resetFilters() {
@@ -157,7 +227,10 @@ export function TaskListView({
     setPriorityFilter('All');
     setStatusFilter('All');
     setBlockedOnly(false);
+    setDateFrom('');
+    setDateTo('');
     setCustomDates(createEmptyCustomDateSelection());
+    setPage(1);
   }
 
   function handleSaveCurrentView() {
@@ -174,6 +247,8 @@ export function TaskListView({
         priorityFilter,
         statusFilter,
         blockedOnly,
+        dateFrom,
+        dateTo,
         customDates,
       },
       createdAt: todayIso,
@@ -190,6 +265,8 @@ export function TaskListView({
     setPriorityFilter(view.filters.priorityFilter);
     setStatusFilter(view.filters.statusFilter);
     setBlockedOnly(Boolean(view.filters.blockedOnly));
+    setDateFrom(view.filters.dateFrom ?? '');
+    setDateTo(view.filters.dateTo ?? '');
     setCustomDates(view.filters.customDates ?? createEmptyCustomDateSelection());
   }
 
@@ -213,6 +290,9 @@ export function TaskListView({
         return false;
       }
       if (blockedOnly && !getDependencyState(task, dataset.tasks).isBlocked) {
+        return false;
+      }
+      if ((dateFrom || dateTo) && !isDateInIsoRange(task.dueDate, dateFrom, dateTo)) {
         return false;
       }
       if (!matchesCustomDateSelection(task.dueDate, customDates)) {
@@ -239,6 +319,8 @@ export function TaskListView({
     priorityFilter,
     statusFilter,
     blockedOnly,
+    dateFrom,
+    dateTo,
     customDates,
     hideCategoryFilter,
     sortField,
@@ -246,6 +328,11 @@ export function TaskListView({
     empNameById,
     deptNameById,
   ]);
+
+  const pagedRows = useMemo(
+    () => paginateRows(filteredAndSorted, page, pageSize),
+    [filteredAndSorted, page, pageSize]
+  );
 
   const visibleIds = useMemo(() => filteredAndSorted.map((t) => t.id), [filteredAndSorted]);
   const allVisibleSelected =
@@ -312,6 +399,84 @@ export function TaskListView({
     }
   }
 
+  function handleExportCsv() {
+    if (filteredAndSorted.length === 0) {
+      return;
+    }
+    const csv = buildTasksCsv(dataset, filteredAndSorted);
+    const filename = buildTasksCsvFilename(title, todayIso, hasActiveFilters);
+    downloadUtf8Csv(filename, csv);
+  }
+
+  function handleExportExcel() {
+    if (filteredAndSorted.length === 0) {
+      return;
+    }
+    const filterLabel = hasActiveFilters ? 'Filtered' : 'All Visible';
+    const rangeLabel = formatDateRangeLabel(dateFrom, dateTo, language);
+    const meta = [
+      `${COMPANY_NAME} — ${APP_NAME} · ${title}`,
+      `Generated: ${todayIso} · ${filterLabel} (${filteredAndSorted.length} tasks)${
+        rangeLabel ? ` · Date Range: ${rangeLabel}` : ''
+      }`,
+    ];
+    const priorityStats = buildPriorityDistributionData(filteredAndSorted);
+    const statusStats = buildStatusDistributionData(filteredAndSorted);
+    const summarySheet: XlsxSheetInput = {
+      name: 'Summary',
+      metadataLines: meta,
+      headers: ['Metric', 'Count', 'Share / Note'],
+      rows: [
+        ['Total Tasks Shown', filteredAndSorted.length, filterLabel],
+        ...priorityStats.map((item) => [`Priority: ${item.label}`, item.count, `${item.percent}%`]),
+        ...statusStats.map((item) => [`Status: ${item.label}`, item.count, `${item.percent}%`]),
+      ],
+      summaryRow: ['Total Tasks', filteredAndSorted.length, ''],
+    };
+    const matrix = buildTasksTableMatrix(dataset, filteredAndSorted);
+    const tasksSheet: XlsxSheetInput = {
+      name: 'Tasks',
+      metadataLines: meta,
+      headers: matrix.headers,
+      rows: matrix.rows,
+    };
+    downloadXlsxWorkbook(buildTasksXlsxFilename(title, todayIso, hasActiveFilters), [
+      summarySheet,
+      tasksSheet,
+    ]);
+  }
+
+  async function handleExportPdf() {
+    if (filteredAndSorted.length === 0 || exportingPdf) {
+      return;
+    }
+    setExportingPdf(true);
+    try {
+      const { downloadTasksSummaryPdf } = await import('../../utils/taskPdfReport');
+      downloadTasksSummaryPdf({
+        title,
+        subtitle,
+        tasks: filteredAndSorted,
+        dataset,
+        todayIso,
+        filters: {
+          searchQuery,
+          departmentId: effectiveDepartmentFilter,
+          category: hideCategoryFilter ? 'All' : categoryFilter,
+          priority: priorityFilter,
+          status: statusFilter,
+          blockedOnly,
+          dateFrom,
+          dateTo,
+          customDates,
+        },
+        isFiltered: hasActiveFilters,
+      });
+    } finally {
+      setExportingPdf(false);
+    }
+  }
+
   const countLabel =
     filteredAndSorted.length === 1
       ? t('tasks.list.shownSingular', { count: filteredAndSorted.length })
@@ -320,13 +485,13 @@ export function TaskListView({
   return (
     <div className="flex flex-col gap-5">
       {/* Header Toolbar */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+        <div className="min-w-0">
           <p className="text-xs font-semibold text-dusad-green-700">{countLabel}</p>
           <h2 className="mt-0.5 font-display text-xl font-semibold text-sage-900">{title}</h2>
           <p className="mt-1 text-sm text-sage-700">{subtitle}</p>
         </div>
-        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+        <div className="flex shrink-0 flex-wrap items-center gap-2 self-start lg:justify-end">
           {onOpenWorkloadHub && (
             <Button
               variant="secondary"
@@ -337,9 +502,66 @@ export function TaskListView({
               {t('p13.hub.openBtn')}
             </Button>
           )}
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={filteredAndSorted.length === 0}
+            aria-label={t('tasks.list.exportCsvAria', { count: filteredAndSorted.length })}
+            title={
+              filteredAndSorted.length === 0
+                ? t('tasks.list.exportCsvEmpty')
+                : t('tasks.list.exportCsvAria', { count: filteredAndSorted.length })
+            }
+            icon={<Download className="h-4 w-4" aria-hidden="true" />}
+            onClick={handleExportCsv}
+          >
+            {t('tasks.list.exportCsv')}
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={filteredAndSorted.length === 0}
+            aria-label={t('tasks.list.exportExcelAria', { count: filteredAndSorted.length })}
+            title={
+              filteredAndSorted.length === 0
+                ? t('tasks.list.exportExcelEmpty')
+                : t('tasks.list.exportExcelAria', { count: filteredAndSorted.length })
+            }
+            icon={<FileSpreadsheet className="h-4 w-4" aria-hidden="true" />}
+            onClick={handleExportExcel}
+          >
+            {t('tasks.list.exportExcel')}
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={filteredAndSorted.length === 0 || exportingPdf}
+            aria-label={t('tasks.list.exportPdfAria', { count: filteredAndSorted.length })}
+            title={
+              filteredAndSorted.length === 0
+                ? t('tasks.list.exportPdfEmpty')
+                : t('tasks.list.exportPdfAria', { count: filteredAndSorted.length })
+            }
+            icon={<FileText className="h-4 w-4" aria-hidden="true" />}
+            onClick={handleExportPdf}
+          >
+            {exportingPdf ? t('tasks.list.exportPdfGenerating') : t('tasks.list.exportPdf')}
+          </Button>
+          {canCreateTask && onImportTasks && (
+            <Button
+              variant="secondary"
+              size="sm"
+              data-testid="import-tasks-btn"
+              icon={<Upload className="h-4 w-4" aria-hidden="true" />}
+              onClick={() => setImportOpen(true)}
+            >
+              {t('import.triggerBtn')}
+            </Button>
+          )}
           {canCreateTask && (
             <Button
               variant="primary"
+              size="sm"
               icon={<Plus className="h-4 w-4" aria-hidden="true" />}
               onClick={onCreateTask}
             >
@@ -435,6 +657,16 @@ export function TaskListView({
         </div>
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-sage-300/80 pt-3">
           <div className="flex flex-wrap items-center gap-2">
+            <DateRangePicker
+              idPrefix="task-list-date-range"
+              from={dateFrom}
+              to={dateTo}
+              todayIso={todayIso}
+              onChange={({ from, to }) => {
+                setDateFrom(from);
+                setDateTo(to);
+              }}
+            />
             <CustomDateFilter
               idPrefix="task-list-custom-dates"
               value={customDates}
@@ -456,6 +688,13 @@ export function TaskListView({
             </button>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <ColumnToggleMenu
+              columns={columnOptions}
+              hiddenColumnIds={hiddenCols}
+              onToggleColumn={handleToggleCol}
+              onReset={handleResetCols}
+              testId="tasks-column-toggle"
+            />
             <button
               type="button"
               onClick={() => setSavingViewOpen(true)}
@@ -651,10 +890,12 @@ export function TaskListView({
                         />
                       </th>
                     )}
-                    <th className={`whitespace-nowrap py-3 pr-2 ${onBulkAction ? 'pl-2' : 'pl-4'}`}>
-                      {t('tasks.list.colId')}
-                    </th>
-                    <th className="px-3 py-3">
+                    {isColVisible('id') && (
+                      <th className={`whitespace-nowrap py-3 pr-2 ${onBulkAction ? 'pl-2' : 'pl-4'}`}>
+                        {t('tasks.list.colId')}
+                      </th>
+                    )}
+                    <th className={`px-3 py-3 ${!isColVisible('id') && !onBulkAction ? 'pl-4' : ''}`}>
                       <button
                         type="button"
                         onClick={() => toggleSort('title')}
@@ -663,44 +904,54 @@ export function TaskListView({
                         {t('tasks.list.colTask')} <SortIndicator field="title" />
                       </button>
                     </th>
-                    <th className="whitespace-nowrap px-3 py-3">{t('tasks.list.colAssignee')}</th>
-                    <th className="hidden whitespace-nowrap px-3 py-3 lg:table-cell">
-                      {t('tasks.list.colCategory')}
-                    </th>
-                    <th className="whitespace-nowrap px-3 py-3">
-                      <button
-                        type="button"
-                        onClick={() => toggleSort('priority')}
-                        className="whitespace-nowrap font-semibold hover:text-sage-900"
-                      >
-                        {t('tasks.list.colPriority')} <SortIndicator field="priority" />
-                      </button>
-                    </th>
-                    <th className="whitespace-nowrap px-3 py-3">
-                      <button
-                        type="button"
-                        onClick={() => toggleSort('status')}
-                        className="whitespace-nowrap font-semibold hover:text-sage-900"
-                      >
-                        {t('tasks.list.colStatus')} <SortIndicator field="status" />
-                      </button>
-                    </th>
-                    <th className="whitespace-nowrap px-3 py-3">
-                      <button
-                        type="button"
-                        onClick={() => toggleSort('dueDate')}
-                        className="whitespace-nowrap font-semibold hover:text-sage-900"
-                      >
-                        {t('tasks.list.colDue')} <SortIndicator field="dueDate" />
-                      </button>
-                    </th>
+                    {isColVisible('assignee') && (
+                      <th className="whitespace-nowrap px-3 py-3">{t('tasks.list.colAssignee')}</th>
+                    )}
+                    {isColVisible('category') && (
+                      <th className="hidden whitespace-nowrap px-3 py-3 lg:table-cell">
+                        {t('tasks.list.colCategory')}
+                      </th>
+                    )}
+                    {isColVisible('priority') && (
+                      <th className="whitespace-nowrap px-3 py-3">
+                        <button
+                          type="button"
+                          onClick={() => toggleSort('priority')}
+                          className="whitespace-nowrap font-semibold hover:text-sage-900"
+                        >
+                          {t('tasks.list.colPriority')} <SortIndicator field="priority" />
+                        </button>
+                      </th>
+                    )}
+                    {isColVisible('status') && (
+                      <th className="whitespace-nowrap px-3 py-3">
+                        <button
+                          type="button"
+                          onClick={() => toggleSort('status')}
+                          className="whitespace-nowrap font-semibold hover:text-sage-900"
+                        >
+                          {t('tasks.list.colStatus')} <SortIndicator field="status" />
+                        </button>
+                      </th>
+                    )}
+                    {isColVisible('due') && (
+                      <th className="whitespace-nowrap px-3 py-3">
+                        <button
+                          type="button"
+                          onClick={() => toggleSort('dueDate')}
+                          className="whitespace-nowrap font-semibold hover:text-sage-900"
+                        >
+                          {t('tasks.list.colDue')} <SortIndicator field="dueDate" />
+                        </button>
+                      </th>
+                    )}
                     <th className="whitespace-nowrap py-3 pl-2 pr-4 text-right">
                       {t('tasks.list.colActions')}
                     </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-sage-500/45">
-                  {filteredAndSorted.map((task) => {
+                  {pagedRows.items.map((task) => {
                     const overdue = isTaskOverdue(task, todayIso);
                     const assigneeName =
                       empNameById.get(task.assigneeId) ?? t('tasks.common.unassigned');
@@ -730,14 +981,16 @@ export function TaskListView({
                             />
                           </td>
                         )}
-                        <td
-                          className={`whitespace-nowrap py-2.5 pr-2 font-mono text-xs tabular-nums text-sage-700 ${
-                            onBulkAction ? 'pl-2' : 'pl-4'
-                          }`}
-                        >
-                          {task.id}
-                        </td>
-                        <td className="max-w-[240px] px-3 py-2.5 xl:max-w-[300px]">
+                        {isColVisible('id') && (
+                          <td
+                            className={`whitespace-nowrap py-2.5 pr-2 font-mono text-xs tabular-nums text-sage-700 ${
+                              onBulkAction ? 'pl-2' : 'pl-4'
+                            }`}
+                          >
+                            {task.id}
+                          </td>
+                        )}
+                        <td className={`max-w-[240px] px-3 py-2.5 xl:max-w-[300px] ${!isColVisible('id') && !onBulkAction ? 'pl-4' : ''}`}>
                           <button
                             type="button"
                             onClick={() => onViewTask(task)}
@@ -757,32 +1010,42 @@ export function TaskListView({
                             {wasEdited ? ` · ${t('tasks.list.editedTag')}` : ''}
                           </p>
                         </td>
-                        <td className="max-w-[140px] truncate px-3 py-2.5 text-xs text-sage-800">
-                          {assigneeName}
-                        </td>
-                        <td className="hidden whitespace-nowrap px-3 py-2.5 text-xs text-sage-700 lg:table-cell">
-                          {getTaskCategoryLabel(language, task.category)}
-                        </td>
-                        <td className="whitespace-nowrap px-3 py-2.5">
-                          <PriorityText priority={task.priority} />
-                        </td>
-                        <td className="max-w-[155px] px-3 py-2.5 leading-snug">
-                          <StatusText
-                            status={task.status}
-                            overdue={overdue}
-                            closedIncomplete={task.closedIncomplete}
-                          />
-                          {depState.isBlocked && (
-                            <span className="mt-0.5 inline-flex items-center gap-1 rounded border border-status-danger/30 bg-status-danger/10 px-1.5 py-0.5 text-[10px] font-semibold text-status-danger">
-                              <AlertTriangle className="h-2.5 w-2.5" aria-hidden="true" />
-                              {t('p13.deps.blockedBadge')}
-                            </span>
-                          )}
-                        </td>
-                        <td className="whitespace-nowrap px-3 py-2.5 font-mono text-xs tabular-nums text-sage-800">
-                          <div>{task.dueDate}</div>
-                          <div className="text-[11px] text-sage-700">{task.dueTime}</div>
-                        </td>
+                        {isColVisible('assignee') && (
+                          <td className="max-w-[140px] truncate px-3 py-2.5 text-xs text-sage-800">
+                            {assigneeName}
+                          </td>
+                        )}
+                        {isColVisible('category') && (
+                          <td className="hidden whitespace-nowrap px-3 py-2.5 text-xs text-sage-700 lg:table-cell">
+                            {getTaskCategoryLabel(language, task.category)}
+                          </td>
+                        )}
+                        {isColVisible('priority') && (
+                          <td className="whitespace-nowrap px-3 py-2.5">
+                            <PriorityText priority={task.priority} />
+                          </td>
+                        )}
+                        {isColVisible('status') && (
+                          <td className="max-w-[155px] px-3 py-2.5 leading-snug">
+                            <StatusText
+                              status={task.status}
+                              overdue={overdue}
+                              closedIncomplete={task.closedIncomplete}
+                            />
+                            {depState.isBlocked && (
+                              <span className="mt-0.5 inline-flex items-center gap-1 rounded border border-status-danger/30 bg-status-danger/10 px-1.5 py-0.5 text-[10px] font-semibold text-status-danger">
+                                <AlertTriangle className="h-2.5 w-2.5" aria-hidden="true" />
+                                {t('p13.deps.blockedBadge')}
+                              </span>
+                            )}
+                          </td>
+                        )}
+                        {isColVisible('due') && (
+                          <td className="whitespace-nowrap px-3 py-2.5 font-mono text-xs tabular-nums text-sage-800">
+                            <div>{task.dueDate}</div>
+                            <div className="text-[11px] text-sage-700">{task.dueTime}</div>
+                          </td>
+                        )}
                         <td className="whitespace-nowrap py-2.5 pl-2 pr-4 text-right">
                           <div className="inline-flex items-center gap-0.5">
                             <button
@@ -834,17 +1097,27 @@ export function TaskListView({
               </table>
             </div>
 
-            {/* Mobile Card List */}
-            <ul className="divide-y divide-sage-500/45 md:hidden">
-              {filteredAndSorted.map((task) => {
+            {/* Mobile Touch-Friendly Card List */}
+            <ul className="flex flex-col gap-3 p-3 md:hidden">
+              {pagedRows.items.map((task) => {
                 const overdue = isTaskOverdue(task, todayIso);
                 const allowEdit = canEditTask ? canEditTask(task) : true;
                 const depState = getDependencyState(task, dataset.tasks);
                 const subSummary = computeSubtaskSummary(task);
                 const isSelected = selectedIds.includes(task.id);
+                const assigneeName =
+                  empNameById.get(task.assigneeId) ?? t('tasks.common.unassigned');
+                const progressPct = Math.max(0, Math.min(100, task.progressPercent ?? 0));
                 return (
-                  <li key={task.id} className={`p-4 ${isSelected ? 'bg-dusad-green-100/35' : ''}`}>
-                    <div className="flex items-start justify-between gap-2">
+                  <li
+                    key={task.id}
+                    className={`rounded-xl border p-4 shadow-[0_1px_3px_rgba(15,41,26,0.05)] transition-colors ${
+                      isSelected
+                        ? 'border-brand-green bg-dusad-green-100/40'
+                        : 'border-sage-400 bg-white'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2.5">
                       <div className="flex min-w-0 items-start gap-2.5">
                         {onBulkAction && (
                           <input
@@ -852,79 +1125,123 @@ export function TaskListView({
                             aria-label={t('p13.bulk.selectRowAria', { id: task.id })}
                             checked={isSelected}
                             onChange={() => toggleRowSelection(task.id)}
-                            className="mt-1 h-4 w-4 shrink-0 accent-brand-green"
+                            className="mt-1 h-5 w-5 shrink-0 accent-brand-green"
                           />
                         )}
                         <div className="min-w-0">
-                          <p className="font-mono text-[11px] tabular-nums text-sage-700">
-                            {task.id} · {getTaskCategoryLabel(language, task.category)}
-                            {subSummary.total > 0
-                              ? ` · ✓ ${subSummary.completed}/${subSummary.total}`
-                              : ''}
-                          </p>
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-sage-700">
+                            <span className="font-mono font-semibold tabular-nums">
+                              {task.id}
+                            </span>
+                            <span aria-hidden="true">·</span>
+                            <span>{getTaskCategoryLabel(language, task.category)}</span>
+                            {subSummary.total > 0 && (
+                              <span className="font-mono font-semibold text-dusad-green-700">
+                                ✓ {subSummary.completed}/{subSummary.total}
+                              </span>
+                            )}
+                          </div>
                           <button
                             type="button"
                             onClick={() => onViewTask(task)}
-                            className="mt-0.5 text-left text-sm font-semibold text-sage-900 hover:text-brand-green"
+                            className="mt-1 text-left text-[15px] font-semibold leading-snug text-sage-900 active:text-brand-green"
                           >
                             {task.title}
                           </button>
                         </div>
                       </div>
-                      <PriorityText priority={task.priority} />
-                    </div>
-                    <p className="mt-1.5 text-xs text-sage-700">
-                      {empNameById.get(task.assigneeId) ?? t('tasks.common.unassigned')} ·{' '}
-                      {t('tasks.list.duePrefix')}{' '}
-                      <span className="font-mono tabular-nums">{task.dueDate}</span>
-                    </p>
-                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <StatusText
-                          status={task.status}
-                          overdue={overdue}
-                          closedIncomplete={task.closedIncomplete}
-                        />
-                        {depState.isBlocked && (
-                          <span className="inline-flex items-center gap-1 rounded border border-status-danger/30 bg-status-danger/10 px-1.5 py-0.5 text-[10px] font-semibold text-status-danger">
-                            <AlertTriangle className="h-2.5 w-2.5" aria-hidden="true" />
-                            {t('p13.deps.blockedBadge')}
-                          </span>
-                        )}
+                      <div className="shrink-0">
+                        <PriorityText priority={task.priority} />
                       </div>
-                      <div className="flex items-center gap-1">
-                        <Button variant="ghost" size="sm" onClick={() => onViewTask(task)}>
-                          {t('tasks.common.view')}
-                        </Button>
-                        {allowEdit && (
-                          <Button variant="ghost" size="sm" onClick={() => onEditTask(task)}>
-                            {t('tasks.common.edit')}
-                          </Button>
-                        )}
-                        {canCreateTask && onDuplicateTask && (
-                          <button
-                            type="button"
-                            aria-label={t('tasks.list.duplicateAria', { id: task.id })}
-                            onClick={() => onDuplicateTask(task)}
-                            className="inline-flex h-9 w-9 items-center justify-center rounded-md text-sage-700 transition-colors hover:bg-sage-200 hover:text-brand-green"
-                          >
-                            <Copy className="h-4 w-4" aria-hidden="true" />
-                          </button>
-                        )}
+                    </div>
+
+                    <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-sage-700">
+                      <span className="truncate font-medium text-sage-900">{assigneeName}</span>
+                      <span className="inline-flex items-center gap-1 font-mono text-[11px] tabular-nums">
+                        {t('tasks.list.duePrefix')} {task.dueDate}
+                      </span>
+                    </div>
+
+                    <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                      <StatusText
+                        status={task.status}
+                        overdue={overdue}
+                        closedIncomplete={task.closedIncomplete}
+                      />
+                      {depState.isBlocked && (
+                        <span className="inline-flex items-center gap-1 rounded border border-status-danger/30 bg-status-danger/10 px-1.5 py-0.5 text-[10px] font-semibold text-status-danger">
+                          <AlertTriangle className="h-2.5 w-2.5" aria-hidden="true" />
+                          {t('p13.deps.blockedBadge')}
+                        </span>
+                      )}
+                    </div>
+
+                    {progressPct > 0 && (
+                      <div className="mt-3 flex items-center gap-2">
+                        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-sage-200">
+                          <div
+                            className="h-full rounded-full bg-brand-green transition-[width]"
+                            style={{ width: `${progressPct}%` }}
+                          />
+                        </div>
+                        <span className="font-mono text-[10px] font-semibold tabular-nums text-sage-700">
+                          {progressPct}%
+                        </span>
+                      </div>
+                    )}
+
+                    <div className="mt-3.5 flex items-center gap-2 border-t border-sage-300/80 pt-3">
+                      <button
+                        type="button"
+                        onClick={() => onViewTask(task)}
+                        className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-lg bg-brand-green px-3 text-xs font-semibold text-white shadow-xs transition-opacity active:opacity-90"
+                      >
+                        <Eye className="h-4 w-4" aria-hidden="true" />
+                        <span>{t('tasks.common.view')}</span>
+                      </button>
+                      {allowEdit && (
                         <button
                           type="button"
-                          aria-label={t('tasks.list.deleteAria', { id: task.id })}
-                          onClick={() => setPendingDelete(task)}
-                          className="inline-flex h-9 w-9 items-center justify-center rounded-md text-status-danger transition-colors hover:bg-status-danger/8"
+                          onClick={() => onEditTask(task)}
+                          className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-lg border border-sage-400 bg-sage-100 px-3 text-xs font-semibold text-sage-900 transition-colors active:bg-sage-200"
                         >
-                          <Trash2 className="h-4 w-4" aria-hidden="true" />
+                          <Pencil className="h-4 w-4" aria-hidden="true" />
+                          <span>{t('tasks.common.edit')}</span>
                         </button>
-                      </div>
+                      )}
+                      {canCreateTask && onDuplicateTask && (
+                        <button
+                          type="button"
+                          aria-label={t('tasks.list.duplicateAria', { id: task.id })}
+                          onClick={() => onDuplicateTask(task)}
+                          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-sage-400 bg-sage-100 text-sage-800 transition-colors active:bg-sage-200"
+                        >
+                          <Copy className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        aria-label={t('tasks.list.deleteAria', { id: task.id })}
+                        onClick={() => setPendingDelete(task)}
+                        className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-status-danger/30 bg-status-danger/5 text-status-danger transition-colors active:bg-status-danger/15"
+                      >
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
+                      </button>
                     </div>
                   </li>
                 );
               })}
             </ul>
+            <TablePaginationBar
+              meta={pagedRows.meta}
+              pageSize={pageSize}
+              onPageChange={setPage}
+              onPageSizeChange={(next) => {
+                setPageSize(next);
+                setPage(1);
+              }}
+              testIdPrefix="tasks-pagination"
+            />
           </>
         )}
       </Surface>
@@ -1011,6 +1328,18 @@ export function TaskListView({
         onConfirm={executeBulkAction}
         onClose={() => setBulkConfirmOpen(false)}
       />
+
+      {canCreateTask && onImportTasks && (
+        <TaskImportModal
+          open={importOpen}
+          dataset={dataset}
+          creatorId={currentUserId}
+          todayIso={todayIso}
+          timestamp={`${todayIso} ${new Date().toTimeString().slice(0, 5)}`}
+          onClose={() => setImportOpen(false)}
+          onImport={onImportTasks}
+        />
+      )}
     </div>
   );
 }

@@ -10,8 +10,13 @@ import {
 } from 'lucide-react';
 import { useLanguage } from '../../contexts/LanguageContext';
 import type { DemoDataset, EmployeeRecord, TaskRecord } from '../../types/domain';
-import { computeTaskSummary, isTaskUpcoming } from '../../utils/dashboard';
+import {
+  computeDepartmentSummaries,
+  computeTaskSummary,
+  isTaskUpcoming,
+} from '../../utils/dashboard';
 import { Surface } from '../ui/StateDisplay';
+import { DepartmentComparisonChart } from '../charts/AnalyticsCharts';
 import {
   DashboardHero,
   KpiCard,
@@ -58,6 +63,11 @@ export function ReviewerDashboard({
   const summary = useMemo(
     () => computeTaskSummary(scopedTasks, todayIso),
     [scopedTasks, todayIso]
+  );
+
+  const departmentRows = useMemo(
+    () => computeDepartmentSummaries(dataset.departments, scopedTasks, todayIso),
+    [dataset.departments, scopedTasks, todayIso]
   );
 
   const pendingQueue = useMemo(
@@ -165,12 +175,27 @@ export function ReviewerDashboard({
         />
       </div>
 
-      {/* Scope Status Breakdown (includes Closed But Incomplete slot) */}
-      <TaskStatusBreakdownBar
-        summary={summary}
-        title={t('dashboard.reviewer.breakdownTitle')}
-        subtitle={t('dashboard.reviewer.breakdownSubtitle')}
-      />
+      {/* Scope Status Breakdown & Department Comparison */}
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+        <TaskStatusBreakdownBar
+          summary={summary}
+          title={t('dashboard.reviewer.breakdownTitle')}
+          subtitle={t('dashboard.reviewer.breakdownSubtitle')}
+        />
+        <DepartmentComparisonChart
+          title={t('charts.deptComparisonTitle')}
+          subtitle={t('charts.deptComparisonSub')}
+          data={departmentRows
+            .filter((d) => d.total > 0)
+            .map((d) => ({
+              name: d.departmentName,
+              completed: d.completed,
+              open: d.open,
+              overdue: d.overdue,
+              completionRate: d.completionPercent,
+            }))}
+        />
+      </div>
 
       {/* Pending Review Queue & Returned / Incomplete Closures */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">

@@ -1,3 +1,4 @@
+import { useLanguage } from '../../contexts/LanguageContext';
 import type { UserRole } from '../../types/domain';
 import type { ActivityRouteId } from '../../utils/activity';
 
@@ -9,18 +10,18 @@ interface ActivitySubNavProps {
 
 const ACTIVITY_TABS: {
   id: ActivityRouteId;
-  label: string;
+  labelKey: string;
   allowedRoles?: UserRole[];
 }[] = [
-  { id: 'activity-task', label: 'Task History' },
+  { id: 'activity-task', labelKey: 'activity.subNav.taskHistory' },
   {
     id: 'activity-user',
-    label: 'User Activity',
+    labelKey: 'activity.subNav.userActivity',
     allowedRoles: ['director', 'super_admin', 'department_manager'],
   },
   {
     id: 'activity-audit',
-    label: 'Audit History',
+    labelKey: 'activity.subNav.auditHistory',
     allowedRoles: ['director', 'super_admin'],
   },
 ];
@@ -30,6 +31,7 @@ export function ActivitySubNav({
   currentRole,
   onNavigate,
 }: ActivitySubNavProps) {
+  const { t } = useLanguage();
   const visibleTabs = ACTIVITY_TABS.filter(
     (tab) => !tab.allowedRoles || tab.allowedRoles.includes(currentRole)
   );
@@ -37,7 +39,7 @@ export function ActivitySubNav({
   return (
     <div
       role="tablist"
-      aria-label="Activity sections"
+      aria-label={t('activity.subNav.ariaLabel')}
       className="no-print flex flex-wrap items-center gap-1.5 border-b border-sage-500/70 pb-3"
     >
       {visibleTabs.map((tab) => {
@@ -55,7 +57,7 @@ export function ActivitySubNav({
                 : 'border-sage-500/80 bg-white text-sage-800 hover:bg-sage-100 hover:text-sage-900'
             }`}
           >
-            {tab.label}
+            {t(tab.labelKey)}
           </button>
         );
       })}

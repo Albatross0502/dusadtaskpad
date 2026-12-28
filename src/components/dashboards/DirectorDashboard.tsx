@@ -41,6 +41,7 @@ import {
 import { Button } from '../ui/Button';
 import { CustomDateFilter } from '../ui/CustomDateFilter';
 import { Surface } from '../ui/StateDisplay';
+import { DepartmentComparisonChart, EmployeeWorkloadChart } from '../charts/AnalyticsCharts';
 import {
   DashboardHero,
   DepartmentCompletionChart,
@@ -386,6 +387,53 @@ export function DirectorDashboard({
         <DepartmentCompletionChart
           rows={departmentRows}
           onViewAll={() => onNavigate('perf-department')}
+        />
+      </div>
+
+      {/* Recharts Interactive Comparisons */}
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+        <DepartmentComparisonChart
+          title={t('charts.deptComparisonTitle')}
+          subtitle={t('charts.deptComparisonSub')}
+          data={departmentRows.map((d) => ({
+            name: d.departmentName,
+            completed: d.completed,
+            open: d.open,
+            overdue: d.overdue,
+            completionRate: d.completionPercent,
+          }))}
+          action={
+            <button
+              type="button"
+              onClick={() => onNavigate('perf-department')}
+              className="text-xs font-semibold text-brand-green hover:underline"
+            >
+              {t('dashboard.director.viewDeptPerf')}
+            </button>
+          }
+        />
+        <EmployeeWorkloadChart
+          title={t('charts.empWorkloadTitle')}
+          subtitle={t('charts.empWorkloadSub')}
+          data={employeeRows
+            .filter((e) => e.total > 0)
+            .sort((a, b) => b.total - a.total)
+            .map((e) => ({
+              name: e.employeeName,
+              completed: e.completed,
+              inProgress: e.inProgress,
+              review: e.awaitingApproval,
+              overdue: e.overdue,
+            }))}
+          action={
+            <button
+              type="button"
+              onClick={() => onNavigate('perf-employee')}
+              className="text-xs font-semibold text-brand-green hover:underline"
+            >
+              {t('dashboard.director.empOverviewLink')}
+            </button>
+          }
         />
       </div>
 

@@ -10,8 +10,13 @@ import {
 } from 'lucide-react';
 import { useLanguage } from '../../contexts/LanguageContext';
 import type { DemoDataset } from '../../types/domain';
-import { computeTaskSummary, inspectLocalStorageHealth } from '../../utils/dashboard';
+import {
+  computeDepartmentSummaries,
+  computeTaskSummary,
+  inspectLocalStorageHealth,
+} from '../../utils/dashboard';
 import { Surface } from '../ui/StateDisplay';
+import { DepartmentComparisonChart } from '../charts/AnalyticsCharts';
 import { DashboardHero, KpiCard, PanelHeader } from './DashboardShared';
 
 interface AdminDashboardProps {
@@ -31,6 +36,11 @@ export function AdminDashboard({
   const summary = useMemo(
     () => computeTaskSummary(dataset.tasks, todayIso),
     [dataset.tasks, todayIso]
+  );
+
+  const departmentRows = useMemo(
+    () => computeDepartmentSummaries(dataset.departments, dataset.tasks, todayIso),
+    [dataset.departments, dataset.tasks, todayIso]
   );
 
   const storage = useMemo(() => inspectLocalStorageHealth(), []);
@@ -95,6 +105,28 @@ export function AdminDashboard({
           onClick={() => onNavigate('tasks-overdue')}
         />
       </div>
+
+      {/* Department Workload & Completion Chart */}
+      <DepartmentComparisonChart
+        title={t('charts.deptComparisonTitle')}
+        subtitle={t('charts.deptComparisonSub')}
+        data={departmentRows.map((d) => ({
+          name: d.departmentName,
+          completed: d.completed,
+          open: d.open,
+          overdue: d.overdue,
+          completionRate: d.completionPercent,
+        }))}
+        action={
+          <button
+            type="button"
+            onClick={() => onNavigate('perf-department')}
+            className="text-xs font-semibold text-brand-green hover:underline"
+          >
+            {t('dashboard.director.viewDeptPerf')}
+          </button>
+        }
+      />
 
       {/* Browser Data Status & Demonstration Health */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">

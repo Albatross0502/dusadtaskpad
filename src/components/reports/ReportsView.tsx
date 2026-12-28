@@ -3,6 +3,7 @@ import {
   CalendarDays,
   Download,
   FileSpreadsheet,
+  FileText,
   Info,
   Printer,
   RotateCcw,
@@ -51,11 +52,26 @@ import {
   isCustomDateSelectionActive,
   matchesCustomDateSelection,
 } from '../../utils/customDates';
+import {
+  formatDateRangeFilenameSuffix,
+  formatDateRangeLabel,
+} from '../../utils/dateRange';
 import { downloadXlsxWorkbook, type XlsxSheetInput } from '../../utils/xlsxExport';
+import {
+  paginateRows,
+  readHiddenColumns,
+  toggleColumnVisibility,
+  writeHiddenColumns,
+  type PageSizeOption,
+} from '../../utils/tableControls';
+import { getTaskCategoryLabel, getTaskPriorityLabel, getTaskStatusLabel } from '../../utils/i18n';
 import { Button } from '../ui/Button';
 import { CustomDateFilter } from '../ui/CustomDateFilter';
+import { DateRangePicker } from '../ui/DateRangePicker';
 import { EmptyState, Surface } from '../ui/StateDisplay';
+import { ColumnToggleMenu, TablePaginationBar, type ColumnOption } from '../ui/TableControls';
 import { DailySummaryPanel } from './DailySummaryPanel';
+import { ReportsDistributionCharts } from './ReportsDistributionCharts';
 import { ReportsSubNav } from './ReportsSubNav';
 
 interface ReportsViewProps {
@@ -89,6 +105,13 @@ export function ReportsView({
   const { language, t } = useLanguage();
   const [filters, setFilters] = useState<ReportFilters>(() => getDefaultReportFilters());
   const [viewMode, setViewMode] = useState<'table' | 'daily'>('table');
+  const [exportingPdf, setExportingPdf] = useState(false);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<PageSizeOption>(10);
+  const reportColStorageKey = `dusad-reports-hidden-cols-${routeId}`;
+  const [hiddenColsByRoute, setHiddenColsByRoute] = useState<Record<string, string[]>>({});
+  const hiddenCols = hiddenColsByRoute[routeId] ?? readHiddenColumns(reportColStorageKey);
+  const isColVisible = (colId: string) => !hiddenCols.includes(colId);
 
   const deptMap = useMemo(
     () => new Map(dataset.departments.map((d) => [d.id, d.name])),
@@ -136,6 +159,12 @@ export function ReportsView({
   );
 
   const customDateSummary = formatCustomDateSummary(effectiveFilters.customDates, language, 3);
+  const dateRangeLabel = formatDateRangeLabel(effectiveFilters.dateFrom, effectiveFilters.dateTo, language);
+  const exportDateSuffix = formatDateRangeFilenameSuffix(
+    effectiveFilters.dateFrom,
+    effectiveFilters.dateTo,
+    todayIso
+  );
 
   // Scoped dataset for performance-based reports (employee/department)
   const scopedDateTasks = useMemo(
@@ -490,36 +519,36 @@ export function ReportsView({
   }
 
   function handleExportCsv() {
-    let filename = `dusad-report-${todayIso}.csv`;
+    let filename = `dusad-report-${exportDateSuffix}.csv`;
     let csv = '';
 
     switch (routeId) {
       case 'reports-tasks':
-        filename = `dusad-task-report-${todayIso}.csv`;
+        filename = `dusad-task-report-${exportDateSuffix}.csv`;
         csv = buildTasksCsv(dataset, taskRows);
         break;
       case 'reports-employees': {
-        filename = `dusad-employee-report-${todayIso}.csv`;
+        filename = `dusad-employee-report-${exportDateSuffix}.csv`;
         const matrix = getEmployeeExportMatrix();
         csv = buildPerformanceCsv(matrix.headers, matrix.rows);
         break;
       }
       case 'reports-departments': {
-        filename = `dusad-department-report-${todayIso}.csv`;
+        filename = `dusad-department-report-${exportDateSuffix}.csv`;
         const matrix = getDepartmentExportMatrix();
         csv = buildPerformanceCsv(matrix.headers, matrix.rows);
         break;
       }
       case 'reports-overdue':
-        filename = `dusad-overdue-report-${todayIso}.csv`;
+        filename = `dusad-overdue-report-${exportDateSuffix}.csv`;
         csv = buildOverdueCsv(overdueRows);
         break;
       case 'reports-approvals':
         if (filters.approvalMode === 'history') {
-          filename = `dusad-approval-history-${todayIso}.csv`;
+          filename = `dusad-approval-history-${exportDateSuffix}.csv`;
           csv = buildApprovalHistoryCsv(approvalHistoryRows);
         } else {
-          filename = `dusad-approval-queue-${todayIso}.csv`;
+          filename = `dusad-approval-queue-${exportDateSuffix}.csv`;
           csv = buildApprovalQueueCsv(approvalQueueRows);
         }
         break;
@@ -532,6 +561,8 @@ export function ReportsView({
     const metadataLines = [
       `${COMPANY_NAME} — ${APP_NAME} · ${t(`reports.tabs.${routeId}`)}`,
       `${t('reports.printMeta', { date: todayIso })}${
+        dateRangeLabel ? ` · ${t('reports.printDateRange', { summary: dateRangeLabel })}` : ''
+      }${
         customDateSummary
           ? ` · ${t('reports.printCustomDates', { summary: customDateSummary })}`
           : ''
@@ -546,11 +577,11 @@ export function ReportsView({
     };
 
     let dataSheet: XlsxSheetInput;
-    let filename = `dusad-report-${todayIso}.xlsx`;
+    let filename = `dusad-report-${exportDateSuffix}.xlsx`;
 
     switch (routeId) {
       case 'reports-tasks': {
-        filename = `dusad-task-report-${todayIso}.xlsx`;
+        filename = `dusad-task-report-${exportDateSuffix}.xlsx`;
         const matrix = buildTasksTableMatrix(dataset, taskRows);
         dataSheet = {
           name: t('reports.sheetNames.tasks'),
@@ -561,7 +592,7 @@ export function ReportsView({
         break;
       }
       case 'reports-employees': {
-        filename = `dusad-employee-report-${todayIso}.xlsx`;
+        filename = `dusad-employee-report-${exportDateSuffix}.xlsx`;
         const matrix = getEmployeeExportMatrix();
         dataSheet = {
           name: t('reports.sheetNames.employees'),
@@ -572,7 +603,7 @@ export function ReportsView({
         break;
       }
       case 'reports-departments': {
-        filename = `dusad-department-report-${todayIso}.xlsx`;
+        filename = `dusad-department-report-${exportDateSuffix}.xlsx`;
         const matrix = getDepartmentExportMatrix();
         dataSheet = {
           name: t('reports.sheetNames.departments'),
@@ -583,7 +614,7 @@ export function ReportsView({
         break;
       }
       case 'reports-overdue': {
-        filename = `dusad-overdue-report-${todayIso}.xlsx`;
+        filename = `dusad-overdue-report-${exportDateSuffix}.xlsx`;
         const matrix = buildOverdueMatrix(overdueRows);
         dataSheet = {
           name: t('reports.sheetNames.overdue'),
@@ -595,7 +626,7 @@ export function ReportsView({
       }
       case 'reports-approvals': {
         if (filters.approvalMode === 'history') {
-          filename = `dusad-approval-history-${todayIso}.xlsx`;
+          filename = `dusad-approval-history-${exportDateSuffix}.xlsx`;
           const matrix = buildApprovalHistoryMatrix(approvalHistoryRows);
           dataSheet = {
             name: t('reports.sheetNames.approvalHistory'),
@@ -604,7 +635,7 @@ export function ReportsView({
             rows: matrix.rows,
           };
         } else {
-          filename = `dusad-approval-queue-${todayIso}.xlsx`;
+          filename = `dusad-approval-queue-${exportDateSuffix}.xlsx`;
           const matrix = buildApprovalQueueMatrix(approvalQueueRows);
           dataSheet = {
             name: t('reports.sheetNames.approvalQueue'),
@@ -620,9 +651,222 @@ export function ReportsView({
     downloadXlsxWorkbook(filename, [summarySheet, dataSheet]);
   }
 
+  async function handleExportPdf() {
+    if (exportingPdf) return;
+    setExportingPdf(true);
+    try {
+      const filterParts: string[] = [];
+      if (effectiveFilters.query.trim()) filterParts.push(`Search: "${effectiveFilters.query.trim()}"`);
+      if (effectiveFilters.departmentId !== 'All') {
+        filterParts.push(`Department: ${deptMap.get(effectiveFilters.departmentId) ?? effectiveFilters.departmentId}`);
+      }
+      if (effectiveFilters.employeeId !== 'All') {
+        filterParts.push(`Employee: ${empMap.get(effectiveFilters.employeeId) ?? effectiveFilters.employeeId}`);
+      }
+      if (dateRangeLabel) filterParts.push(`Date Range: ${dateRangeLabel}`);
+      if (customDateSummary) filterParts.push(`Custom Dates: ${customDateSummary}`);
+      const filterSummary = filterParts.join(' | ') || 'All records in authorised scope';
+
+      if (routeId === 'reports-tasks') {
+        const { downloadTasksSummaryPdf } = await import('../../utils/taskPdfReport');
+        downloadTasksSummaryPdf({
+          title: t('reports.tabs.reports-tasks'),
+          subtitle: t('reports.subtitles.reports-tasks'),
+          tasks: taskRows,
+          dataset,
+          todayIso,
+          filters: {
+            searchQuery: effectiveFilters.query,
+            departmentId: effectiveFilters.departmentId === 'All' ? 'all' : effectiveFilters.departmentId,
+            category: effectiveFilters.category,
+            priority: effectiveFilters.priority,
+            status: effectiveFilters.status,
+            blockedOnly: false,
+            dateFrom: effectiveFilters.dateFrom,
+            dateTo: effectiveFilters.dateTo,
+            customDates: effectiveFilters.customDates,
+          },
+          isFiltered: filterParts.length > 0,
+        });
+        return;
+      }
+
+      const { downloadExecutiveReportPdf } = await import('../../utils/reportsPdfExport');
+      const pdfKpis = kpis.map((k) => ({
+        label: k.label,
+        value: k.value,
+        sub: k.sub,
+        tone: (k.bar.includes('danger')
+          ? 'danger'
+          : k.bar.includes('warm')
+            ? 'warning'
+            : k.bar.includes('green') || k.bar.includes('lime')
+              ? 'green'
+              : 'default') as 'default' | 'green' | 'warning' | 'danger',
+      }));
+
+      if (routeId === 'reports-employees') {
+        const matrix = getEmployeeExportMatrix();
+        downloadExecutiveReportPdf({
+          reportKey: 'employee-report',
+          title: 'Employee Performance Report',
+          subtitle: 'Task completion, timeliness, verification, and overdue breakdown by employee.',
+          todayIso,
+          filterSummary,
+          badgeText: `${employeeRows.length} EMPLOYEES`,
+          kpis: pdfKpis,
+          sections: [
+            {
+              title: 'Employee Breakdown',
+              headers: matrix.headers,
+              rows: matrix.rows,
+              rightAlignCols: [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+            },
+          ],
+          filenameSuffix: filterParts.length > 0 ? 'filtered' : undefined,
+        });
+      } else if (routeId === 'reports-departments') {
+        const matrix = getDepartmentExportMatrix();
+        downloadExecutiveReportPdf({
+          reportKey: 'department-report',
+          title: 'Department Performance Report',
+          subtitle: 'Department-level workload, completion rate, overdue tasks, and verification status.',
+          todayIso,
+          filterSummary,
+          badgeText: `${departmentRows.length} DEPTS`,
+          kpis: pdfKpis,
+          sections: [
+            {
+              title: 'Department Summary',
+              headers: matrix.headers,
+              rows: matrix.rows,
+              rightAlignCols: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13],
+            },
+          ],
+          filenameSuffix: filterParts.length > 0 ? 'filtered' : undefined,
+        });
+      } else if (routeId === 'reports-overdue') {
+        const matrix = buildOverdueMatrix(overdueRows);
+        downloadExecutiveReportPdf({
+          reportKey: 'overdue-report',
+          title: 'Overdue Tasks Report',
+          subtitle: 'Actionable list of overdue tasks sorted by aging days and priority.',
+          todayIso,
+          filterSummary,
+          badgeText: `${overdueRows.length} OVERDUE`,
+          kpis: pdfKpis,
+          sections: [
+            {
+              title: 'Overdue Items',
+              headers: matrix.headers,
+              rows: matrix.rows,
+            },
+          ],
+          filenameSuffix: filterParts.length > 0 ? 'filtered' : undefined,
+        });
+      } else if (routeId === 'reports-approvals') {
+        if (filters.approvalMode === 'history') {
+          const matrix = buildApprovalHistoryMatrix(approvalHistoryRows);
+          downloadExecutiveReportPdf({
+            reportKey: 'approval-history',
+            title: 'Approval History Report',
+            subtitle: 'Chronological log of approval reviews, returns, and sign-offs.',
+            todayIso,
+            filterSummary,
+            badgeText: `${approvalHistoryRows.length} EVENTS`,
+            kpis: pdfKpis,
+            sections: [
+              {
+                title: 'Approval Log',
+                headers: matrix.headers,
+                rows: matrix.rows,
+              },
+            ],
+            filenameSuffix: filterParts.length > 0 ? 'filtered' : undefined,
+          });
+        } else {
+          const matrix = buildApprovalQueueMatrix(approvalQueueRows);
+          downloadExecutiveReportPdf({
+            reportKey: 'approval-queue',
+            title: 'Approval Queue Report',
+            subtitle: 'Tasks awaiting review sign-off, unverified completions, and incomplete closures.',
+            todayIso,
+            filterSummary,
+            badgeText: `${approvalQueueRows.length} ITEMS`,
+            kpis: pdfKpis,
+            sections: [
+              {
+                title: 'Approval Queue',
+                headers: matrix.headers,
+                rows: matrix.rows,
+              },
+            ],
+            filenameSuffix: filterParts.length > 0 ? 'filtered' : undefined,
+          });
+        }
+      }
+    } finally {
+      setExportingPdf(false);
+    }
+  }
+
   function handleResetFilters() {
     setFilters(getDefaultReportFilters());
+    setPage(1);
   }
+
+  const reportColumnOptions = useMemo<ColumnOption[]>(() => {
+    if (routeId === 'reports-tasks') {
+      return [
+        { id: 'task', label: t('reports.cols.task'), locked: true },
+        { id: 'department', label: t('reports.cols.department') },
+        { id: 'category', label: t('reports.cols.category') },
+        { id: 'priority', label: t('reports.cols.priority') },
+        { id: 'status', label: t('reports.cols.status') },
+        { id: 'assignee', label: t('reports.cols.assignee') },
+        { id: 'closedBy', label: t('reports.cols.closedBy') },
+        { id: 'due', label: t('reports.cols.due') },
+      ];
+    }
+    if (routeId === 'reports-employees') {
+      return [
+        { id: 'employee', label: t('reports.cols.employee'), locked: true },
+        { id: 'department', label: t('reports.cols.department') },
+        { id: 'early', label: t('reports.cols.early') },
+        { id: 'notChecked', label: t('reports.cols.notChecked') },
+        { id: 'closedInc', label: t('reports.cols.closedInc') },
+      ];
+    }
+    if (routeId === 'reports-departments') {
+      return [
+        { id: 'department', label: t('reports.cols.department'), locked: true },
+        { id: 'head', label: t('reports.cols.head') },
+        { id: 'early', label: t('reports.cols.early') },
+        { id: 'notChecked', label: t('reports.cols.notChecked') },
+        { id: 'closedInc', label: t('reports.cols.closedInc') },
+      ];
+    }
+    return [];
+  }, [routeId, t]);
+
+  function handleToggleReportCol(colId: string) {
+    const allIds = reportColumnOptions.map((c) => c.id);
+    const next = toggleColumnVisibility(hiddenCols, colId, allIds);
+    writeHiddenColumns(reportColStorageKey, next);
+    setHiddenColsByRoute((prev) => ({ ...prev, [routeId]: next }));
+  }
+
+  function handleResetReportCols() {
+    writeHiddenColumns(reportColStorageKey, []);
+    setHiddenColsByRoute((prev) => ({ ...prev, [routeId]: [] }));
+  }
+
+  const pagedTasks = useMemo(() => paginateRows(taskRows, page, pageSize), [taskRows, page, pageSize]);
+  const pagedEmployees = useMemo(() => paginateRows(employeeRows, page, pageSize), [employeeRows, page, pageSize]);
+  const pagedDepartments = useMemo(() => paginateRows(departmentRows, page, pageSize), [departmentRows, page, pageSize]);
+  const pagedOverdue = useMemo(() => paginateRows(overdueRows, page, pageSize), [overdueRows, page, pageSize]);
+  const pagedApprovalQueue = useMemo(() => paginateRows(approvalQueueRows, page, pageSize), [approvalQueueRows, page, pageSize]);
+  const pagedApprovalHistory = useMemo(() => paginateRows(approvalHistoryRows, page, pageSize), [approvalHistoryRows, page, pageSize]);
 
   const showCategoryAndPreset = routeId === 'reports-tasks';
   const showPriority =
@@ -642,6 +886,9 @@ export function ReportsView({
         <p className="text-sm font-semibold text-sage-800">{t(`reports.tabs.${routeId}`)}</p>
         <p className="mt-0.5 text-xs text-sage-700">
           {t('reports.printMeta', { date: todayIso })}
+          {dateRangeLabel
+            ? ` · ${t('reports.printDateRange', { summary: dateRangeLabel })}`
+            : ''}
           {customDateSummary
             ? ` · ${t('reports.printCustomDates', { summary: customDateSummary })}`
             : ''}
@@ -678,6 +925,15 @@ export function ReportsView({
               {t('reports.exportCsvBtn')}
             </Button>
             <Button
+              variant="secondary"
+              size="sm"
+              loading={exportingPdf}
+              icon={<FileText className="h-3.5 w-3.5" aria-hidden="true" />}
+              onClick={handleExportPdf}
+            >
+              {exportingPdf ? t('tasks.list.exportPdfGenerating') : t('reports.exportPdfBtn')}
+            </Button>
+            <Button
               variant="primary"
               size="sm"
               icon={<FileSpreadsheet className="h-3.5 w-3.5" aria-hidden="true" />}
@@ -702,6 +958,7 @@ export function ReportsView({
           activeRouteId={routeId}
           onNavigate={(next) => {
             setViewMode('table');
+            setPage(1);
             onNavigate(next);
           }}
         />
@@ -790,6 +1047,15 @@ export function ReportsView({
                   </button>
                 </div>
               )}
+              {viewMode === 'table' && reportColumnOptions.length > 0 && (
+                <ColumnToggleMenu
+                  columns={reportColumnOptions}
+                  hiddenColumnIds={hiddenCols}
+                  onToggleColumn={handleToggleReportCol}
+                  onReset={handleResetReportCols}
+                  testId="reports-column-toggle"
+                />
+              )}
               <Button
                 variant="ghost"
                 size="sm"
@@ -857,10 +1123,10 @@ export function ReportsView({
                 className="h-9 rounded-lg border border-sage-500 bg-white px-2.5 text-xs text-sage-800 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
               >
                 <option value="All">{t('reports.allCategories')}</option>
-                <option value="Daily">Daily</option>
-                <option value="Weekly">Weekly</option>
-                <option value="Monthly">Monthly</option>
-                <option value="Other">Other</option>
+                <option value="Daily">{getTaskCategoryLabel(language, 'Daily')}</option>
+                <option value="Weekly">{getTaskCategoryLabel(language, 'Weekly')}</option>
+                <option value="Monthly">{getTaskCategoryLabel(language, 'Monthly')}</option>
+                <option value="Other">{getTaskCategoryLabel(language, 'Other')}</option>
               </select>
             )}
 
@@ -874,9 +1140,9 @@ export function ReportsView({
                 className="h-9 rounded-lg border border-sage-500 bg-white px-2.5 text-xs text-sage-800 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
               >
                 <option value="All">{t('reports.allPriorities')}</option>
-                <option value="High">High</option>
-                <option value="Medium">Medium</option>
-                <option value="Low">Low</option>
+                <option value="High">{getTaskPriorityLabel(language, 'High')}</option>
+                <option value="Medium">{getTaskPriorityLabel(language, 'Medium')}</option>
+                <option value="Low">{getTaskPriorityLabel(language, 'Low')}</option>
               </select>
             )}
 
@@ -892,12 +1158,36 @@ export function ReportsView({
                 <option value="All">{t('reports.allStatuses')}</option>
                 {ALL_STATUSES.map((s) => (
                   <option key={s} value={s}>
-                    {s}
+                    {getTaskStatusLabel(language, s)}
                   </option>
                 ))}
               </select>
             )}
 
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-sage-300/80 pt-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <DateRangePicker
+                idPrefix="reports-date-range"
+                from={filters.dateFrom}
+                to={filters.dateTo}
+                todayIso={todayIso}
+                onChange={({ from, to }) =>
+                  setFilters((p) => ({ ...p, dateFrom: from, dateTo: to }))
+                }
+              />
+              <CustomDateFilter
+                idPrefix="reports-custom-dates"
+                value={filters.customDates ?? createEmptyCustomDateSelection()}
+                onApply={(next) => setFilters((p) => ({ ...p, customDates: next }))}
+                onReset={() =>
+                  setFilters((p) => ({
+                    ...p,
+                    customDates: createEmptyCustomDateSelection(),
+                  }))
+                }
+              />
+            </div>
             {viewMode === 'table' && showCategoryAndPreset && (
               <select
                 aria-label={t('reports.presetLabel')}
@@ -916,47 +1206,6 @@ export function ReportsView({
                 <option value="submitted">{t('reports.presets.submitted')}</option>
               </select>
             )}
-
-            <div className="flex items-center gap-1.5">
-              <label htmlFor="report-date-from" className="sr-only">
-                Due date from
-              </label>
-              <input
-                id="report-date-from"
-                type="date"
-                value={filters.dateFrom}
-                onChange={(e) => setFilters((p) => ({ ...p, dateFrom: e.target.value }))}
-                className="h-9 w-full rounded-lg border border-sage-500 bg-white px-2 text-xs text-sage-800 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
-                title="From date"
-              />
-            </div>
-
-            <div className="flex items-center gap-1.5">
-              <label htmlFor="report-date-to" className="sr-only">
-                Due date to
-              </label>
-              <input
-                id="report-date-to"
-                type="date"
-                value={filters.dateTo}
-                onChange={(e) => setFilters((p) => ({ ...p, dateTo: e.target.value }))}
-                className="h-9 w-full rounded-lg border border-sage-500 bg-white px-2 text-xs text-sage-800 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
-                title="To date"
-              />
-            </div>
-            <div className="sm:col-span-2 lg:col-span-2 flex flex-wrap items-center gap-2">
-              <CustomDateFilter
-                idPrefix="reports-custom-dates"
-                value={filters.customDates ?? createEmptyCustomDateSelection()}
-                onApply={(next) => setFilters((p) => ({ ...p, customDates: next }))}
-                onReset={() =>
-                  setFilters((p) => ({
-                    ...p,
-                    customDates: createEmptyCustomDateSelection(),
-                  }))
-                }
-              />
-            </div>
           </div>
           {hasInvalidDateRange && (
             <p role="alert" className="text-xs font-medium text-status-danger">
@@ -971,6 +1220,8 @@ export function ReportsView({
           dataset={dataset}
           tasksScope={authorisedTasks}
           todayIso={todayIso}
+          dateFrom={effectiveFilters.dateFrom}
+          dateTo={effectiveFilters.dateTo}
           customDates={effectiveFilters.customDates}
           departmentId={effectiveDepartmentId}
           onOpenTask={onOpenTask}
@@ -991,6 +1242,8 @@ export function ReportsView({
             ))}
           </div>
 
+          {routeId === 'reports-tasks' && <ReportsDistributionCharts tasks={taskRows} />}
+
           {/* Report Table Body */}
           <Surface className="overflow-hidden">
             {routeId === 'reports-tasks' &&
@@ -1008,17 +1261,31 @@ export function ReportsView({
                       <thead>
                         <tr className="border-b border-sage-500/70 bg-sage-100/90 text-[11px] font-semibold uppercase tracking-wide text-sage-800">
                           <th className="px-4 py-3">{t('reports.cols.task')}</th>
-                          <th className="px-3 py-3">{t('reports.cols.department')}</th>
-                          <th className="whitespace-nowrap px-3 py-3">{t('reports.cols.category')}</th>
-                          <th className="whitespace-nowrap px-3 py-3">{t('reports.cols.priority')}</th>
-                          <th className="whitespace-nowrap px-3 py-3">{t('reports.cols.status')}</th>
-                          <th className="px-3 py-3">{t('reports.cols.assignee')}</th>
-                          <th className="whitespace-nowrap px-3 py-3">{t('reports.cols.closedBy')}</th>
-                          <th className="whitespace-nowrap px-4 py-3 text-right">{t('reports.cols.due')}</th>
+                          {isColVisible('department') && (
+                            <th className="px-3 py-3">{t('reports.cols.department')}</th>
+                          )}
+                          {isColVisible('category') && (
+                            <th className="whitespace-nowrap px-3 py-3">{t('reports.cols.category')}</th>
+                          )}
+                          {isColVisible('priority') && (
+                            <th className="whitespace-nowrap px-3 py-3">{t('reports.cols.priority')}</th>
+                          )}
+                          {isColVisible('status') && (
+                            <th className="whitespace-nowrap px-3 py-3">{t('reports.cols.status')}</th>
+                          )}
+                          {isColVisible('assignee') && (
+                            <th className="px-3 py-3">{t('reports.cols.assignee')}</th>
+                          )}
+                          {isColVisible('closedBy') && (
+                            <th className="whitespace-nowrap px-3 py-3">{t('reports.cols.closedBy')}</th>
+                          )}
+                          {isColVisible('due') && (
+                            <th className="whitespace-nowrap px-4 py-3 text-right">{t('reports.cols.due')}</th>
+                          )}
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-sage-500/45">
-                        {taskRows.map((task) => {
+                        {pagedTasks.items.map((task) => {
                           const closure = resolveClosureDisplay(task);
                           return (
                             <tr key={task.id} className="transition-colors hover:bg-sage-100/70">
@@ -1036,63 +1303,77 @@ export function ReportsView({
                                   </span>
                                 </button>
                               </td>
-                              <td className="px-3 py-3 text-xs text-sage-800">
-                                {deptMap.get(task.departmentId) ?? task.departmentId}
-                                {task.subDepartment ? ` · ${task.subDepartment}` : ''}
-                              </td>
-                              <td className="whitespace-nowrap px-3 py-3 text-xs text-sage-800">
-                                {task.category}
-                              </td>
-                              <td className="whitespace-nowrap px-3 py-3 text-xs font-medium text-sage-800">
-                                {task.priority}
-                              </td>
-                              <td className="whitespace-nowrap px-3 py-3 text-xs text-sage-800">
-                                <span
-                                  className={
-                                    isClosedIncompleteTask(task)
-                                      ? 'font-semibold text-status-danger'
-                                      : ''
-                                  }
-                                >
-                                  {task.status}
-                                </span>
-                                {task.status === 'Completed' && (
-                                  <span className="ml-1 text-[11px] text-sage-700">
-                                    ({task.verifiedApproved
-                                      ? t('reports.verifiedTag')
-                                      : t('reports.notCheckedTag')})
+                              {isColVisible('department') && (
+                                <td className="px-3 py-3 text-xs text-sage-800">
+                                  {deptMap.get(task.departmentId) ?? task.departmentId}
+                                  {task.subDepartment ? ` · ${task.subDepartment}` : ''}
+                                </td>
+                              )}
+                              {isColVisible('category') && (
+                                <td className="whitespace-nowrap px-3 py-3 text-xs text-sage-800">
+                                  {getTaskCategoryLabel(language, task.category)}
+                                </td>
+                              )}
+                              {isColVisible('priority') && (
+                                <td className="whitespace-nowrap px-3 py-3 text-xs font-medium text-sage-800">
+                                  {getTaskPriorityLabel(language, task.priority)}
+                                </td>
+                              )}
+                              {isColVisible('status') && (
+                                <td className="whitespace-nowrap px-3 py-3 text-xs text-sage-800">
+                                  <span
+                                    className={
+                                      isClosedIncompleteTask(task)
+                                        ? 'font-semibold text-status-danger'
+                                        : ''
+                                    }
+                                  >
+                                    {getTaskStatusLabel(language, task.status)}
                                   </span>
-                                )}
-                              </td>
-                              <td className="px-3 py-3 text-xs text-sage-800">
-                                {empMap.get(task.assigneeId) ?? 'Unassigned'}
-                              </td>
-                              <td className="px-3 py-3 text-xs">
-                                {closure ? (
-                                  <div>
-                                    <span
-                                      className={
-                                        closure.isHistoricalUnknown
-                                          ? 'italic text-sage-700'
-                                          : 'font-medium text-sage-900'
-                                      }
-                                    >
-                                      {closure.closedByName}
+                                  {task.status === 'Completed' && (
+                                    <span className="ml-1 text-[11px] text-sage-700">
+                                      ({task.verifiedApproved
+                                        ? t('reports.verifiedTag')
+                                        : t('reports.notCheckedTag')})
                                     </span>
-                                    <span className="block font-mono text-[10px] text-sage-700">
-                                      {closure.closedDate}
-                                      {closure.closedTime !== 'Not Available'
-                                        ? ` · ${closure.closedTime}`
-                                        : ''}
-                                    </span>
-                                  </div>
-                                ) : (
-                                  <span className="text-sage-700/60">—</span>
-                                )}
-                              </td>
-                              <td className="whitespace-nowrap px-4 py-3 text-right font-mono text-xs tabular-nums text-sage-700">
-                                {task.dueDate}
-                              </td>
+                                  )}
+                                </td>
+                              )}
+                              {isColVisible('assignee') && (
+                                <td className="px-3 py-3 text-xs text-sage-800">
+                                  {empMap.get(task.assigneeId) ?? t('tasks.common.unassigned')}
+                                </td>
+                              )}
+                              {isColVisible('closedBy') && (
+                                <td className="px-3 py-3 text-xs">
+                                  {closure ? (
+                                    <div>
+                                      <span
+                                        className={
+                                          closure.isHistoricalUnknown
+                                            ? 'italic text-sage-700'
+                                            : 'font-medium text-sage-900'
+                                        }
+                                      >
+                                        {closure.closedByName}
+                                      </span>
+                                      <span className="block font-mono text-[10px] text-sage-700">
+                                        {closure.closedDate}
+                                        {closure.closedTime !== 'Not Available'
+                                          ? ` · ${closure.closedTime}`
+                                          : ''}
+                                      </span>
+                                    </div>
+                                  ) : (
+                                    <span className="text-sage-700/60">—</span>
+                                  )}
+                                </td>
+                              )}
+                              {isColVisible('due') && (
+                                <td className="whitespace-nowrap px-4 py-3 text-right font-mono text-xs tabular-nums text-sage-700">
+                                  {task.dueDate}
+                                </td>
+                              )}
                             </tr>
                           );
                         })}
@@ -1100,7 +1381,7 @@ export function ReportsView({
                     </table>
                   </div>
                   <ul className="divide-y divide-sage-500/45 md:hidden">
-                    {taskRows.map((task) => {
+                    {pagedTasks.items.map((task) => {
                       const closure = resolveClosureDisplay(task);
                       return (
                         <li key={task.id} className="p-4">
@@ -1110,12 +1391,12 @@ export function ReportsView({
                             className="flex w-full flex-col gap-1 text-left focus:outline-none focus-visible:underline"
                           >
                             <span className="font-mono text-[11px] font-semibold text-sage-700">
-                              {task.id} · {task.category} · {task.priority}
+                              {task.id} · {getTaskCategoryLabel(language, task.category)} · {getTaskPriorityLabel(language, task.priority)}
                             </span>
                             <span className="text-sm font-semibold text-sage-900">{task.title}</span>
                             <span className="text-xs text-sage-700">
-                              {deptMap.get(task.departmentId) ?? task.departmentId} · {task.status}{' '}
-                              · Due {task.dueDate}
+                              {deptMap.get(task.departmentId) ?? task.departmentId} · {getTaskStatusLabel(language, task.status)}{' '}
+                              · {task.dueDate}
                             </span>
                             {closure && (
                               <span className="text-[11px] text-sage-700">
@@ -1128,6 +1409,16 @@ export function ReportsView({
                       );
                     })}
                   </ul>
+                  <TablePaginationBar
+                    meta={pagedTasks.meta}
+                    pageSize={pageSize}
+                    onPageChange={setPage}
+                    onPageSizeChange={(next) => {
+                      setPageSize(next);
+                      setPage(1);
+                    }}
+                    testIdPrefix="reports-tasks-pagination"
+                  />
                 </>
               ))}
 
@@ -1146,19 +1437,27 @@ export function ReportsView({
                       <thead>
                         <tr className="border-b border-sage-500/70 bg-sage-100/90 text-[11px] font-semibold uppercase tracking-wide text-sage-800">
                           <th className="px-4 py-3">{t('reports.cols.employee')}</th>
-                          <th className="px-3 py-3">{t('reports.cols.department')}</th>
+                          {isColVisible('department') && (
+                            <th className="px-3 py-3">{t('reports.cols.department')}</th>
+                          )}
                           <th className="px-2.5 py-3 text-right">{t('reports.cols.total')}</th>
                           <th className="px-2.5 py-3 text-right">{t('reports.cols.open')}</th>
                           <th className="px-2.5 py-3 text-right">{t('reports.cols.completedVer')}</th>
-                          <th className="px-2.5 py-3 text-right">{t('reports.cols.early')}</th>
-                          <th className="px-2.5 py-3 text-right">{t('reports.cols.notChecked')}</th>
-                          <th className="px-2.5 py-3 text-right">{t('reports.cols.closedInc')}</th>
+                          {isColVisible('early') && (
+                            <th className="px-2.5 py-3 text-right">{t('reports.cols.early')}</th>
+                          )}
+                          {isColVisible('notChecked') && (
+                            <th className="px-2.5 py-3 text-right">{t('reports.cols.notChecked')}</th>
+                          )}
+                          {isColVisible('closedInc') && (
+                            <th className="px-2.5 py-3 text-right">{t('reports.cols.closedInc')}</th>
+                          )}
                           <th className="px-2.5 py-3 text-right">{t('reports.cols.overdue')}</th>
                           <th className="px-4 py-3 text-right">{t('reports.cols.compPct')}</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-sage-500/45">
-                        {employeeRows.map((row) => (
+                        {pagedEmployees.items.map((row) => (
                           <tr key={row.employeeId} className="transition-colors hover:bg-sage-100/70">
                             <td className="px-4 py-3">
                               <p className="font-medium text-sage-900">{row.name}</p>
@@ -1166,7 +1465,9 @@ export function ReportsView({
                                 {row.employeeCode} · {row.designation}
                               </p>
                             </td>
-                            <td className="px-3 py-3 text-xs text-sage-800">{row.departmentName}</td>
+                            {isColVisible('department') && (
+                              <td className="px-3 py-3 text-xs text-sage-800">{row.departmentName}</td>
+                            )}
                             <td className="px-2.5 py-3 text-right font-mono text-xs tabular-nums text-sage-900">
                               {row.metrics.total}
                             </td>
@@ -1176,27 +1477,33 @@ export function ReportsView({
                             <td className="px-2.5 py-3 text-right font-mono text-xs tabular-nums text-sage-800">
                               {row.metrics.completed} / {row.metrics.verifiedApproved}
                             </td>
-                            <td className="px-2.5 py-3 text-right font-mono text-xs tabular-nums text-dusad-green-700">
-                              {row.metrics.earlyCompleted}
-                            </td>
-                            <td
-                              className={`px-2.5 py-3 text-right font-mono text-xs tabular-nums ${
-                                row.metrics.notChecked > 0
-                                  ? 'font-semibold text-dusad-warm-700'
-                                  : 'text-sage-700'
-                              }`}
-                            >
-                              {row.metrics.notChecked}
-                            </td>
-                            <td
-                              className={`px-2.5 py-3 text-right font-mono text-xs tabular-nums ${
-                                row.metrics.rejectedIncomplete > 0
-                                  ? 'font-semibold text-status-danger'
-                                  : 'text-sage-700'
-                              }`}
-                            >
-                              {row.metrics.rejectedIncomplete}
-                            </td>
+                            {isColVisible('early') && (
+                              <td className="px-2.5 py-3 text-right font-mono text-xs tabular-nums text-dusad-green-700">
+                                {row.metrics.earlyCompleted}
+                              </td>
+                            )}
+                            {isColVisible('notChecked') && (
+                              <td
+                                className={`px-2.5 py-3 text-right font-mono text-xs tabular-nums ${
+                                  row.metrics.notChecked > 0
+                                    ? 'font-semibold text-dusad-warm-700'
+                                    : 'text-sage-700'
+                                }`}
+                              >
+                                {row.metrics.notChecked}
+                              </td>
+                            )}
+                            {isColVisible('closedInc') && (
+                              <td
+                                className={`px-2.5 py-3 text-right font-mono text-xs tabular-nums ${
+                                  row.metrics.rejectedIncomplete > 0
+                                    ? 'font-semibold text-status-danger'
+                                    : 'text-sage-700'
+                                }`}
+                              >
+                                {row.metrics.rejectedIncomplete}
+                              </td>
+                            )}
                             <td
                               className={`px-2.5 py-3 text-right font-mono text-xs font-semibold tabular-nums ${
                                 row.metrics.overdue > 0 ? 'text-status-danger' : 'text-sage-700'
@@ -1213,7 +1520,7 @@ export function ReportsView({
                     </table>
                   </div>
                   <ul className="divide-y divide-sage-500/45 md:hidden">
-                    {employeeRows.map((row) => (
+                    {pagedEmployees.items.map((row) => (
                       <li key={row.employeeId} className="flex flex-col gap-1 p-4">
                         <p className="text-sm font-semibold text-sage-900">{row.name}</p>
                         <p className="text-xs text-sage-700">
@@ -1228,6 +1535,16 @@ export function ReportsView({
                       </li>
                     ))}
                   </ul>
+                  <TablePaginationBar
+                    meta={pagedEmployees.meta}
+                    pageSize={pageSize}
+                    onPageChange={setPage}
+                    onPageSizeChange={(next) => {
+                      setPageSize(next);
+                      setPage(1);
+                    }}
+                    testIdPrefix="reports-employees-pagination"
+                  />
                 </>
               ))}
 
@@ -1246,20 +1563,28 @@ export function ReportsView({
                       <thead>
                         <tr className="border-b border-sage-500/70 bg-sage-100/90 text-[11px] font-semibold uppercase tracking-wide text-sage-800">
                           <th className="px-4 py-3">{t('reports.cols.department')}</th>
-                          <th className="px-3 py-3">{t('reports.cols.head')}</th>
+                          {isColVisible('head') && (
+                            <th className="px-3 py-3">{t('reports.cols.head')}</th>
+                          )}
                           <th className="px-2.5 py-3 text-right">{t('reports.cols.staff')}</th>
                           <th className="px-2.5 py-3 text-right">{t('reports.cols.total')}</th>
                           <th className="px-2.5 py-3 text-right">{t('reports.cols.open')}</th>
                           <th className="px-2.5 py-3 text-right">{t('reports.cols.completedVer')}</th>
-                          <th className="px-2.5 py-3 text-right">{t('reports.cols.early')}</th>
-                          <th className="px-2.5 py-3 text-right">{t('reports.cols.notChecked')}</th>
-                          <th className="px-2.5 py-3 text-right">{t('reports.cols.closedInc')}</th>
+                          {isColVisible('early') && (
+                            <th className="px-2.5 py-3 text-right">{t('reports.cols.early')}</th>
+                          )}
+                          {isColVisible('notChecked') && (
+                            <th className="px-2.5 py-3 text-right">{t('reports.cols.notChecked')}</th>
+                          )}
+                          {isColVisible('closedInc') && (
+                            <th className="px-2.5 py-3 text-right">{t('reports.cols.closedInc')}</th>
+                          )}
                           <th className="px-2.5 py-3 text-right">{t('reports.cols.overdue')}</th>
                           <th className="px-4 py-3 text-right">{t('reports.cols.compPct')}</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-sage-500/45">
-                        {departmentRows.map((row) => (
+                        {pagedDepartments.items.map((row) => (
                           <tr
                             key={row.departmentId}
                             className="transition-colors hover:bg-sage-100/70"
@@ -1267,7 +1592,9 @@ export function ReportsView({
                             <td className="px-4 py-3 font-medium text-sage-900">
                               {row.departmentName}
                             </td>
-                            <td className="px-3 py-3 text-xs text-sage-800">{row.headName}</td>
+                            {isColVisible('head') && (
+                              <td className="px-3 py-3 text-xs text-sage-800">{row.headName}</td>
+                            )}
                             <td className="px-2.5 py-3 text-right font-mono text-xs tabular-nums text-sage-800">
                               {row.activeStaff}
                             </td>
@@ -1280,27 +1607,33 @@ export function ReportsView({
                             <td className="px-2.5 py-3 text-right font-mono text-xs tabular-nums text-sage-800">
                               {row.metrics.completed} / {row.metrics.verifiedApproved}
                             </td>
-                            <td className="px-2.5 py-3 text-right font-mono text-xs tabular-nums text-dusad-green-700">
-                              {row.metrics.earlyCompleted}
-                            </td>
-                            <td
-                              className={`px-2.5 py-3 text-right font-mono text-xs tabular-nums ${
-                                row.metrics.notChecked > 0
-                                  ? 'font-semibold text-dusad-warm-700'
-                                  : 'text-sage-700'
-                              }`}
-                            >
-                              {row.metrics.notChecked}
-                            </td>
-                            <td
-                              className={`px-2.5 py-3 text-right font-mono text-xs tabular-nums ${
-                                row.metrics.rejectedIncomplete > 0
-                                  ? 'font-semibold text-status-danger'
-                                  : 'text-sage-700'
-                              }`}
-                            >
-                              {row.metrics.rejectedIncomplete}
-                            </td>
+                            {isColVisible('early') && (
+                              <td className="px-2.5 py-3 text-right font-mono text-xs tabular-nums text-dusad-green-700">
+                                {row.metrics.earlyCompleted}
+                              </td>
+                            )}
+                            {isColVisible('notChecked') && (
+                              <td
+                                className={`px-2.5 py-3 text-right font-mono text-xs tabular-nums ${
+                                  row.metrics.notChecked > 0
+                                    ? 'font-semibold text-dusad-warm-700'
+                                    : 'text-sage-700'
+                                }`}
+                              >
+                                {row.metrics.notChecked}
+                              </td>
+                            )}
+                            {isColVisible('closedInc') && (
+                              <td
+                                className={`px-2.5 py-3 text-right font-mono text-xs tabular-nums ${
+                                  row.metrics.rejectedIncomplete > 0
+                                    ? 'font-semibold text-status-danger'
+                                    : 'text-sage-700'
+                                }`}
+                              >
+                                {row.metrics.rejectedIncomplete}
+                              </td>
+                            )}
                             <td
                               className={`px-2.5 py-3 text-right font-mono text-xs font-semibold tabular-nums ${
                                 row.metrics.overdue > 0 ? 'text-status-danger' : 'text-sage-700'
@@ -1317,7 +1650,7 @@ export function ReportsView({
                     </table>
                   </div>
                   <ul className="divide-y divide-sage-500/45 md:hidden">
-                    {departmentRows.map((row) => (
+                    {pagedDepartments.items.map((row) => (
                       <li key={row.departmentId} className="flex flex-col gap-1 p-4">
                         <p className="text-sm font-semibold text-sage-900">{row.departmentName}</p>
                         <p className="text-xs text-sage-700">
@@ -1332,6 +1665,16 @@ export function ReportsView({
                       </li>
                     ))}
                   </ul>
+                  <TablePaginationBar
+                    meta={pagedDepartments.meta}
+                    pageSize={pageSize}
+                    onPageChange={setPage}
+                    onPageSizeChange={(next) => {
+                      setPageSize(next);
+                      setPage(1);
+                    }}
+                    testIdPrefix="reports-departments-pagination"
+                  />
                 </>
               ))}
 
@@ -1363,7 +1706,7 @@ export function ReportsView({
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-sage-500/45">
-                        {overdueRows.map((row) => (
+                        {pagedOverdue.items.map((row) => (
                           <tr key={row.task.id} className="transition-colors hover:bg-sage-100/70">
                             <td className="px-4 py-3">
                               <button
@@ -1399,7 +1742,7 @@ export function ReportsView({
                     </table>
                   </div>
                   <ul className="divide-y divide-sage-500/45 md:hidden">
-                    {overdueRows.map((row) => (
+                    {pagedOverdue.items.map((row) => (
                       <li key={row.task.id} className="p-4">
                         <button
                           type="button"
@@ -1424,6 +1767,16 @@ export function ReportsView({
                       </li>
                     ))}
                   </ul>
+                  <TablePaginationBar
+                    meta={pagedOverdue.meta}
+                    pageSize={pageSize}
+                    onPageChange={setPage}
+                    onPageSizeChange={(next) => {
+                      setPageSize(next);
+                      setPage(1);
+                    }}
+                    testIdPrefix="reports-overdue-pagination"
+                  />
                 </>
               ))}
 
@@ -1452,7 +1805,7 @@ export function ReportsView({
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-sage-500/45">
-                        {approvalQueueRows.map((row) => {
+                        {pagedApprovalQueue.items.map((row) => {
                           const closure = resolveClosureDisplay(row.task);
                           return (
                             <tr
@@ -1527,7 +1880,7 @@ export function ReportsView({
                     </table>
                   </div>
                   <ul className="divide-y divide-sage-500/45 md:hidden">
-                    {approvalQueueRows.map((row) => {
+                    {pagedApprovalQueue.items.map((row) => {
                       const closure = resolveClosureDisplay(row.task);
                       return (
                         <li key={row.task.id} className="p-4">
@@ -1559,6 +1912,16 @@ export function ReportsView({
                       );
                     })}
                   </ul>
+                  <TablePaginationBar
+                    meta={pagedApprovalQueue.meta}
+                    pageSize={pageSize}
+                    onPageChange={setPage}
+                    onPageSizeChange={(next) => {
+                      setPageSize(next);
+                      setPage(1);
+                    }}
+                    testIdPrefix="reports-approval-queue-pagination"
+                  />
                 </>
               ))}
 
@@ -1572,8 +1935,9 @@ export function ReportsView({
                   onAction={handleResetFilters}
                 />
               ) : (
+                <>
                 <ul className="divide-y divide-sage-500/45">
-                  {approvalHistoryRows.map((act) => {
+                  {pagedApprovalHistory.items.map((act) => {
                     const targetTask = act.taskId ? taskMap.get(act.taskId) : undefined;
                     return (
                       <li
@@ -1609,6 +1973,17 @@ export function ReportsView({
                     );
                   })}
                 </ul>
+                <TablePaginationBar
+                  meta={pagedApprovalHistory.meta}
+                  pageSize={pageSize}
+                  onPageChange={setPage}
+                  onPageSizeChange={(next) => {
+                    setPageSize(next);
+                    setPage(1);
+                  }}
+                  testIdPrefix="reports-approval-history-pagination"
+                />
+                </>
               ))}
           </Surface>
         </>

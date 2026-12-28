@@ -56,6 +56,7 @@ export interface DailySummaryBundle {
   targetDate: string;
   usingCustomDates: boolean;
   totalTasks: number;
+  matchedTasks: TaskRecord[];
   companyTotals: DailySummaryCounters;
   employees: DailyEmployeeSummaryRow[];
   departments: DailyDepartmentSummaryRow[];
@@ -281,6 +282,7 @@ export function buildDailySummaryBundle(
     targetDate: options.targetDate,
     usingCustomDates: useCustom,
     totalTasks: matchedTasks.length,
+    matchedTasks,
     companyTotals,
     employees,
     departments,

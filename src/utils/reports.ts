@@ -354,6 +354,30 @@ export function buildTasksCsv(
   return buildPerformanceCsv(headers, rows);
 }
 
+export function buildTasksCsvFilename(
+  viewTitle: string,
+  todayIso: string,
+  isFiltered = false
+): string {
+  const slug = viewTitle
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 48);
+  const safeBase = slug || 'tasks';
+  const safeDate = isValidIsoDate(todayIso) ? todayIso : 'export';
+  const filterSuffix = isFiltered ? '-filtered' : '';
+  return `dusad-${safeBase}${filterSuffix}-${safeDate}.csv`;
+}
+
+export function buildTasksXlsxFilename(
+  viewTitle: string,
+  todayIso: string,
+  isFiltered = false
+): string {
+  return buildTasksCsvFilename(viewTitle, todayIso, isFiltered).replace(/\.csv$/i, '.xlsx');
+}
+
 export function buildOverdueMatrix(
   rows: OverdueReportRow[],
   customHeaders?: string[]
@@ -479,3 +503,115 @@ export function downloadUtf8Csv(filename: string, csv: string): void {
   document.body.removeChild(link);
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+export interface TaskDistributionDatum {
+  key: string;
+  label: string;
+  count: number;
+  percent: number;
+  color: string;
+}
+
+export interface PriorityStatusStackDatum {
+  status: TaskStatus;
+  High: number;
+  Medium: number;
+  Low: number;
+  total: number;
+}
+
+export const PRIORITY_CHART_COLORS: Record<TaskPriority, string> = {
+  High: '#ED3237',
+  Medium: '#F58634',
+  Low: '#647A6D',
+};
+
+export const STATUS_CHART_COLORS: Record<TaskStatus, string> = {
+  Completed: '#008A2E',
+  'Under Review': '#F58634',
+  'In Progress': '#006B23',
+  'Changes Requested': '#DC6E1E',
+  'Closed But Incomplete': '#ED3237',
+  Assigned: '#7BC943',
+  'Not Started': '#94AA9C',
+  'On Hold': '#4C6456',
+};
+
+const REPORT_STATUS_ORDER: TaskStatus[] = [
+  'Completed',
+  'Under Review',
+  'In Progress',
+  'Assigned',
+  'Not Started',
+  'Changes Requested',
+  'On Hold',
+  'Closed But Incomplete',
+];
+
+export function buildPriorityDistributionData(tasks: TaskRecord[]): TaskDistributionDatum[] {
+  const total = tasks.length;
+  const counts: Record<TaskPriority, number> = { High: 0, Medium: 0, Low: 0 };
+
+  for (const task of tasks) {
+    counts[task.priority] = (counts[task.priority] ?? 0) + 1;
+  }
+
+  return (['High', 'Medium', 'Low'] as TaskPriority[]).map((priority) => {
+    const count = counts[priority];
+    return {
+      key: priority,
+      label: priority,
+      count,
+      percent: total > 0 ? Math.round((count / total) * 100) : 0,
+      color: PRIORITY_CHART_COLORS[priority],
+    };
+  });
+}
+
+export function buildStatusDistributionData(tasks: TaskRecord[]): TaskDistributionDatum[] {
+  const total = tasks.length;
+  const counts = new Map<TaskStatus, number>();
+
+  for (const task of tasks) {
+    const effectiveStatus: TaskStatus = isClosedIncompleteTask(task)
+      ? 'Closed But Incomplete'
+      : task.status;
+    counts.set(effectiveStatus, (counts.get(effectiveStatus) ?? 0) + 1);
+  }
+
+  return REPORT_STATUS_ORDER.filter((status) => (counts.get(status) ?? 0) > 0).map((status) => {
+    const count = counts.get(status) ?? 0;
+    return {
+      key: status,
+      label: status,
+      count,
+      percent: total > 0 ? Math.round((count / total) * 100) : 0,
+      color: STATUS_CHART_COLORS[status],
+    };
+  });
+}
+
+export function buildPriorityStatusStackData(tasks: TaskRecord[]): PriorityStatusStackDatum[] {
+  const buckets = new Map<TaskStatus, { High: number; Medium: number; Low: number }>();
+
+  for (const task of tasks) {
+    const effectiveStatus: TaskStatus = isClosedIncompleteTask(task)
+      ? 'Closed But Incomplete'
+      : task.status;
+    const entry = buckets.get(effectiveStatus) ?? { High: 0, Medium: 0, Low: 0 };
+    entry[task.priority] += 1;
+    buckets.set(effectiveStatus, entry);
+  }
+
+  return REPORT_STATUS_ORDER.filter((status) => buckets.has(status)).map((status) => {
+    const entry = buckets.get(status)!;
+    return {
+      status,
+      High: entry.High,
+      Medium: entry.Medium,
+      Low: entry.Low,
+      total: entry.High + entry.Medium + entry.Low,
+    };
+  });
+}
+

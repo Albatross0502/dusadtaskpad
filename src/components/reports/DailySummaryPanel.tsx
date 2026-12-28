@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Calendar, Download, FileSpreadsheet, Printer } from 'lucide-react';
+import { Calendar, Download, FileSpreadsheet, FileText, Printer } from 'lucide-react';
 import { useLanguage } from '../../contexts/LanguageContext';
 import type { CustomDateSelection, DemoDataset, TaskRecord } from '../../types/domain';
 import { formatCustomDateSummary, isCustomDateSelectionActive } from '../../utils/customDates';
@@ -7,16 +7,24 @@ import {
   buildDailySummaryBundle,
   type DailySummaryScope,
 } from '../../utils/dailySummaries';
+import {
+  formatDateRangeFilenameSuffix,
+  formatDateRangeLabel,
+  isDateInIsoRange,
+} from '../../utils/dateRange';
 import { buildPerformanceCsv } from '../../utils/performance';
 import { downloadUtf8Csv } from '../../utils/reports';
 import { downloadXlsxWorkbook, type XlsxSheetInput } from '../../utils/xlsxExport';
 import { Button } from '../ui/Button';
 import { EmptyState, Surface } from '../ui/StateDisplay';
+import { ReportsDistributionCharts } from './ReportsDistributionCharts';
 
 interface DailySummaryPanelProps {
   dataset: DemoDataset;
   tasksScope: TaskRecord[];
   todayIso: string;
+  dateFrom?: string;
+  dateTo?: string;
   customDates?: CustomDateSelection;
   departmentId?: string;
   onOpenTask?: (task: TaskRecord) => void;
@@ -26,6 +34,8 @@ export function DailySummaryPanel({
   dataset,
   tasksScope,
   todayIso,
+  dateFrom = '',
+  dateTo = '',
   customDates,
   departmentId = 'All',
   onOpenTask,
@@ -34,20 +44,30 @@ export function DailySummaryPanel({
   const [scope, setScope] = useState<DailySummaryScope>('employee');
   const [focusDate, setFocusDate] = useState(todayIso);
   const [onlyOnDate, setOnlyOnDate] = useState(false);
+  const [exportingPdf, setExportingPdf] = useState(false);
 
   const customActive = isCustomDateSelectionActive(customDates);
   const customSummary = formatCustomDateSummary(customDates, language, 3);
+  const rangeActive = Boolean(dateFrom || dateTo);
+  const rangeLabel = formatDateRangeLabel(dateFrom, dateTo, language);
+  const filteredTasksScope = useMemo(
+    () =>
+      rangeActive
+        ? tasksScope.filter((task) => isDateInIsoRange(task.dueDate, dateFrom, dateTo))
+        : tasksScope,
+    [tasksScope, rangeActive, dateFrom, dateTo]
+  );
 
   const bundle = useMemo(
     () =>
-      buildDailySummaryBundle(dataset, tasksScope, {
+      buildDailySummaryBundle(dataset, filteredTasksScope, {
         targetDate: focusDate,
         todayIso,
         customDates,
         departmentId,
         onlyActiveTasksOnDate: onlyOnDate,
       }),
-    [dataset, tasksScope, focusDate, todayIso, customDates, departmentId, onlyOnDate]
+    [dataset, filteredTasksScope, focusDate, todayIso, customDates, departmentId, onlyOnDate]
   );
 
   const taskMap = useMemo(
@@ -56,8 +76,13 @@ export function DailySummaryPanel({
   );
 
   function buildSheets(): XlsxSheetInput[] {
+    const scopeLabel = customActive
+      ? `Custom Dates: ${customSummary}`
+      : rangeActive
+        ? `Range: ${rangeLabel}`
+        : focusDate;
     const metadataLines = [
-      `DUSAD TASKPAD — Daily Summary (${customActive ? `Custom Dates: ${customSummary}` : focusDate})`,
+      `DUSAD TASKPAD — Daily Summary (${scopeLabel})`,
       `Generated: ${todayIso} · Scope: ${departmentId}`,
     ];
 
@@ -185,14 +210,42 @@ export function DailySummaryPanel({
       targetSheet.headers,
       targetSheet.rows.map((r) => r.map((v) => (v === null || v === undefined ? '' : String(v))))
     );
-    downloadUtf8Csv(`dusad-daily-${scope}-summary-${customActive ? 'custom' : focusDate}.csv`, csv);
+    const fileSuffix = customActive
+      ? 'custom'
+      : rangeActive
+        ? formatDateRangeFilenameSuffix(dateFrom, dateTo, focusDate)
+        : focusDate;
+    downloadUtf8Csv(`dusad-daily-${scope}-summary-${fileSuffix}.csv`, csv);
   }
 
   function handleExportExcel() {
-    downloadXlsxWorkbook(
-      `dusad-daily-summaries-${customActive ? 'custom' : focusDate}.xlsx`,
-      buildSheets()
-    );
+    const fileSuffix = customActive
+      ? 'custom'
+      : rangeActive
+        ? formatDateRangeFilenameSuffix(dateFrom, dateTo, focusDate)
+        : focusDate;
+    downloadXlsxWorkbook(`dusad-daily-summaries-${fileSuffix}.xlsx`, buildSheets());
+  }
+
+  async function handleExportPdf() {
+    if (exportingPdf) return;
+    setExportingPdf(true);
+    try {
+      const { downloadDailySummaryPdf } = await import('../../utils/reportsPdfExport');
+      const scopeLabel = customActive
+        ? customSummary
+        : rangeActive
+          ? rangeLabel
+          : focusDate;
+      downloadDailySummaryPdf({
+        bundle,
+        todayIso,
+        scopeLabel,
+        departmentScope: departmentId,
+      });
+    } finally {
+      setExportingPdf(false);
+    }
   }
 
   const c = bundle.companyTotals;
@@ -227,6 +280,15 @@ export function DailySummaryPanel({
               onClick={handleExportExcel}
             >
               {t('dailySummary.exportExcel')}
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              loading={exportingPdf}
+              icon={<FileText className="h-3.5 w-3.5" aria-hidden="true" />}
+              onClick={handleExportPdf}
+            >
+              {t('reports.exportPdfBtn')}
             </Button>
             <Button
               variant="secondary"
@@ -359,6 +421,11 @@ export function DailySummaryPanel({
           </div>
         </Surface>
       </div>
+
+      <ReportsDistributionCharts
+        tasks={bundle.matchedTasks}
+        subtitle={t('reports.charts.dailySub')}
+      />
 
       {/* Scope Tables */}
       {scope === 'employee' && (

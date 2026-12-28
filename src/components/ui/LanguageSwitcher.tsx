@@ -48,7 +48,7 @@ export function LanguageSwitcher({
         const isActive = language === option.code;
         const activeClasses =
           variant === 'dark'
-            ? 'bg-white text-dusad-green-900 shadow-xs'
+            ? 'bg-brand-green text-white shadow-xs'
             : 'bg-brand-green text-white shadow-xs';
         const inactiveClasses =
           variant === 'dark'

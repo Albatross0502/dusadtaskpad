@@ -373,15 +373,15 @@ export function getActivityKpis(
   };
 }
 
-export function buildAuditLogCsv(
+export function buildAuditLogMatrix(
   dataset: DemoDataset,
   logs: ActivityLogRecord[]
-): string {
+): { headers: string[]; rows: (string | number)[][] } {
   const empById = new Map(dataset.employees.map((e) => [e.id, e]));
   const deptById = new Map(dataset.departments.map((d) => [d.id, d.name]));
 
-  return buildPerformanceCsv(
-    [
+  return {
+    headers: [
       'Event ID',
       'Timestamp',
       'Category',
@@ -393,7 +393,7 @@ export function buildAuditLogCsv(
       'Task ID',
       'Detail',
     ],
-    logs.map((entry) => {
+    rows: logs.map((entry) => {
       const emp = empById.get(entry.actorId);
       const deptId = entry.departmentId ?? emp?.departmentId ?? '';
       return [
@@ -408,13 +408,24 @@ export function buildAuditLogCsv(
         entry.taskId ?? '',
         entry.detail,
       ];
-    })
-  );
+    }),
+  };
 }
 
-export function buildUserActivityCsv(rows: UserActivitySummaryRow[]): string {
-  return buildPerformanceCsv(
-    [
+export function buildAuditLogCsv(
+  dataset: DemoDataset,
+  logs: ActivityLogRecord[]
+): string {
+  const matrix = buildAuditLogMatrix(dataset, logs);
+  return buildPerformanceCsv(matrix.headers, matrix.rows);
+}
+
+export function buildUserActivityMatrix(rows: UserActivitySummaryRow[]): {
+  headers: string[];
+  rows: (string | number)[][];
+} {
+  return {
+    headers: [
       'Employee Code',
       'User',
       'Role',
@@ -428,7 +439,7 @@ export function buildUserActivityCsv(rows: UserActivitySummaryRow[]): string {
       'Last Action',
       'Last Active',
     ],
-    rows.map((r) => [
+    rows: rows.map((r) => [
       r.employeeCode,
       r.actorName,
       r.role === 'unknown' ? 'Unknown' : ROLE_DISPLAY_LABELS[r.role],
@@ -441,6 +452,11 @@ export function buildUserActivityCsv(rows: UserActivitySummaryRow[]): string {
       r.sensitiveEvents,
       r.lastAction,
       r.lastTimestamp,
-    ])
-  );
+    ]),
+  };
+}
+
+export function buildUserActivityCsv(rows: UserActivitySummaryRow[]): string {
+  const matrix = buildUserActivityMatrix(rows);
+  return buildPerformanceCsv(matrix.headers, matrix.rows);
 }
