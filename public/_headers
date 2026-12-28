@@ -1,0 +1,27 @@
+# Cloudflare Pages headers for reliable PWA manifest, service worker, and icon pickup
+/manifest.webmanifest
+  Content-Type: application/manifest+json; charset=utf-8
+  Cache-Control: public, max-age=0, must-revalidate
+
+/sw.js
+  Content-Type: application/javascript; charset=utf-8
+  Cache-Control: public, max-age=0, must-revalidate
+
+/registerSW.js
+  Content-Type: application/javascript; charset=utf-8
+  Cache-Control: public, max-age=0, must-revalidate
+
+/favicon.ico
+  Cache-Control: public, max-age=3600, must-revalidate
+
+/favicon-32x32.png
+  Cache-Control: public, max-age=3600, must-revalidate
+
+/apple-touch-icon.png
+  Cache-Control: public, max-age=3600, must-revalidate
+
+/pwa-*.png
+  Cache-Control: public, max-age=3600, must-revalidate
+
+/assets/aistudio/*
+  Cache-Control: public, max-age=86400, must-revalidate
