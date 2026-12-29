@@ -9,6 +9,44 @@ import type {
 import { matchesCustomDateSelection } from './customDates';
 import { isTaskOverdue, isValidIsoDate } from './dashboard';
 import { isClosedIncompleteTask } from './foundationSchema';
+import type { PerformanceScoringConfig } from './admin';
+
+export type PerformanceScoreGrade = 'A' | 'B' | 'C' | 'D';
+
+export interface WeightedScoreResult {
+  score: number;
+  baseScore: number;
+  penalty: number;
+  grade: PerformanceScoreGrade;
+}
+
+/**
+ * Computes a configurable weighted performance score (0–100) from task metrics.
+ * Returns null when scoring is disabled or when there are no tasks in scope.
+ */
+export function computeWeightedPerformanceScore(
+  metrics: EntityPerformanceMetrics,
+  config: PerformanceScoringConfig
+): WeightedScoreResult | null {
+  if (!config.enabled || metrics.total <= 0) {
+    return null;
+  }
+  const baseRaw =
+    (metrics.completionRate * config.completionWeight +
+      metrics.onTimeRate * config.onTimeWeight +
+      metrics.verificationRate * config.verificationWeight +
+      metrics.earlyRate * config.earlyWeight) /
+    100;
+  const baseScore = Math.round(baseRaw * 10) / 10;
+  const penalty = Math.max(
+    0,
+    metrics.overdue * config.overduePenalty + metrics.returned * config.reworkPenalty
+  );
+  const score = Math.max(0, Math.min(100, Math.round(baseRaw - penalty)));
+  const grade: PerformanceScoreGrade =
+    score >= 85 ? 'A' : score >= 70 ? 'B' : score >= 50 ? 'C' : 'D';
+  return { score, baseScore, penalty, grade };
+}
 
 export type PerformanceRouteId =
   | 'perf-my'

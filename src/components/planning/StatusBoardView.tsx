@@ -99,6 +99,7 @@ export function StatusBoardView({
     createEmptyCustomDateSelection()
   );
   const [swimlaneMode, setSwimlaneMode] = useState<BoardSwimlaneMode>(readInitialSwimlaneMode);
+  const [activeStatusTab, setActiveStatusTab] = useState<TaskStatus>('Assigned');
   const [collapsedLanes, setCollapsedLanes] = useState<Record<string, boolean>>({});
   const [pendingReturn, setPendingReturn] = useState<{ task: TaskRecord; action: TaskWorkflowAction } | null>(null);
   const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null);
@@ -366,7 +367,7 @@ export function StatusBoardView({
     setCustomDates(createEmptyCustomDateSelection());
   }
 
-  function renderTaskCard(task: TaskRecord, laneKey?: string) {
+  function renderTaskCard(task: TaskRecord, laneKey?: string, enableDrag = true) {
     const overdue = isTaskOverdue(task, todayIso);
     const closedInc = isClosedIncompleteTask(task);
     const validTargets = getValidBoardDestinations(task.status).filter((dest) => {
@@ -382,8 +383,8 @@ export function StatusBoardView({
         )
       );
     });
-    const isDraggable = validTargets.length > 0;
-    const isDragging = draggedTaskId === task.id;
+    const isDraggable = enableDrag && validTargets.length > 0;
+    const isDragging = enableDrag && draggedTaskId === task.id;
 
     return (
       <article
@@ -397,8 +398,8 @@ export function StatusBoardView({
             : undefined
         }
         onDragStart={isDraggable ? (e) => handleCardDragStart(e, task, laneKey) : undefined}
-        onDragEnd={clearDragState}
-        className={`rounded-lg border bg-white p-3 shadow-2xs transition-colors duration-150 ${
+        onDragEnd={enableDrag ? clearDragState : undefined}
+        className={`rounded-lg border bg-white ${enableDrag ? 'p-3' : 'p-3.5'} shadow-2xs transition-colors duration-150 ${
           isDragging
             ? 'border-dashed border-brand-green opacity-45 ring-2 ring-brand-green/35'
             : isDraggable
@@ -423,7 +424,9 @@ export function StatusBoardView({
         <button
           type="button"
           onClick={() => onViewTask(task)}
-          className="mt-1.5 block text-left text-xs font-semibold leading-snug text-sage-900 transition-colors hover:text-dusad-green-700"
+          className={`mt-1.5 block w-full text-left font-semibold leading-snug text-sage-900 transition-colors hover:text-dusad-green-700 ${
+            enableDrag ? 'text-xs' : 'text-sm'
+          }`}
         >
           {task.title}
         </button>
@@ -453,7 +456,9 @@ export function StatusBoardView({
                 handleMove(task, val);
               }
             }}
-            className="mt-2.5 h-9 w-full rounded-md border border-sage-500/80 bg-sage-100 px-2 text-[11px] text-sage-800 transition-colors focus:border-brand-green focus:bg-white focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none sm:h-8"
+            className={`mt-2.5 w-full rounded-md border border-sage-500/80 bg-sage-100 px-2.5 text-[11px] text-sage-800 transition-colors focus:border-brand-green focus:bg-white focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none ${
+              enableDrag ? 'h-9 sm:h-8' : 'h-10'
+            }`}
           >
             <option value="">{t('board.moveTo')}</option>
             {validTargets.map((target) => (
@@ -518,7 +523,7 @@ export function StatusBoardView({
         <p className="mt-1 text-sm text-sage-700">
           {t('board.subtitle', { role: currentUser.roleLabel })}
         </p>
-        <p className="mt-1 inline-flex items-center gap-1.5 text-xs font-medium text-dusad-green-700">
+        <p className="mt-1 hidden items-center gap-1.5 text-xs font-medium text-dusad-green-700 md:inline-flex">
           <GripVertical className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span>{t('board.dragHint')}</span>
         </p>
@@ -669,11 +674,180 @@ export function StatusBoardView({
         </div>
       )}
 
-      {/* Scrollable 8-Column Board (Flat or Swimlanes) */}
+      {/* Mobile Tabbed Status Column Switcher (< 768px) */}
+      <div className="flex flex-col gap-3 md:hidden" data-testid="board-mobile-view">
+        <div
+          role="tablist"
+          aria-label={t('board.title')}
+          className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-2"
+        >
+          {TASK_BOARD_COLUMNS.map((status) => {
+            const count = filteredTasks.reduce(
+              (acc, task) => acc + (task.status === status ? 1 : 0),
+              0
+            );
+            const isActive = activeStatusTab === status;
+            return (
+              <button
+                key={status}
+                type="button"
+                role="tab"
+                data-testid={`board-mobile-tab-${status}`}
+                aria-selected={isActive}
+                onClick={() => setActiveStatusTab(status)}
+                className={`relative flex shrink-0 items-center gap-2 overflow-hidden whitespace-nowrap rounded-lg border px-3 py-2 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green/40 ${
+                  isActive
+                    ? 'border-brand-green bg-white font-semibold text-dusad-green-700 shadow-xs'
+                    : 'border-sage-400/80 bg-sage-200/70 font-medium text-sage-800 hover:bg-white/80'
+                }`}
+              >
+                <span
+                  className={`absolute inset-x-0 top-0 h-[3px] ${COLUMN_ACCENT_BAR[status]}`}
+                  aria-hidden="true"
+                />
+                <span>{getTaskStatusLabel(language, status)}</span>
+                <span
+                  className={`rounded px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums ${
+                    isActive
+                      ? 'bg-brand-lime/25 text-dusad-green-800'
+                      : 'bg-white/80 text-sage-700'
+                  }`}
+                >
+                  {count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        {(() => {
+          const activeTasks = filteredTasks.filter((task) => task.status === activeStatusTab);
+          const activeLanes =
+            swimlaneMode === 'none'
+              ? []
+              : swimlanes
+                  .map((lane) => ({
+                    ...lane,
+                    statusTasks: lane.tasks.filter((task) => task.status === activeStatusTab),
+                  }))
+                  .filter((lane) => lane.statusTasks.length > 0);
+
+          return (
+            <section
+              role="tabpanel"
+              aria-label={`${getTaskStatusLabel(language, activeStatusTab)} column`}
+              data-testid="board-mobile-panel"
+              data-active-status={activeStatusTab}
+              className="overflow-hidden rounded-xl border border-sage-500/75 bg-sage-300/45"
+            >
+              <div
+                className={`h-[3px] w-full ${COLUMN_ACCENT_BAR[activeStatusTab]}`}
+                aria-hidden="true"
+              />
+              <div className="flex flex-col gap-3 p-3">
+                <div className="flex items-center justify-between gap-2 px-0.5">
+                  <h3 className="text-sm font-semibold text-sage-900">
+                    {getTaskStatusLabel(language, activeStatusTab)}
+                  </h3>
+                  <span className="shrink-0 rounded bg-white/85 px-2 py-0.5 font-mono text-xs font-semibold tabular-nums text-sage-700">
+                    {activeTasks.length}
+                  </span>
+                </div>
+
+                {activeTasks.length === 0 ? (
+                  <p className="rounded-lg border border-dashed border-sage-500 bg-white/60 px-3 py-8 text-center text-xs text-sage-700">
+                    {t('board.emptyColumn')}
+                  </p>
+                ) : swimlaneMode === 'none' ? (
+                  <div className="flex flex-col gap-2.5">
+                    {activeTasks.map((task) => renderTaskCard(task, undefined, false))}
+                  </div>
+                ) : (
+                  <div className="flex flex-col gap-3" data-swimlane-mode={swimlaneMode}>
+                    {activeLanes.map((lane) => {
+                      const isCollapsed = Boolean(collapsedLanes[lane.key]);
+                      const accentClass =
+                        swimlaneMode === 'priority' && lane.priority
+                          ? PRIORITY_LANE_ACCENT[lane.priority]
+                          : 'bg-brand-green';
+                      const labelClass =
+                        swimlaneMode === 'priority' && lane.priority
+                          ? PRIORITY_LANE_TEXT[lane.priority]
+                          : 'text-sage-900';
+                      const LaneIcon = swimlaneMode === 'priority' ? Flag : Building2;
+                      const laneOverdue = lane.statusTasks.filter((t) =>
+                        isTaskOverdue(t, todayIso)
+                      ).length;
+
+                      return (
+                        <div
+                          key={lane.key}
+                          data-mobile-swimlane={lane.key}
+                          className="overflow-hidden rounded-lg border border-sage-500/75 bg-sage-200/35"
+                        >
+                          <button
+                            type="button"
+                            aria-expanded={!isCollapsed}
+                            onClick={() => toggleLaneCollapsed(lane.key)}
+                            className="flex w-full items-center bg-white/95 text-left transition-colors hover:bg-sage-100/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-green/40"
+                          >
+                            <span
+                              className={`w-1 shrink-0 self-stretch ${accentClass}`}
+                              aria-hidden="true"
+                            />
+                            <span className="flex min-w-0 flex-1 flex-wrap items-center gap-2 px-3 py-2.5">
+                              {isCollapsed ? (
+                                <ChevronRight
+                                  className="h-4 w-4 shrink-0 text-sage-600"
+                                  aria-hidden="true"
+                                />
+                              ) : (
+                                <ChevronDown
+                                  className="h-4 w-4 shrink-0 text-sage-600"
+                                  aria-hidden="true"
+                                />
+                              )}
+                              <LaneIcon
+                                className={`h-3.5 w-3.5 shrink-0 ${labelClass}`}
+                                aria-hidden="true"
+                              />
+                              <span className={`truncate text-xs font-semibold ${labelClass}`}>
+                                {lane.label}
+                              </span>
+                              <span className="rounded bg-sage-200/85 px-1.5 py-0.5 font-mono text-[11px] font-medium tabular-nums text-sage-800">
+                                {lane.statusTasks.length}
+                              </span>
+                              {laneOverdue > 0 && (
+                                <span className="rounded bg-status-danger/10 px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-status-danger">
+                                  {t('board.laneOverdueCount', { count: laneOverdue })}
+                                </span>
+                              )}
+                            </span>
+                          </button>
+
+                          {!isCollapsed && (
+                            <div className="flex flex-col gap-2.5 border-t border-sage-400/60 p-2.5">
+                              {lane.statusTasks.map((task) =>
+                                renderTaskCard(task, lane.key, false)
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </section>
+          );
+        })()}
+      </div>
+
+      {/* Scrollable 8-Column Board (Flat or Swimlanes, >= 768px) */}
       <div
         ref={boardScrollRef}
         onDragOver={handleBoardDragOver}
-        className="overflow-x-auto pb-2"
+        className="hidden overflow-x-auto pb-2 md:block"
       >
         {swimlaneMode === 'none' ? (
           <div className="grid min-w-[1840px] grid-cols-8 gap-3 sm:min-w-[1680px]">

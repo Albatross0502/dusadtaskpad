@@ -7,9 +7,11 @@ import {
   computeDepartmentPerformanceRows,
   computeEmployeePerformanceRows,
   computeEntityPerformance,
+  computeWeightedPerformanceScore,
   filterTasksByPerformanceWindow,
   subtractDaysIso,
 } from './performance';
+import { getDefaultPerformanceScoring } from './admin';
 
 const TODAY = '2026-12-21';
 
@@ -103,3 +105,92 @@ test('buildPerformanceCsv neutralizes formula-leading strings while keeping numb
     "Formula,Plus,MinusText,At,SignedNumber\r\n'=SUM(A1:A2),'+cmd|calc,'-1+1,'@mention,-5"
   );
 });
+
+test('computeWeightedPerformanceScore respects disabled flag, zero tasks, penalties, clamping, and grade bands', () => {
+  const config = getDefaultPerformanceScoring();
+  const baseMetrics = {
+    total: 10,
+    open: 2,
+    completed: 8,
+    verifiedApproved: 6,
+    unverifiedCompleted: 2,
+    notChecked: 2,
+    earlyCompleted: 4,
+    onTimeCompleted: 8,
+    lateCompleted: 0,
+    overdue: 1,
+    underReview: 1,
+    returned: 1,
+    rejectedIncomplete: 0,
+    completionRate: 80,
+    verificationRate: 75,
+    earlyRate: 50,
+    onTimeRate: 100,
+  };
+
+  assert.equal(
+    computeWeightedPerformanceScore(baseMetrics, { ...config, enabled: false }),
+    null
+  );
+  assert.equal(
+    computeWeightedPerformanceScore({ ...baseMetrics, total: 0 }, config),
+    null
+  );
+
+  // Base: 80*0.4 + 100*0.35 + 75*0.15 + 50*0.1 = 32 + 35 + 11.25 + 5 = 83.25
+  // Penalty: 1*5 + 1*3 = 8 => 75.25 -> rounds to 75 (Grade B)
+  const scored = computeWeightedPerformanceScore(baseMetrics, config);
+  assert.ok(scored);
+  assert.equal(scored.baseScore, 83.3);
+  assert.equal(scored.penalty, 8);
+  assert.equal(scored.score, 75);
+  assert.equal(scored.grade, 'B');
+
+  // Grade A boundary
+  const perfect = computeWeightedPerformanceScore(
+    {
+      ...baseMetrics,
+      overdue: 0,
+      returned: 0,
+      completionRate: 100,
+      onTimeRate: 100,
+      verificationRate: 100,
+      earlyRate: 100,
+    },
+    config
+  );
+  assert.equal(perfect?.score, 100);
+  assert.equal(perfect?.grade, 'A');
+
+  // Grade C and clamped Grade D
+  const low = computeWeightedPerformanceScore(
+    {
+      ...baseMetrics,
+      overdue: 2,
+      returned: 0,
+      completionRate: 60,
+      onTimeRate: 60,
+      verificationRate: 60,
+      earlyRate: 60,
+    },
+    config
+  );
+  assert.equal(low?.score, 50);
+  assert.equal(low?.grade, 'C');
+
+  const clamped = computeWeightedPerformanceScore(
+    {
+      ...baseMetrics,
+      overdue: 20,
+      returned: 10,
+      completionRate: 10,
+      onTimeRate: 0,
+      verificationRate: 0,
+      earlyRate: 0,
+    },
+    config
+  );
+  assert.equal(clamped?.score, 0);
+  assert.equal(clamped?.grade, 'D');
+});
+

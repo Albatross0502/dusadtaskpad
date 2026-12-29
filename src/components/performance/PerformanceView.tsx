@@ -14,11 +14,13 @@ import {
   computeDepartmentPerformanceRows,
   computeEmployeePerformanceRows,
   computeEntityPerformance,
+  computeWeightedPerformanceScore,
   filterTasksByPerformanceWindow,
   getTasksAssignedToEmployee,
   type PerformanceDateWindow,
   type PerformanceRouteId,
 } from '../../utils/performance';
+import { getDefaultPerformanceScoring, type PerformanceScoringConfig } from '../../utils/admin';
 import { isTaskOverdue } from '../../utils/dashboard';
 import { downloadUtf8Csv } from '../../utils/reports';
 import { downloadXlsxWorkbook, type XlsxSheetInput } from '../../utils/xlsxExport';
@@ -42,6 +44,7 @@ interface PerformanceViewProps {
   actorId: string;
   actorName: string;
   todayIso: string;
+  scoringConfig?: PerformanceScoringConfig;
   onNavigate: (routeId: PerformanceRouteId) => void;
   onViewTask: (task: TaskRecord) => void;
 }
@@ -55,9 +58,11 @@ export function PerformanceView({
   actorId,
   actorName,
   todayIso,
+  scoringConfig,
   onNavigate,
   onViewTask,
 }: PerformanceViewProps) {
+  const activeScoring = scoringConfig ?? getDefaultPerformanceScoring();
   const { language, t } = useLanguage();
   const [dateWindow, setDateWindow] = useState<PerformanceDateWindow>('all');
   const [customDates, setCustomDates] = useState<CustomDateSelection>(() =>
@@ -512,16 +517,26 @@ export function PerformanceView({
         </div>
       )}
 
-      {/* Honest Provisional Notice */}
+      {/* Honest Provisional Notice + Active Weighted Score Formula */}
       <div
         role="note"
-        className="flex items-start gap-2.5 rounded-lg border border-dusad-warm-200 bg-brand-orange-soft/75 px-4 py-3 text-xs leading-relaxed text-[#7A3B08]"
+        className="flex flex-col gap-1.5 rounded-lg border border-dusad-warm-200 bg-brand-orange-soft/75 px-4 py-3 text-xs leading-relaxed text-[#7A3B08]"
       >
-        <Info className="mt-0.5 h-4 w-4 shrink-0 text-dusad-warm-700" aria-hidden="true" />
-        <span>
-          <strong className="font-semibold text-[#7A3B08]">{t('perf.noticeStrong')}</strong>{' '}
-          {t('perf.noticeBody')}
-        </span>
+        <div className="flex items-start gap-2.5">
+          <Info className="mt-0.5 h-4 w-4 shrink-0 text-dusad-warm-700" aria-hidden="true" />
+          <span>
+            <strong className="font-semibold text-[#7A3B08]">{t('perf.noticeStrong')}</strong>{' '}
+            {t('perf.noticeBody')}
+          </span>
+        </div>
+        {activeScoring.enabled && (
+          <p className="pl-6 font-medium text-[#7A3B08]" data-testid="perf-active-formula">
+            Active score weights: Completion {activeScoring.completionWeight}% · On-Time{' '}
+            {activeScoring.onTimeWeight}% · Verified {activeScoring.verificationWeight}% · Early{' '}
+            {activeScoring.earlyWeight}% · Penalties −{activeScoring.overduePenalty}/overdue, −
+            {activeScoring.reworkPenalty}/returned (editable in Admin → System Settings).
+          </p>
+        )}
       </div>
 
       {/* Role-aware sub-navigation + Mode toggle */}
@@ -892,6 +907,11 @@ export function PerformanceView({
                             <th className="whitespace-nowrap py-3 pl-2.5 pr-4 text-right">
                               {t('perf.emp.colCompletion')}
                             </th>
+                            {activeScoring.enabled && (
+                              <th className="whitespace-nowrap py-3 pl-2 pr-4 text-right">
+                                Score
+                              </th>
+                            )}
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-sage-300/70">
@@ -950,6 +970,29 @@ export function PerformanceView({
                               <td className="py-3 pl-2.5 pr-4 text-right font-mono text-xs font-semibold tabular-nums text-dusad-green-700">
                                 {row.metrics.completionRate}%
                               </td>
+                              {activeScoring.enabled && (() => {
+                                const weighted = computeWeightedPerformanceScore(row.metrics, activeScoring);
+                                return (
+                                  <td className="whitespace-nowrap py-3 pl-2 pr-4 text-right font-mono text-xs font-semibold tabular-nums">
+                                    {weighted ? (
+                                      <span
+                                        className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 ${
+                                          weighted.score >= 85
+                                            ? 'bg-dusad-green-100 text-dusad-green-700'
+                                            : weighted.score >= 70
+                                              ? 'bg-brand-orange-soft text-[#9E470A]'
+                                              : 'bg-status-danger/10 text-status-danger'
+                                        }`}
+                                      >
+                                        {weighted.score}
+                                        <span className="text-[10px] opacity-80">{weighted.grade}</span>
+                                      </span>
+                                    ) : (
+                                      <span className="text-sage-600">—</span>
+                                    )}
+                                  </td>
+                                );
+                              })()}
                             </tr>
                           ))}
                         </tbody>
@@ -967,9 +1010,27 @@ export function PerformanceView({
                                 {row.subDepartment ? ` / ${row.subDepartment}` : ''}
                               </p>
                             </div>
-                            <span className="font-mono text-sm font-semibold tabular-nums text-brand-green">
-                              {row.metrics.completionRate}%
-                            </span>
+                            <div className="flex flex-col items-end gap-1">
+                              <span className="font-mono text-sm font-semibold tabular-nums text-brand-green">
+                                {row.metrics.completionRate}%
+                              </span>
+                              {activeScoring.enabled && (() => {
+                                const weighted = computeWeightedPerformanceScore(row.metrics, activeScoring);
+                                return weighted ? (
+                                  <span
+                                    className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums ${
+                                      weighted.score >= 85
+                                        ? 'bg-dusad-green-100 text-dusad-green-700'
+                                        : weighted.score >= 70
+                                          ? 'bg-brand-orange-soft text-[#9E470A]'
+                                          : 'bg-status-danger/10 text-status-danger'
+                                    }`}
+                                  >
+                                    Score {weighted.score} ({weighted.grade})
+                                  </span>
+                                ) : null;
+                              })()}
+                            </div>
                           </div>
                           <p className="mt-2 font-mono text-xs tabular-nums text-sage-700">
                             {t('perf.emp.colAssigned')} {row.metrics.total} ·{' '}
@@ -1084,6 +1145,9 @@ export function PerformanceView({
                         <th className="px-2 py-2.5 text-right">{t('perf.dept.colClosedInc')}</th>
                         <th className="px-2 py-2.5 text-right">{t('perf.dept.colOverdue')}</th>
                         <th className="py-2.5 pl-2 pr-5 text-right">{t('perf.dept.colDoneVer')}</th>
+                        {activeScoring.enabled && (
+                          <th className="whitespace-nowrap py-2.5 pl-2 pr-5 text-right">Score</th>
+                        )}
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-sage-500/50">
@@ -1132,6 +1196,29 @@ export function PerformanceView({
                           <td className="py-2.5 pl-2 pr-5 text-right font-mono text-xs tabular-nums text-dusad-green-700">
                             {row.metrics.completed} / {row.metrics.verifiedApproved}
                           </td>
+                          {activeScoring.enabled && (() => {
+                            const weighted = computeWeightedPerformanceScore(row.metrics, activeScoring);
+                            return (
+                              <td className="whitespace-nowrap py-2.5 pl-2 pr-5 text-right font-mono text-xs font-semibold tabular-nums">
+                                {weighted ? (
+                                  <span
+                                    className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 ${
+                                      weighted.score >= 85
+                                        ? 'bg-dusad-green-100 text-dusad-green-700'
+                                        : weighted.score >= 70
+                                          ? 'bg-brand-orange-soft text-[#9E470A]'
+                                          : 'bg-status-danger/10 text-status-danger'
+                                    }`}
+                                  >
+                                    {weighted.score}
+                                    <span className="text-[10px] opacity-80">{weighted.grade}</span>
+                                  </span>
+                                ) : (
+                                  <span className="text-sage-600">—</span>
+                                )}
+                              </td>
+                            );
+                          })()}
                         </tr>
                       ))}
                     </tbody>

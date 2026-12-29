@@ -2,9 +2,11 @@ import { useState, type FormEvent } from 'react';
 import { Info, RotateCcw, Save } from 'lucide-react';
 import type { TaskCategory, TaskPriority } from '../../types/domain';
 import {
+  getDefaultPerformanceScoring,
   getDefaultSystemSettings,
   validateSystemSettings,
   type AdminRouteId,
+  type PerformanceScoringConfig,
   type SystemSettings,
   type SystemSettingsErrors,
 } from '../../utils/admin';
@@ -55,10 +57,46 @@ export function AdminSettingsView({
   const [allowMultiLevelApproval, setAllowMultiLevelApproval] = useState(
     settings.allowMultiLevelApproval
   );
+  const [scoringEnabled, setScoringEnabled] = useState(
+    settings.performanceScoring?.enabled ?? true
+  );
+  const [completionWeight, setCompletionWeight] = useState(
+    String(settings.performanceScoring?.completionWeight ?? 40)
+  );
+  const [onTimeWeight, setOnTimeWeight] = useState(
+    String(settings.performanceScoring?.onTimeWeight ?? 35)
+  );
+  const [verificationWeight, setVerificationWeight] = useState(
+    String(settings.performanceScoring?.verificationWeight ?? 15)
+  );
+  const [earlyWeight, setEarlyWeight] = useState(
+    String(settings.performanceScoring?.earlyWeight ?? 10)
+  );
+  const [overduePenalty, setOverduePenalty] = useState(
+    String(settings.performanceScoring?.overduePenalty ?? 5)
+  );
+  const [reworkPenalty, setReworkPenalty] = useState(
+    String(settings.performanceScoring?.reworkPenalty ?? 3)
+  );
   const [errors, setErrors] = useState<SystemSettingsErrors>({});
+
+  const liveWeightSum =
+    (Number(completionWeight) || 0) +
+    (Number(onTimeWeight) || 0) +
+    (Number(verificationWeight) || 0) +
+    (Number(earlyWeight) || 0);
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    const performanceScoring: PerformanceScoringConfig = {
+      enabled: scoringEnabled,
+      completionWeight: Number(completionWeight),
+      onTimeWeight: Number(onTimeWeight),
+      verificationWeight: Number(verificationWeight),
+      earlyWeight: Number(earlyWeight),
+      overduePenalty: Number(overduePenalty),
+      reworkPenalty: Number(reworkPenalty),
+    };
     const payload = {
       companyName: companyName.trim(),
       appTitle: appTitle.trim(),
@@ -68,6 +106,7 @@ export function AdminSettingsView({
       dueSoonWarningDays: Number(dueSoonWarningDays),
       requireReturnReason,
       allowMultiLevelApproval,
+      performanceScoring,
     };
     const nextErrors = validateSystemSettings(payload);
     setErrors(nextErrors);
@@ -79,6 +118,7 @@ export function AdminSettingsView({
 
   function handleResetClick() {
     const defaults = getDefaultSystemSettings();
+    const defaultScoring = getDefaultPerformanceScoring();
     setCompanyName(defaults.companyName);
     setAppTitle(defaults.appTitle);
     setDefaultTaskCategory(defaults.defaultTaskCategory);
@@ -87,6 +127,13 @@ export function AdminSettingsView({
     setDueSoonWarningDays(String(defaults.dueSoonWarningDays));
     setRequireReturnReason(defaults.requireReturnReason);
     setAllowMultiLevelApproval(defaults.allowMultiLevelApproval);
+    setScoringEnabled(defaultScoring.enabled);
+    setCompletionWeight(String(defaultScoring.completionWeight));
+    setOnTimeWeight(String(defaultScoring.onTimeWeight));
+    setVerificationWeight(String(defaultScoring.verificationWeight));
+    setEarlyWeight(String(defaultScoring.earlyWeight));
+    setOverduePenalty(String(defaultScoring.overduePenalty));
+    setReworkPenalty(String(defaultScoring.reworkPenalty));
     setErrors({});
     onResetSettings();
   }
@@ -340,6 +387,176 @@ export function AdminSettingsView({
               />
             </label>
           </div>
+        </Surface>
+
+        {/* Performance Scoring Rules */}
+        <Surface className="p-5" data-testid="admin-scoring-settings">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div>
+              <h3 className="font-display text-base font-semibold text-sage-900">
+                Performance Scoring &amp; Appraisal Weights
+              </h3>
+              <p className="mt-0.5 text-xs text-sage-700">
+                Configure how weighted performance scores (0–100) are calculated across My,
+                Employee, Department, and Company Performance views.
+              </p>
+            </div>
+            <span
+              className={`inline-flex shrink-0 items-center rounded-md px-2.5 py-1 font-mono text-xs font-semibold tabular-nums ${
+                liveWeightSum === 100
+                  ? 'bg-dusad-green-100 text-dusad-green-700'
+                  : 'bg-status-danger/10 text-status-danger'
+              }`}
+            >
+              Total: {liveWeightSum}%
+            </span>
+          </div>
+
+          <label className="mt-4 flex cursor-pointer items-start justify-between gap-4 border-y border-sage-300/80 py-3">
+            <div>
+              <p className="text-sm font-medium text-sage-900">
+                Enable Weighted Performance Score
+              </p>
+              <p className="text-xs text-sage-700">
+                When off, Performance screens display task counts and completion rates only.
+              </p>
+            </div>
+            <input
+              type="checkbox"
+              checked={scoringEnabled}
+              onChange={(e) => setScoringEnabled(e.target.checked)}
+              className="mt-1 h-4 w-4 shrink-0 rounded border-sage-500 accent-brand-green focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-green/30"
+            />
+          </label>
+
+          <div className="mt-4 grid grid-cols-2 gap-4 lg:grid-cols-4">
+            <div>
+              <label
+                htmlFor="setting-weight-completion"
+                className="block text-xs font-semibold text-sage-800"
+              >
+                Completion Weight (%)
+              </label>
+              <input
+                id="setting-weight-completion"
+                type="number"
+                min={0}
+                max={100}
+                value={completionWeight}
+                onChange={(e) => setCompletionWeight(e.target.value)}
+                disabled={!scoringEnabled}
+                className="mt-1.5 h-10 w-full rounded-lg border border-sage-500 bg-white px-3 font-mono text-sm tabular-nums text-sage-900 disabled:bg-sage-100 disabled:text-sage-600 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="setting-weight-ontime"
+                className="block text-xs font-semibold text-sage-800"
+              >
+                On-Time Weight (%)
+              </label>
+              <input
+                id="setting-weight-ontime"
+                type="number"
+                min={0}
+                max={100}
+                value={onTimeWeight}
+                onChange={(e) => setOnTimeWeight(e.target.value)}
+                disabled={!scoringEnabled}
+                className="mt-1.5 h-10 w-full rounded-lg border border-sage-500 bg-white px-3 font-mono text-sm tabular-nums text-sage-900 disabled:bg-sage-100 disabled:text-sage-600 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="setting-weight-verification"
+                className="block text-xs font-semibold text-sage-800"
+              >
+                Verified Approval (%)
+              </label>
+              <input
+                id="setting-weight-verification"
+                type="number"
+                min={0}
+                max={100}
+                value={verificationWeight}
+                onChange={(e) => setVerificationWeight(e.target.value)}
+                disabled={!scoringEnabled}
+                className="mt-1.5 h-10 w-full rounded-lg border border-sage-500 bg-white px-3 font-mono text-sm tabular-nums text-sage-900 disabled:bg-sage-100 disabled:text-sage-600 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="setting-weight-early"
+                className="block text-xs font-semibold text-sage-800"
+              >
+                Early Completion (%)
+              </label>
+              <input
+                id="setting-weight-early"
+                type="number"
+                min={0}
+                max={100}
+                value={earlyWeight}
+                onChange={(e) => setEarlyWeight(e.target.value)}
+                disabled={!scoringEnabled}
+                className="mt-1.5 h-10 w-full rounded-lg border border-sage-500 bg-white px-3 font-mono text-sm tabular-nums text-sage-900 disabled:bg-sage-100 disabled:text-sage-600 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
+              />
+            </div>
+          </div>
+          {errors.scoringWeights && (
+            <p role="alert" className="mt-2 text-xs font-medium text-status-danger">
+              {errors.scoringWeights}
+            </p>
+          )}
+
+          <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="setting-penalty-overdue"
+                className="block text-xs font-semibold text-sage-800"
+              >
+                Overdue Penalty (pts / task)
+              </label>
+              <input
+                id="setting-penalty-overdue"
+                type="number"
+                min={0}
+                max={25}
+                value={overduePenalty}
+                onChange={(e) => setOverduePenalty(e.target.value)}
+                disabled={!scoringEnabled}
+                className="mt-1.5 h-10 w-full rounded-lg border border-sage-500 bg-white px-3 font-mono text-sm tabular-nums text-sage-900 disabled:bg-sage-100 disabled:text-sage-600 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="setting-penalty-rework"
+                className="block text-xs font-semibold text-sage-800"
+              >
+                Returned / Rework Penalty (pts / task)
+              </label>
+              <input
+                id="setting-penalty-rework"
+                type="number"
+                min={0}
+                max={25}
+                value={reworkPenalty}
+                onChange={(e) => setReworkPenalty(e.target.value)}
+                disabled={!scoringEnabled}
+                className="mt-1.5 h-10 w-full rounded-lg border border-sage-500 bg-white px-3 font-mono text-sm tabular-nums text-sage-900 disabled:bg-sage-100 disabled:text-sage-600 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
+              />
+            </div>
+          </div>
+          {errors.scoringPenalties && (
+            <p role="alert" className="mt-2 text-xs font-medium text-status-danger">
+              {errors.scoringPenalties}
+            </p>
+          )}
+          <p className="mt-3 text-[11px] text-sage-700">
+            Formula: (Completion × {completionWeight}% + On-Time × {onTimeWeight}% + Verified ×{' '}
+            {verificationWeight}% + Early × {earlyWeight}%) − ({overduePenalty} × Overdue +{' '}
+            {reworkPenalty} × Returned), clamped to 0–100.
+          </p>
         </Surface>
 
         <div className="flex items-center justify-end gap-2">

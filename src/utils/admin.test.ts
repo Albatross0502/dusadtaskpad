@@ -4,6 +4,7 @@ import { createDemoDataset } from '../data/demoDataset';
 import {
   appendAdminAuditEvent,
   countEnabledPermissions,
+  getDefaultPerformanceScoring,
   getDefaultPermissionMatrix,
   getDefaultPermissionPolicy,
   getDefaultSystemSettings,
@@ -13,6 +14,7 @@ import {
   PERMISSION_DEFINITIONS,
   PERMISSION_SCOPE_OPTIONS,
   sanitizePermissionPolicy,
+  sanitizeSystemSettings,
   toggleMatrixPermission,
   validateSystemSettings,
 } from './admin';
@@ -47,6 +49,7 @@ test('validates system settings bounds cleanly', () => {
     dueSoonWarningDays: defaults.dueSoonWarningDays,
     requireReturnReason: defaults.requireReturnReason,
     allowMultiLevelApproval: defaults.allowMultiLevelApproval,
+    performanceScoring: defaults.performanceScoring,
   });
   assert.deepEqual(validErrors, {});
 
@@ -59,6 +62,7 @@ test('validates system settings bounds cleanly', () => {
     dueSoonWarningDays: 0,
     requireReturnReason: true,
     allowMultiLevelApproval: true,
+    performanceScoring: defaults.performanceScoring,
   });
   assert.ok(badErrors.companyName);
   assert.ok(badErrors.appTitle);
@@ -120,3 +124,94 @@ test('Phase 6: permission scopes cover all 6 levels and sanitizePermissionPolicy
   assert.equal(hasRolePermission('director', 'manage_organisation', matrix), true);
   assert.equal(hasRolePermission('employee', 'manage_organisation', matrix), false);
 });
+
+test('validates and sanitizes configurable performance scoring weights and penalties', () => {
+  const defaults = getDefaultPerformanceScoring();
+  assert.equal(defaults.enabled, true);
+  assert.equal(
+    defaults.completionWeight +
+      defaults.onTimeWeight +
+      defaults.verificationWeight +
+      defaults.earlyWeight,
+    100
+  );
+
+  const base = getDefaultSystemSettings();
+  assert.deepEqual(
+    validateSystemSettings({
+      ...base,
+      performanceScoring: {
+        enabled: true,
+        completionWeight: 50,
+        onTimeWeight: 30,
+        verificationWeight: 10,
+        earlyWeight: 10,
+        overduePenalty: 4,
+        reworkPenalty: 2,
+      },
+    }),
+    {}
+  );
+
+  const badSum = validateSystemSettings({
+    ...base,
+    performanceScoring: {
+      ...defaults,
+      completionWeight: 60,
+    },
+  });
+  assert.match(badSum.scoringWeights ?? '', /100%/);
+
+  const badPenalty = validateSystemSettings({
+    ...base,
+    performanceScoring: {
+      ...defaults,
+      overduePenalty: 30,
+    },
+  });
+  assert.ok(badPenalty.scoringPenalties);
+
+  const badRange = validateSystemSettings({
+    ...base,
+    performanceScoring: {
+      ...defaults,
+      earlyWeight: -5,
+    },
+  });
+  assert.ok(badRange.scoringWeights);
+
+  // sanitizeSystemSettings falls back to default weights when sum != 100 or missing
+  const missing = sanitizeSystemSettings({ companyName: 'Dusad' });
+  assert.deepEqual(missing.performanceScoring, defaults);
+
+  const validSaved = sanitizeSystemSettings({
+    performanceScoring: {
+      enabled: false,
+      completionWeight: 50,
+      onTimeWeight: 25,
+      verificationWeight: 15,
+      earlyWeight: 10,
+      overduePenalty: 6,
+      reworkPenalty: 1,
+    },
+  });
+  assert.equal(validSaved.performanceScoring?.enabled, false);
+  assert.equal(validSaved.performanceScoring?.completionWeight, 50);
+  assert.equal(validSaved.performanceScoring?.overduePenalty, 6);
+
+  const invalidSumSaved = sanitizeSystemSettings({
+    performanceScoring: {
+      enabled: true,
+      completionWeight: 50,
+      onTimeWeight: 50,
+      verificationWeight: 20,
+      earlyWeight: 10,
+      overduePenalty: 99,
+      reworkPenalty: 2,
+    },
+  });
+  assert.equal(invalidSumSaved.performanceScoring?.completionWeight, defaults.completionWeight);
+  assert.equal(invalidSumSaved.performanceScoring?.overduePenalty, defaults.overduePenalty);
+  assert.equal(invalidSumSaved.performanceScoring?.reworkPenalty, 2);
+});
+

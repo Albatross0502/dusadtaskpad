@@ -3384,6 +3384,7 @@ export default function App() {
           actorId={activeActorId}
           actorName={activeEmployee?.name ?? currentUser.name}
           todayIso={todayIso}
+          scoringConfig={systemSettings.performanceScoring}
           onNavigate={handleNavigate}
           onViewTask={handleViewTask}
         />

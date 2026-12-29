@@ -38,6 +38,16 @@ export interface PermissionDefinition {
 
 export type PermissionMatrix = Record<UserRole, Record<PermissionKey, boolean>>;
 
+export interface PerformanceScoringConfig {
+  enabled: boolean;
+  completionWeight: number;
+  onTimeWeight: number;
+  verificationWeight: number;
+  earlyWeight: number;
+  overduePenalty: number;
+  reworkPenalty: number;
+}
+
 export interface SystemSettings {
   companyName: string;
   appTitle: string;
@@ -47,6 +57,7 @@ export interface SystemSettings {
   dueSoonWarningDays: number;
   requireReturnReason: boolean;
   allowMultiLevelApproval: boolean;
+  performanceScoring: PerformanceScoringConfig;
   updatedAt: string;
   updatedBy: string;
 }
@@ -331,6 +342,18 @@ export function savePermissionMatrix(matrix: PermissionMatrix): boolean {
   }
 }
 
+export function getDefaultPerformanceScoring(): PerformanceScoringConfig {
+  return {
+    enabled: true,
+    completionWeight: 40,
+    onTimeWeight: 35,
+    verificationWeight: 15,
+    earlyWeight: 10,
+    overduePenalty: 5,
+    reworkPenalty: 3,
+  };
+}
+
 export function getDefaultSystemSettings(): SystemSettings {
   return {
     companyName: COMPANY_NAME,
@@ -341,6 +364,7 @@ export function getDefaultSystemSettings(): SystemSettings {
     dueSoonWarningDays: 2,
     requireReturnReason: true,
     allowMultiLevelApproval: true,
+    performanceScoring: getDefaultPerformanceScoring(),
     updatedAt: 'Default Seed',
     updatedBy: 'System',
   };
@@ -351,6 +375,8 @@ export interface SystemSettingsErrors {
   appTitle?: string;
   defaultTaskDueTime?: string;
   dueSoonWarningDays?: string;
+  scoringWeights?: string;
+  scoringPenalties?: string;
 }
 
 export function validateSystemSettings(
@@ -372,6 +398,27 @@ export function validateSystemSettings(
     input.dueSoonWarningDays > 14
   ) {
     errors.dueSoonWarningDays = 'Warning window must be between 1 and 14 days.';
+  }
+  const s = input.performanceScoring;
+  if (s) {
+    const weights = [s.completionWeight, s.onTimeWeight, s.verificationWeight, s.earlyWeight];
+    const invalidWeight = weights.some((w) => !Number.isFinite(w) || w < 0 || w > 100);
+    const weightSum = Math.round(weights.reduce((acc, w) => acc + w, 0) * 100) / 100;
+    if (invalidWeight) {
+      errors.scoringWeights = 'Each weight must be between 0% and 100%.';
+    } else if (weightSum !== 100) {
+      errors.scoringWeights = `Positive scoring weights must total 100% (currently ${weightSum}%).`;
+    }
+    if (
+      !Number.isFinite(s.overduePenalty) ||
+      s.overduePenalty < 0 ||
+      s.overduePenalty > 25 ||
+      !Number.isFinite(s.reworkPenalty) ||
+      s.reworkPenalty < 0 ||
+      s.reworkPenalty > 25
+    ) {
+      errors.scoringPenalties = 'Penalty points must be between 0 and 25 per task.';
+    }
   }
   return errors;
 }
@@ -423,6 +470,7 @@ export function sanitizeSystemSettings(raw: unknown): SystemSettings {
       typeof parsed.allowMultiLevelApproval === 'boolean'
         ? parsed.allowMultiLevelApproval
         : defaults.allowMultiLevelApproval,
+    performanceScoring: sanitizePerformanceScoring(parsed.performanceScoring),
     updatedAt:
       typeof parsed.updatedAt === 'string' && parsed.updatedAt.trim()
         ? parsed.updatedAt
@@ -431,6 +479,38 @@ export function sanitizeSystemSettings(raw: unknown): SystemSettings {
       typeof parsed.updatedBy === 'string' && parsed.updatedBy.trim()
         ? parsed.updatedBy
         : defaults.updatedBy,
+  };
+}
+
+function sanitizePerformanceScoring(raw: unknown): PerformanceScoringConfig {
+  const defaults = getDefaultPerformanceScoring();
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return defaults;
+  }
+  const p = raw as Record<string, unknown>;
+  const validWeight = (val: unknown, fallback: number) =>
+    typeof val === 'number' && Number.isFinite(val) && val >= 0 && val <= 100
+      ? Math.round(val)
+      : fallback;
+  const validPenalty = (val: unknown, fallback: number) =>
+    typeof val === 'number' && Number.isFinite(val) && val >= 0 && val <= 25
+      ? Math.round(val)
+      : fallback;
+
+  const completionWeight = validWeight(p.completionWeight, defaults.completionWeight);
+  const onTimeWeight = validWeight(p.onTimeWeight, defaults.onTimeWeight);
+  const verificationWeight = validWeight(p.verificationWeight, defaults.verificationWeight);
+  const earlyWeight = validWeight(p.earlyWeight, defaults.earlyWeight);
+  const sum = completionWeight + onTimeWeight + verificationWeight + earlyWeight;
+
+  return {
+    enabled: typeof p.enabled === 'boolean' ? p.enabled : defaults.enabled,
+    completionWeight: sum === 100 ? completionWeight : defaults.completionWeight,
+    onTimeWeight: sum === 100 ? onTimeWeight : defaults.onTimeWeight,
+    verificationWeight: sum === 100 ? verificationWeight : defaults.verificationWeight,
+    earlyWeight: sum === 100 ? earlyWeight : defaults.earlyWeight,
+    overduePenalty: validPenalty(p.overduePenalty, defaults.overduePenalty),
+    reworkPenalty: validPenalty(p.reworkPenalty, defaults.reworkPenalty),
   };
 }
 

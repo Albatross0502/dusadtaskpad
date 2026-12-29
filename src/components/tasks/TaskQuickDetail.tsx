@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowLeft, Pencil, Trash2 } from 'lucide-react';
+import { Archive, ArrowLeft, Pencil } from 'lucide-react';
 import type { DemoDataset, TaskRecord } from '../../types/domain';
 import { isTaskOverdue } from '../../utils/dashboard';
 import { Button } from '../ui/Button';
@@ -13,7 +13,7 @@ interface TaskQuickDetailProps {
   todayIso: string;
   onBack: () => void;
   onEdit: (task: TaskRecord) => void;
-  onDelete: (task: TaskRecord) => void;
+  onDelete: (task: TaskRecord, reason?: string) => void;
 }
 
 export function TaskQuickDetail({
@@ -25,6 +25,7 @@ export function TaskQuickDetail({
   onDelete,
 }: TaskQuickDetailProps) {
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [archiveReason, setArchiveReason] = useState('');
 
   if (!task) {
     return (
@@ -67,10 +68,13 @@ export function TaskQuickDetail({
           <Button
             variant="danger"
             size="sm"
-            icon={<Trash2 className="h-3.5 w-3.5" aria-hidden="true" />}
-            onClick={() => setConfirmOpen(true)}
+            icon={<Archive className="h-3.5 w-3.5" aria-hidden="true" />}
+            onClick={() => {
+              setArchiveReason('');
+              setConfirmOpen(true);
+            }}
           >
-            Delete
+            Cancel / Archive
           </Button>
         </div>
       </div>
@@ -193,31 +197,44 @@ export function TaskQuickDetail({
 
       <Modal
         open={confirmOpen}
-        title={`Delete Task ${task.id}?`}
+        title={`Cancel / Archive ${task.id}?`}
         onClose={() => setConfirmOpen(false)}
         maxWidthClass="max-w-md"
         footer={
           <>
             <Button variant="secondary" size="sm" onClick={() => setConfirmOpen(false)}>
-              Cancel
+              Keep Task
             </Button>
             <Button
               variant="danger"
               size="sm"
               onClick={() => {
                 setConfirmOpen(false);
-                onDelete(task);
+                onDelete(task, archiveReason.trim() || undefined);
+                setArchiveReason('');
               }}
             >
-              Confirm Delete
+              Confirm Archive
             </Button>
           </>
         }
       >
         <p className="text-sm text-sage-800">
-          Remove <span className="font-medium text-sage-900">&ldquo;{task.title}&rdquo;</span>{' '}
-          from your local browser demonstration records? This cannot be undone.
+          Archive <span className="font-medium text-sage-900">&ldquo;{task.title}&rdquo;</span> as{' '}
+          <strong className="text-sage-900">Closed But Incomplete</strong>. History and activity
+          records remain preserved.
         </p>
+        <label htmlFor="quick-detail-archive-reason" className="mt-4 block text-xs font-semibold text-sage-800">
+          Reason (optional)
+        </label>
+        <textarea
+          id="quick-detail-archive-reason"
+          rows={3}
+          value={archiveReason}
+          onChange={(e) => setArchiveReason(e.target.value)}
+          placeholder="Explain why this task is being cancelled or archived..."
+          className="mt-1.5 w-full rounded-lg border border-sage-500 px-3 py-2 text-sm text-sage-900 placeholder:text-sage-700/75 focus:border-brand-green focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none"
+        />
       </Modal>
     </div>
   );
