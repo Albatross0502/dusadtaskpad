@@ -23,12 +23,14 @@ import {
   TASK_BOARD_COLUMNS,
   buildBoardSwimlanes,
   computeBoardAutoScrollDelta,
+  computeTaskProgressRing,
   evaluateBoardDrop,
   getBoardTransitionAction,
   getValidBoardDestinations,
   parseBoardSwimlaneMode,
   requiresBoardTransitionReason,
   type BoardSwimlaneMode,
+  type ProgressRingTone,
 } from '../../utils/planning';
 import { canPerformWorkflowAction, type TaskWorkflowAction } from '../../utils/taskWorkspace';
 import { Button } from '../ui/Button';
@@ -70,6 +72,24 @@ const PRIORITY_LANE_TEXT: Record<TaskPriority, string> = {
   High: 'text-status-danger',
   Medium: 'text-[#9E470A]',
   Low: 'text-dusad-green-700',
+};
+
+const PROGRESS_RING_STROKE: Record<ProgressRingTone, string> = {
+  complete: 'stroke-brand-green',
+  danger: 'stroke-status-danger',
+  review: 'stroke-dusad-warm-500',
+  active: 'stroke-brand-lime',
+  hold: 'stroke-sage-700/75',
+  neutral: 'stroke-brand-green/60',
+};
+
+const PROGRESS_RING_TEXT: Record<ProgressRingTone, string> = {
+  complete: 'text-dusad-green-700',
+  danger: 'text-status-danger',
+  review: 'text-[#9E470A]',
+  active: 'text-dusad-green-700',
+  hold: 'text-sage-700',
+  neutral: 'text-sage-700',
 };
 
 function readInitialSwimlaneMode(): BoardSwimlaneMode {
@@ -370,6 +390,16 @@ export function StatusBoardView({
   function renderTaskCard(task: TaskRecord, laneKey?: string, enableDrag = true) {
     const overdue = isTaskOverdue(task, todayIso);
     const closedInc = isClosedIncompleteTask(task);
+    const ringSize = enableDrag ? 38 : 42;
+    const ring = computeTaskProgressRing({
+      progressPercent: task.progressPercent,
+      status: task.status,
+      overdue,
+      closedIncomplete: closedInc,
+      size: ringSize,
+      strokeWidth: enableDrag ? 3.5 : 4,
+    });
+    const statusLabel = getTaskStatusLabel(language, task.status);
     const validTargets = getValidBoardDestinations(task.status).filter((dest) => {
       const action = getBoardTransitionAction(task.status, dest);
       return (
@@ -430,20 +460,77 @@ export function StatusBoardView({
         >
           {task.title}
         </button>
-        <p className="mt-1.5 truncate text-[11px] text-sage-700">
-          {empName.get(task.assigneeId) ?? 'Unassigned'}
-        </p>
-        <p
-          className={`mt-0.5 font-mono text-[10px] tabular-nums ${
-            closedInc || overdue ? 'font-semibold text-status-danger' : 'text-sage-700/80'
-          }`}
-        >
-          {closedInc
-            ? getTaskStatusLabel(language, 'Closed But Incomplete')
-            : `${t('board.duePrefix', { date: task.dueDate })}${
-                overdue ? ` · ${t('board.overdueSuffix')}` : ''
+
+        <div className="mt-2 flex items-center justify-between gap-2">
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-[11px] text-sage-700">
+              {empName.get(task.assigneeId) ?? 'Unassigned'}
+            </p>
+            <p
+              className={`mt-0.5 font-mono text-[10px] leading-tight tabular-nums ${
+                closedInc || overdue ? 'font-semibold text-status-danger' : 'text-sage-700/80'
               }`}
-        </p>
+            >
+              {closedInc ? (
+                getTaskStatusLabel(language, 'Closed But Incomplete')
+              ) : (
+                <>
+                  <span className="block">{t('board.duePrefix', { date: task.dueDate })}</span>
+                  {overdue && <span className="block">{t('board.overdueSuffix')}</span>}
+                </>
+              )}
+            </p>
+          </div>
+
+          <div
+            role="progressbar"
+            aria-valuenow={ring.percent}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-label={`${task.id} progress: ${ring.percent}% (${statusLabel})`}
+            title={`${ring.percent}% · ${statusLabel}`}
+            data-testid={`task-progress-ring-${task.id}`}
+            data-ring-tone={ring.tone}
+            className="relative flex shrink-0 items-center justify-center"
+            style={{ width: ring.size, height: ring.size }}
+          >
+            <svg
+              width={ring.size}
+              height={ring.size}
+              viewBox={`0 0 ${ring.size} ${ring.size}`}
+              className="block"
+              aria-hidden="true"
+            >
+              <circle
+                cx={ring.center}
+                cy={ring.center}
+                r={ring.radius}
+                fill="none"
+                strokeWidth={ring.strokeWidth}
+                className="stroke-sage-300 dark:stroke-sage-500/40"
+              />
+              {ring.percent > 0 && (
+                <circle
+                  cx={ring.center}
+                  cy={ring.center}
+                  r={ring.radius}
+                  fill="none"
+                  strokeWidth={ring.strokeWidth}
+                  strokeLinecap="round"
+                  strokeDasharray={ring.circumference}
+                  strokeDashoffset={ring.dashOffset}
+                  transform={`rotate(-90 ${ring.center} ${ring.center})`}
+                  className={`${PROGRESS_RING_STROKE[ring.tone]} transition-[stroke-dashoffset] duration-300 ease-out`}
+                />
+              )}
+            </svg>
+            <span
+              className={`pointer-events-none absolute font-mono text-[9px] font-bold leading-none tabular-nums ${PROGRESS_RING_TEXT[ring.tone]}`}
+            >
+              {ring.percent}%
+            </span>
+          </div>
+        </div>
 
         {validTargets.length > 0 && (
           <select

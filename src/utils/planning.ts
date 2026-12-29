@@ -558,6 +558,68 @@ export function buildBoardSwimlanes(params: {
   return orderedLanes;
 }
 
+export type ProgressRingTone = 'complete' | 'danger' | 'review' | 'active' | 'hold' | 'neutral';
+
+export interface TaskProgressRingState {
+  percent: number;
+  tone: ProgressRingTone;
+  size: number;
+  strokeWidth: number;
+  center: number;
+  radius: number;
+  circumference: number;
+  dashOffset: number;
+}
+
+/**
+ * Clamps task progress, maps status/risk conditions to a semantic visual tone,
+ * and computes SVG stroke geometry for the Status Board circular progress ring.
+ */
+export function computeTaskProgressRing(params: {
+  progressPercent: number;
+  status: TaskStatus;
+  overdue: boolean;
+  closedIncomplete: boolean;
+  size?: number;
+  strokeWidth?: number;
+}): TaskProgressRingState {
+  const size = Math.max(16, params.size ?? 38);
+  const strokeWidth = Math.max(1.5, Math.min(size / 3, params.strokeWidth ?? 3.5));
+  const rawPercent = Number.isFinite(params.progressPercent) ? params.progressPercent : 0;
+  const normalized =
+    params.status === 'Completed' && !params.closedIncomplete ? 100 : rawPercent;
+  const percent = Math.max(0, Math.min(100, Math.round(normalized)));
+
+  let tone: ProgressRingTone = 'neutral';
+  if (params.closedIncomplete || params.overdue || params.status === 'Changes Requested') {
+    tone = 'danger';
+  } else if (params.status === 'Completed') {
+    tone = 'complete';
+  } else if (params.status === 'Under Review') {
+    tone = 'review';
+  } else if (params.status === 'In Progress') {
+    tone = 'active';
+  } else if (params.status === 'On Hold') {
+    tone = 'hold';
+  }
+
+  const center = size / 2;
+  const radius = (size - strokeWidth) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const dashOffset = circumference * (1 - percent / 100);
+
+  return {
+    percent,
+    tone,
+    size,
+    strokeWidth,
+    center,
+    radius,
+    circumference,
+    dashOffset,
+  };
+}
+
 /* -------------------------------------------------------------------------- */
 /* Phase 7 — Schedule Previews & Reusable Task Template Library (B-05)        */
 /* -------------------------------------------------------------------------- */

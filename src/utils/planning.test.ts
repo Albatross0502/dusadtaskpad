@@ -8,6 +8,7 @@ import {
   buildCalendarMonthGrid,
   buildTaskFormInputFromTemplate,
   computeBoardAutoScrollDelta,
+  computeTaskProgressRing,
   evaluateBoardDrop,
   generateNextTaskTemplateId,
   generateTaskFromReusableTemplate,
@@ -491,3 +492,98 @@ test('buildBoardSwimlanes groups tasks by none, priority order, and department o
     []
   );
 });
+
+test('computeTaskProgressRing clamps values, overrides Completed to 100, maps tones, and computes SVG geometry', () => {
+  // Normal In Progress
+  const inProg = computeTaskProgressRing({
+    progressPercent: 65.4,
+    status: 'In Progress',
+    overdue: false,
+    closedIncomplete: false,
+    size: 40,
+    strokeWidth: 4,
+  });
+  assert.equal(inProg.percent, 65);
+  assert.equal(inProg.tone, 'active');
+  assert.equal(inProg.radius, 18);
+  assert.equal(inProg.center, 20);
+  assert.ok(Math.abs(inProg.dashOffset - inProg.circumference * 0.35) < 0.001);
+
+  // Overdue takes danger precedence over In Progress
+  const overdueRing = computeTaskProgressRing({
+    progressPercent: 45,
+    status: 'In Progress',
+    overdue: true,
+    closedIncomplete: false,
+  });
+  assert.equal(overdueRing.tone, 'danger');
+
+  // Completed forces 100% and complete tone (dashOffset == 0)
+  const completedRing = computeTaskProgressRing({
+    progressPercent: 80,
+    status: 'Completed',
+    overdue: false,
+    closedIncomplete: false,
+  });
+  assert.equal(completedRing.percent, 100);
+  assert.equal(completedRing.tone, 'complete');
+  assert.ok(Math.abs(completedRing.dashOffset) < 0.0001);
+
+  // Closed But Incomplete stays danger and keeps original percent clamped
+  const closedRing = computeTaskProgressRing({
+    progressPercent: 140,
+    status: 'Closed But Incomplete',
+    overdue: false,
+    closedIncomplete: true,
+  });
+  assert.equal(closedRing.percent, 100);
+  assert.equal(closedRing.tone, 'danger');
+
+  // Under Review / On Hold / Changes Requested / Neutral tones + invalid numbers
+  assert.equal(
+    computeTaskProgressRing({
+      progressPercent: Number.NaN,
+      status: 'Under Review',
+      overdue: false,
+      closedIncomplete: false,
+    }).percent,
+    0
+  );
+  assert.equal(
+    computeTaskProgressRing({
+      progressPercent: 75,
+      status: 'Under Review',
+      overdue: false,
+      closedIncomplete: false,
+    }).tone,
+    'review'
+  );
+  assert.equal(
+    computeTaskProgressRing({
+      progressPercent: -15,
+      status: 'Assigned',
+      overdue: false,
+      closedIncomplete: false,
+    }).percent,
+    0
+  );
+  assert.equal(
+    computeTaskProgressRing({
+      progressPercent: 30,
+      status: 'On Hold',
+      overdue: false,
+      closedIncomplete: false,
+    }).tone,
+    'hold'
+  );
+  assert.equal(
+    computeTaskProgressRing({
+      progressPercent: 50,
+      status: 'Changes Requested',
+      overdue: false,
+      closedIncomplete: false,
+    }).tone,
+    'danger'
+  );
+});
+
