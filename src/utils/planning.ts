@@ -9,7 +9,7 @@ import type {
   TaskTemplateRecord,
   UserRole,
 } from '../types/domain';
-import { isValidIsoDate } from './dashboard';
+import { isTaskOverdue, isValidIsoDate } from './dashboard';
 import { generateNextTaskNumber, type TaskFormInput } from './tasks';
 import {
   canPerformWorkflowAction,
@@ -439,6 +439,123 @@ export function computeBoardAutoScrollDelta(params: {
     return Math.ceil(ratio * maxSpeed);
   }
   return 0;
+}
+
+export type BoardSwimlaneMode = 'none' | 'department' | 'priority';
+
+export interface BoardSwimlane {
+  key: string;
+  label: string;
+  tasks: TaskRecord[];
+  overdueCount: number;
+  departmentId?: string;
+  priority?: TaskPriority;
+}
+
+export const BOARD_SWIMLANE_STORAGE_KEY = 'dusad_board_swimlane_mode';
+
+const PRIORITY_LANE_ORDER: TaskPriority[] = ['High', 'Medium', 'Low'];
+
+export function parseBoardSwimlaneMode(raw: string | null | undefined): BoardSwimlaneMode {
+  if (raw === 'department' || raw === 'priority') {
+    return raw;
+  }
+  return 'none';
+}
+
+/**
+ * Groups filtered status-board tasks into horizontal swimlanes by department
+ * or priority while preserving department display order and High -> Medium -> Low
+ * priority ordering.
+ */
+export function buildBoardSwimlanes(params: {
+  tasks: TaskRecord[];
+  mode: BoardSwimlaneMode;
+  departments: Array<{ id: string; name: string }>;
+  todayIso: string;
+  priorityLabel?: (priority: TaskPriority) => string;
+  unassignedLabel?: string;
+}): BoardSwimlane[] {
+  const { tasks, mode, departments, todayIso, priorityLabel, unassignedLabel = 'Other / Unassigned' } = params;
+
+  const countOverdue = (items: TaskRecord[]) =>
+    items.reduce((total, task) => total + (isTaskOverdue(task, todayIso) ? 1 : 0), 0);
+
+  if (mode === 'none') {
+    return [
+      {
+        key: 'all',
+        label: '',
+        tasks,
+        overdueCount: countOverdue(tasks),
+      },
+    ];
+  }
+
+  if (mode === 'priority') {
+    const buckets = new Map<TaskPriority, TaskRecord[]>();
+    for (const p of PRIORITY_LANE_ORDER) {
+      buckets.set(p, []);
+    }
+    for (const task of tasks) {
+      const list = buckets.get(task.priority) ?? buckets.get('Medium')!;
+      list.push(task);
+    }
+    return PRIORITY_LANE_ORDER.map((priority) => {
+      const laneTasks = buckets.get(priority) ?? [];
+      return {
+        key: `priority-${priority}`,
+        label: priorityLabel ? priorityLabel(priority) : priority,
+        tasks: laneTasks,
+        overdueCount: countOverdue(laneTasks),
+        priority,
+      };
+    }).filter((lane) => lane.tasks.length > 0);
+  }
+
+  // mode === 'department'
+  const deptOrder = new Map<string, number>();
+  const deptNames = new Map<string, string>();
+  departments.forEach((dept, index) => {
+    deptOrder.set(dept.id, index);
+    deptNames.set(dept.id, dept.name);
+  });
+
+  const buckets = new Map<string, TaskRecord[]>();
+  const unknownTasks: TaskRecord[] = [];
+  for (const task of tasks) {
+    if (task.departmentId && deptNames.has(task.departmentId)) {
+      const list = buckets.get(task.departmentId);
+      if (list) {
+        list.push(task);
+      } else {
+        buckets.set(task.departmentId, [task]);
+      }
+    } else {
+      unknownTasks.push(task);
+    }
+  }
+
+  const orderedLanes: BoardSwimlane[] = Array.from(buckets.entries())
+    .sort(([aId], [bId]) => (deptOrder.get(aId) ?? 0) - (deptOrder.get(bId) ?? 0))
+    .map(([deptId, laneTasks]) => ({
+      key: `dept-${deptId}`,
+      label: deptNames.get(deptId) ?? deptId,
+      tasks: laneTasks,
+      overdueCount: countOverdue(laneTasks),
+      departmentId: deptId,
+    }));
+
+  if (unknownTasks.length > 0) {
+    orderedLanes.push({
+      key: 'dept-unassigned',
+      label: unassignedLabel,
+      tasks: unknownTasks,
+      overdueCount: countOverdue(unknownTasks),
+    });
+  }
+
+  return orderedLanes;
 }
 
 /* -------------------------------------------------------------------------- */

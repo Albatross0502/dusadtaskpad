@@ -1216,7 +1216,18 @@
     "dropRejectedInvalid": "{id} cannot move directly from {from} to {to}.",
     "dropRejectedPermission": "Your role ({role}) cannot move {id} to {to}.",
     "dragCardAria": "Drag {id}: {title}",
-    "dismissNotice": "Dismiss"
+    "dismissNotice": "Dismiss",
+    "groupBy": "Swimlanes",
+    "swimlaneNone": "None",
+    "swimlaneDepartment": "Department",
+    "swimlanePriority": "Priority",
+    "expandAll": "Expand all",
+    "collapseAll": "Collapse all",
+    "laneTaskCount": "{count} tasks",
+    "laneTaskCountOne": "1 task",
+    "laneOverdueCount": "{count} overdue",
+    "laneUnassigned": "Other / Unassigned",
+    "emptyBoard": "No tasks match the current filters."
   },
   "comm": {
     "subNav": {

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { BarChart3, CalendarDays, Download, FileSpreadsheet, Info, Printer, Search } from 'lucide-react';
+import { BarChart3, CalendarDays, Download, FileSpreadsheet, FileText, Info, Printer, Search } from 'lucide-react';
 import { APP_NAME, COMPANY_NAME } from '../../constants/foundation';
 import { useLanguage } from '../../contexts/LanguageContext';
 import type { CustomDateSelection, DemoDataset, TaskRecord, UserRole } from '../../types/domain';
@@ -72,6 +72,8 @@ export function PerformanceView({
     'completion_desc'
   );
   const [viewMode, setViewMode] = useState<'metrics' | 'daily'>('metrics');
+  const [exportingPdf, setExportingPdf] = useState(false);
+  const [pdfError, setPdfError] = useState<string | null>(null);
 
   const activePeriodLabel =
     dateWindow === 'custom'
@@ -283,6 +285,123 @@ export function PerformanceView({
     downloadXlsxWorkbook(`dusad-${suffix}-performance-${todayIso}.xlsx`, sheets);
   }
 
+  async function handleExportPdf() {
+    if (exportingPdf) return;
+    setPdfError(null);
+    setExportingPdf(true);
+    try {
+      const { downloadExecutiveReportPdf } = await import('../../utils/reportsPdfExport');
+      const sheet = buildExportSheet();
+      const suffix = routeId.replace('perf-', '');
+      const filterParts: string[] = [`Period: ${activePeriodLabel}`];
+      if (effectiveDepartmentId !== 'all') {
+        const deptName = dataset.departments.find((d) => d.id === effectiveDepartmentId)?.name ?? effectiveDepartmentId;
+        filterParts.push(`Department: ${deptName}`);
+      }
+      if (query.trim()) {
+        filterParts.push(`Search: "${query.trim()}"`);
+      }
+
+      let kpis: Array<{ label: string; value: string; sub?: string; tone?: 'default' | 'green' | 'warning' | 'danger' }> = [];
+      let badgeText = '';
+      let rightAlignCols: number[] = [];
+
+      if (routeId === 'perf-my') {
+        badgeText = actorName;
+        rightAlignCols = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
+        kpis = [
+          { label: 'Total Tasks', value: String(myMetrics.total), sub: `${myMetrics.open} open` },
+          { label: 'Completed', value: String(myMetrics.completed), sub: `${myMetrics.verifiedApproved} verified`, tone: 'green' },
+          { label: 'Completion Rate', value: `${myMetrics.completionRate}%`, sub: `${myMetrics.onTimeRate}% on-time`, tone: 'green' },
+          { label: 'Overdue', value: String(myMetrics.overdue), sub: `${myMetrics.returned} returned`, tone: myMetrics.overdue > 0 ? 'danger' : 'default' },
+          { label: 'Early / Not Checked', value: `${myMetrics.earlyCompleted} / ${myMetrics.notChecked}`, tone: 'warning' },
+          { label: 'Closed Incomplete', value: String(myMetrics.rejectedIncomplete), tone: myMetrics.rejectedIncomplete > 0 ? 'warning' : 'default' },
+        ];
+      } else if (routeId === 'perf-employee') {
+        badgeText = `${employeeRows.length} EMPLOYEES`;
+        rightAlignCols = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14];
+        const totalAssigned = employeeRows.reduce((s, r) => s + r.metrics.total, 0);
+        const totalCompleted = employeeRows.reduce((s, r) => s + r.metrics.completed, 0);
+        const totalOverdue = employeeRows.reduce((s, r) => s + r.metrics.overdue, 0);
+        const avgRate = employeeRows.length > 0
+          ? Math.round(employeeRows.reduce((s, r) => s + r.metrics.completionRate, 0) / employeeRows.length)
+          : 0;
+        kpis = [
+          { label: 'Employees Shown', value: String(employeeRows.length) },
+          { label: 'Total Tasks', value: String(totalAssigned) },
+          { label: 'Completed', value: String(totalCompleted), tone: 'green' },
+          { label: 'Avg Completion', value: `${avgRate}%`, tone: 'green' },
+          { label: 'Overdue', value: String(totalOverdue), tone: totalOverdue > 0 ? 'danger' : 'default' },
+        ];
+      } else {
+        const deptList = routeId === 'perf-department' ? departmentRows : company.departments;
+        badgeText = `${deptList.length} DEPTS`;
+        rightAlignCols = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
+        const totalTasks = deptList.reduce((s, r) => s + r.metrics.total, 0);
+        const totalCompleted = deptList.reduce((s, r) => s + r.metrics.completed, 0);
+        const totalOverdue = deptList.reduce((s, r) => s + r.metrics.overdue, 0);
+        const totalVerified = deptList.reduce((s, r) => s + r.metrics.verifiedApproved, 0);
+        const completionPct = totalTasks > 0 ? Math.round((totalCompleted / totalTasks) * 100) : 0;
+        kpis = [
+          { label: 'Departments', value: String(deptList.length) },
+          { label: 'Total Tasks', value: String(totalTasks) },
+          { label: 'Completed', value: String(totalCompleted), sub: `${totalVerified} verified`, tone: 'green' },
+          { label: 'Completion Rate', value: `${completionPct}%`, tone: 'green' },
+          { label: 'Overdue', value: String(totalOverdue), tone: totalOverdue > 0 ? 'danger' : 'default' },
+        ];
+      }
+
+      const sections: Array<{
+        title: string;
+        headers: string[];
+        rows: Array<Array<string | number>>;
+        rightAlignCols: number[];
+      }> = [
+        {
+          title: sheet.name,
+          headers: sheet.headers,
+          rows: sheet.rows.map((row) =>
+            row.map((v) =>
+              v === null || v === undefined
+                ? ''
+                : typeof v === 'boolean'
+                  ? v
+                    ? 'Yes'
+                    : 'No'
+                  : v
+            )
+          ),
+          rightAlignCols,
+        },
+      ];
+
+      if (routeId === 'perf-company' && company.statusDistribution.length > 0) {
+        sections.push({
+          title: 'Workflow Status Distribution',
+          headers: ['Status', 'Count', 'Share %'],
+          rows: company.statusDistribution.map((s) => [s.label, s.count, `${s.sharePercent}%`]),
+          rightAlignCols: [1, 2],
+        });
+      }
+
+      downloadExecutiveReportPdf({
+        reportKey: `${suffix}-performance`,
+        title: t(`perf.titles.${routeId}`),
+        subtitle: t(`perf.subtitles.${routeId}`),
+        todayIso,
+        filterSummary: filterParts.join(' | '),
+        badgeText,
+        kpis,
+        sections,
+        filenameSuffix: filterParts.length > 1 || dateWindow !== 'all' ? 'filtered' : undefined,
+      });
+    } catch (err) {
+      setPdfError(err instanceof Error ? err.message : 'Failed to generate PDF document.');
+    } finally {
+      setExportingPdf(false);
+    }
+  }
+
   return (
     <div className="flex flex-col gap-5">
       {/* Print-only executive header */}
@@ -356,6 +475,17 @@ export function PerformanceView({
               <Button
                 variant="secondary"
                 size="sm"
+                loading={exportingPdf}
+                disabled={exportingPdf}
+                data-testid="perf-export-pdf-btn"
+                icon={<FileText className="h-3.5 w-3.5" aria-hidden="true" />}
+                onClick={handleExportPdf}
+              >
+                {exportingPdf ? t('tasks.list.exportPdfGenerating') : t('reports.exportPdfBtn')}
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
                 icon={<Printer className="h-3.5 w-3.5" aria-hidden="true" />}
                 onClick={() => window.print()}
               >
@@ -365,6 +495,22 @@ export function PerformanceView({
           )}
         </div>
       </div>
+
+      {pdfError && (
+        <div
+          role="alert"
+          className="no-print flex items-center justify-between gap-2 rounded-lg border border-status-danger/30 bg-status-danger/8 px-4 py-2.5 text-xs text-status-danger"
+        >
+          <span>{pdfError}</span>
+          <button
+            type="button"
+            onClick={() => setPdfError(null)}
+            className="font-semibold underline"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {/* Honest Provisional Notice */}
       <div

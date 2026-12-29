@@ -347,6 +347,50 @@ html[data-font-scale="large"] {
   font-size: 110%;
 }
 
+/* Comfortable mobile typography scale (< 640px) — keeps desktop/tablet unchanged */
+@media (max-width: 639px) {
+  body {
+    font-size: 0.9375rem;
+    line-height: 1.5;
+  }
+
+  .text-\[9px\] {
+    font-size: 0.6875rem;
+    line-height: 1.3;
+  }
+
+  .text-\[10px\] {
+    font-size: 0.75rem;
+    line-height: 1.38;
+  }
+
+  .text-\[11px\] {
+    font-size: 0.8125rem;
+    line-height: 1.42;
+  }
+
+  .text-xs {
+    font-size: 0.875rem;
+    line-height: 1.45;
+  }
+
+  .text-sm {
+    font-size: 0.9375rem;
+    line-height: 1.5;
+  }
+
+  .text-base {
+    font-size: 1.03125rem;
+    line-height: 1.55;
+  }
+
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea {
+    font-size: 0.9375rem;
+  }
+}
+
 html[data-reduced-motion="true"] *,
 html[data-reduced-motion="true"] *::before,
 html[data-reduced-motion="true"] *::after {

@@ -229,6 +229,12 @@ export function generateExecutiveReportPdf(params: ExecutiveReportPdfParams): js
       colStyles[cIdx] = { halign: 'right' };
     });
 
+    const colCount = section.headers.length;
+    const bodyFontSize = colCount >= 14 ? 6.4 : colCount >= 11 ? 6.8 : 7.4;
+    const headFontSize = colCount >= 14 ? 6.2 : colCount >= 11 ? 6.6 : 7.2;
+    const padX = colCount >= 14 ? 1.2 : colCount >= 11 ? 1.5 : 2;
+    const padY = colCount >= 14 ? 1.8 : 2.2;
+
     autoTable(doc, {
       startY: y,
       margin: { left: marginX, right: marginX, bottom: 14 },
@@ -241,11 +247,11 @@ export function generateExecutiveReportPdf(params: ExecutiveReportPdfParams): js
                 typeof cell === 'number' ? String(cell) : sanitizePdfText(String(cell ?? ''))
               )
             )
-          : [['No matching records in current scope.']],
+          : [[{ content: 'No matching records in current scope.', colSpan: Math.max(1, colCount) }]],
       styles: {
         font: 'helvetica',
-        fontSize: 7.4,
-        cellPadding: { top: 2.2, right: 2, bottom: 2.2, left: 2 },
+        fontSize: bodyFontSize,
+        cellPadding: { top: padY, right: padX, bottom: padY, left: padX },
         textColor: PDF_COLORS.textBody,
         lineColor: PDF_COLORS.sageBorder,
         lineWidth: 0.15,
@@ -256,8 +262,8 @@ export function generateExecutiveReportPdf(params: ExecutiveReportPdfParams): js
         fillColor: PDF_COLORS.deepPine,
         textColor: PDF_COLORS.white,
         fontStyle: 'bold',
-        fontSize: 7.2,
-        cellPadding: { top: 2.6, right: 2, bottom: 2.6, left: 2 },
+        fontSize: headFontSize,
+        cellPadding: { top: padY + 0.4, right: padX, bottom: padY + 0.4, left: padX },
       },
       alternateRowStyles: {
         fillColor: PDF_COLORS.sageBg,

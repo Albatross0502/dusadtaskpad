@@ -1216,7 +1216,18 @@
     "dropRejectedInvalid": "{id} को सीधे {from} से {to} में नहीं ले जाया जा सकता।",
     "dropRejectedPermission": "आपकी रोल ({role}) {id} को {to} में नहीं ले जा सकती।",
     "dragCardAria": "{id} ड्रैग करें: {title}",
-    "dismissNotice": "डिलीट करें"
+    "dismissNotice": "डिलीट करें",
+    "groupBy": "स्विमलेन",
+    "swimlaneNone": "कोई नहीं",
+    "swimlaneDepartment": "डिपार्टमेंट",
+    "swimlanePriority": "प्रायोरिटी",
+    "expandAll": "सभी खोलें",
+    "collapseAll": "सभी समेटें",
+    "laneTaskCount": "{count} टास्क",
+    "laneTaskCountOne": "1 टास्क",
+    "laneOverdueCount": "{count} लेट",
+    "laneUnassigned": "अन्य / असाइन नहीं",
+    "emptyBoard": "वर्तमान फ़िल्टर से कोई टास्क मेल नहीं खाता।"
   },
   "comm": {
     "subNav": {

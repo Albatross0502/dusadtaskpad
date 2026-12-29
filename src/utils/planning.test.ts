@@ -4,6 +4,7 @@ import { createDemoDataset } from '../data/demoDataset';
 import { toIsoDate } from './dashboard';
 import {
   advanceOccurrenceDate,
+  buildBoardSwimlanes,
   buildCalendarMonthGrid,
   buildTaskFormInputFromTemplate,
   computeBoardAutoScrollDelta,
@@ -16,6 +17,7 @@ import {
   getScheduleForDate,
   getTaskTemplatesList,
   getValidBoardDestinations,
+  parseBoardSwimlaneMode,
   previewNextOccurrences,
   requiresBoardTransitionReason,
   validateRecurringTemplateForm,
@@ -400,5 +402,92 @@ test('computeBoardAutoScrollDelta scrolls near edges and stays idle in center', 
       containerRight: 1100,
     }),
     0
+  );
+});
+
+test('parseBoardSwimlaneMode validates stored values and falls back to none', () => {
+  assert.equal(parseBoardSwimlaneMode('department'), 'department');
+  assert.equal(parseBoardSwimlaneMode('priority'), 'priority');
+  assert.equal(parseBoardSwimlaneMode('none'), 'none');
+  assert.equal(parseBoardSwimlaneMode('invalid'), 'none');
+  assert.equal(parseBoardSwimlaneMode(null), 'none');
+});
+
+test('buildBoardSwimlanes groups tasks by none, priority order, and department order with fallback and overdue counts', () => {
+  const ds = createDemoDataset(REF_DATE);
+  const sampleTasks = ds.tasks.slice(0, 6);
+
+  // None mode returns a single unlabelled lane with all tasks
+  const flat = buildBoardSwimlanes({
+    tasks: sampleTasks,
+    mode: 'none',
+    departments: ds.departments,
+    todayIso: TODAY,
+  });
+  assert.equal(flat.length, 1);
+  assert.equal(flat[0].key, 'all');
+  assert.equal(flat[0].tasks.length, sampleTasks.length);
+
+  // Priority mode orders High -> Medium -> Low and supports custom labels
+  const byPriority = buildBoardSwimlanes({
+    tasks: ds.tasks,
+    mode: 'priority',
+    departments: ds.departments,
+    todayIso: TODAY,
+    priorityLabel: (p) => `Priority: ${p}`,
+  });
+  const priorityOrder = ['High', 'Medium', 'Low'];
+  const returnedPriorities = byPriority.map((lane) => lane.priority);
+  assert.deepEqual(
+    returnedPriorities,
+    priorityOrder.filter((p) => ds.tasks.some((t) => t.priority === p))
+  );
+  assert.ok(byPriority.every((lane) => lane.label.startsWith('Priority: ')));
+  assert.equal(
+    byPriority.reduce((sum, lane) => sum + lane.tasks.length, 0),
+    ds.tasks.length
+  );
+
+  // Department mode follows department list order and routes unknown departments to fallback lane
+  const unknownTask = { ...ds.tasks[0], id: 'TSK-UNKNOWN', departmentId: 'dept-nonexistent' };
+  const byDept = buildBoardSwimlanes({
+    tasks: [...ds.tasks, unknownTask],
+    mode: 'department',
+    departments: ds.departments,
+    todayIso: TODAY,
+    unassignedLabel: 'Unassigned Dept',
+  });
+  const lastLane = byDept[byDept.length - 1];
+  assert.equal(lastLane.key, 'dept-unassigned');
+  assert.equal(lastLane.label, 'Unassigned Dept');
+  assert.equal(lastLane.tasks.length, 1);
+  const deptKeys = byDept.slice(0, -1).map((lane) => lane.departmentId);
+  const deptIndexes = deptKeys.map((id) => ds.departments.findIndex((d) => d.id === id));
+  for (let i = 1; i < deptIndexes.length; i++) {
+    assert.ok(deptIndexes[i] > deptIndexes[i - 1], 'Departments should preserve configured order');
+  }
+  assert.equal(
+    byDept.reduce((sum, lane) => sum + lane.tasks.length, 0),
+    ds.tasks.length + 1
+  );
+
+  // Empty task list yields no swimlanes in grouped modes
+  assert.deepEqual(
+    buildBoardSwimlanes({
+      tasks: [],
+      mode: 'department',
+      departments: ds.departments,
+      todayIso: TODAY,
+    }),
+    []
+  );
+  assert.deepEqual(
+    buildBoardSwimlanes({
+      tasks: [],
+      mode: 'priority',
+      departments: ds.departments,
+      todayIso: TODAY,
+    }),
+    []
   );
 });
