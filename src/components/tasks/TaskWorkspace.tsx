@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import {
   AlertTriangle,
+  Archive,
   ArrowLeft,
   ArrowRight,
   Check,
@@ -19,7 +20,6 @@ import {
   RotateCcw,
   Send,
   ShieldCheck,
-  Trash2,
   UserCheck,
   X,
   XCircle,
@@ -93,6 +93,7 @@ interface TaskWorkspaceProps {
   timestamp: string;
   canEdit?: boolean;
   canCreate?: boolean;
+  canDelete?: boolean;
   permissionMatrix?: PermissionMatrix;
   allowMultiLevelApproval?: boolean;
   requireReturnReason?: boolean;
@@ -100,7 +101,7 @@ interface TaskWorkspaceProps {
   onBack: () => void;
   onEdit: (task: TaskRecord) => void;
   onDuplicate?: (task: TaskRecord) => void;
-  onDelete: (task: TaskRecord) => void;
+  onDelete: (task: TaskRecord, reason?: string) => void;
   onWorkflowAction: (taskId: string, action: TaskWorkflowAction, note: string) => void;
   onUpdateProgress: (taskId: string, progressPercent: number) => void;
   onAddComment: (
@@ -172,6 +173,7 @@ export function TaskWorkspace({
   timestamp,
   canEdit = true,
   canCreate = true,
+  canDelete = true,
   permissionMatrix,
   allowMultiLevelApproval = true,
   requireReturnReason = true,
@@ -215,6 +217,7 @@ export function TaskWorkspace({
   const [actionNote, setActionNote] = useState('');
   const [actionError, setActionError] = useState<string | null>(null);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [archiveReason, setArchiveReason] = useState('');
 
   useEffect(() => {
     setProgressDraft(task?.progressPercent ?? 0);
@@ -475,14 +478,19 @@ export function TaskWorkspace({
               {t('tasks.workspace.duplicateTask')}
             </Button>
           )}
-          <Button
-            variant="danger"
-            size="sm"
-            icon={<Trash2 className="h-3.5 w-3.5" aria-hidden="true" />}
-            onClick={() => setConfirmDeleteOpen(true)}
-          >
-            {t('tasks.common.delete')}
-          </Button>
+          {canDelete && !task.archived && (
+            <Button
+              variant="orange"
+              size="sm"
+              icon={<Archive className="h-3.5 w-3.5" aria-hidden="true" />}
+              onClick={() => {
+                setArchiveReason('');
+                setConfirmDeleteOpen(true);
+              }}
+            >
+              {t('tasks.common.delete')}
+            </Button>
+          )}
         </div>
       </div>
 
@@ -510,6 +518,30 @@ export function TaskWorkspace({
                   </span>
                 )}
               </div>
+
+              {task.archived && (
+                <div className="mt-3 flex items-start gap-2 rounded-lg border border-dusad-warm-500/40 bg-brand-orange-soft/70 px-3 py-2 text-xs text-[#7A3B08]">
+                  <Archive className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <div className="min-w-0">
+                    <p className="font-semibold">
+                      {language === 'hi'
+                        ? 'यह कार्य रद्द / संग्रहित है (इतिहास सुरक्षित)'
+                        : 'Cancelled / Archived (History Preserved)'}
+                    </p>
+                    <p className="mt-0.5 text-[11px] leading-relaxed">
+                      {[
+                        task.archivedByName
+                          ? `${language === 'hi' ? 'द्वारा' : 'By'} ${task.archivedByName}`
+                          : '',
+                        task.archivedAt || '',
+                        task.archiveReason ? `— ${task.archiveReason}` : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' ')}
+                    </p>
+                  </div>
+                </div>
+              )}
 
               <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
                 <PriorityText priority={task.priority} />
@@ -1203,7 +1235,6 @@ export function TaskWorkspace({
                 onAddManagementNote={onAddManagementNote}
                 onToggleEmergency={onToggleEmergency}
                 onApplySuggestedPriority={onApplySuggestedPriority}
-                onAddSubtaskFromAi={onAddSubtask}
               />
             )}
         </div>
@@ -1350,7 +1381,6 @@ export function TaskWorkspace({
                 onAddManagementNote={onAddManagementNote}
                 onToggleEmergency={onToggleEmergency}
                 onApplySuggestedPriority={onApplySuggestedPriority}
-                onAddSubtaskFromAi={onAddSubtask}
               />
             )}
 
@@ -1448,23 +1478,34 @@ export function TaskWorkspace({
         )}
       </Modal>
 
-      {/* Delete Confirmation Modal */}
+      {/* Cancel / Archive Confirmation Modal (G-02: Permanent delete disabled) */}
       <Modal
         open={confirmDeleteOpen}
         title={t('tasks.workspace.deleteTitle', { id: task.id })}
-        onClose={() => setConfirmDeleteOpen(false)}
+        onClose={() => {
+          setConfirmDeleteOpen(false);
+          setArchiveReason('');
+        }}
         maxWidthClass="max-w-md"
         footer={
           <>
-            <Button variant="secondary" size="sm" onClick={() => setConfirmDeleteOpen(false)}>
-              {t('tasks.common.cancel')}
-            </Button>
             <Button
-              variant="danger"
+              variant="secondary"
               size="sm"
               onClick={() => {
                 setConfirmDeleteOpen(false);
-                onDelete(task);
+                setArchiveReason('');
+              }}
+            >
+              {t('tasks.common.cancel')}
+            </Button>
+            <Button
+              variant="orange"
+              size="sm"
+              onClick={() => {
+                setConfirmDeleteOpen(false);
+                onDelete(task, archiveReason.trim() || undefined);
+                setArchiveReason('');
               }}
             >
               {t('tasks.common.confirmDelete')}
@@ -1472,9 +1513,31 @@ export function TaskWorkspace({
           </>
         }
       >
-        <p className="text-sm text-sage-800">
-          {t('tasks.workspace.deleteBody', { title: task.title })}
-        </p>
+        <div className="flex flex-col gap-3">
+          <p className="text-sm text-sage-800">
+            {t('tasks.workspace.deleteBody', { title: task.title })}
+          </p>
+          <div>
+            <label
+              htmlFor="ws-archive-reason"
+              className="block text-xs font-semibold text-sage-800"
+            >
+              {language === 'hi' ? 'कारण (वैकल्पिक)' : 'Reason (optional)'}
+            </label>
+            <textarea
+              id="ws-archive-reason"
+              rows={2}
+              value={archiveReason}
+              onChange={(e) => setArchiveReason(e.target.value)}
+              placeholder={
+                language === 'hi'
+                  ? 'यह कार्य क्यों रद्द / आर्काइव किया जा रहा है?'
+                  : 'Why is this task being cancelled or archived?'
+              }
+              className="mt-1 w-full rounded-lg border border-sage-500 bg-white px-3 py-2 text-xs text-sage-900 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
+            />
+          </div>
+        </div>
       </Modal>
     </div>
   );

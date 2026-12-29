@@ -93,7 +93,7 @@ export function EmployeeDashboard({
   const myDepartmentName = activeEmployee
     ? deptNameById.get(activeEmployee.departmentId) ??
       t('dashboard.shared.assignedDepartmentFallback')
-    : t('shell.demoWorkspace');
+    : t('dashboard.shared.assignedDepartmentFallback');
 
   function getSubtitle(task: TaskRecord): string {
     return `${getTaskCategoryLabel(language, task.category)} · ${

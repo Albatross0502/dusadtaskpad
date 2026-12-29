@@ -43,7 +43,7 @@ export function QuickCreateModal({
 }: QuickCreateModalProps) {
   const { t } = useLanguage();
   const activeDepartments = useMemo(
-    () => dataset.departments.filter((d) => d.active),
+    () => dataset.departments.filter((d) => d.active && !d.isLegacyDemo),
     [dataset.departments]
   );
   const activeEmployees = useMemo(

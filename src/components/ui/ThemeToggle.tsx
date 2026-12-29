@@ -31,7 +31,7 @@ export function ThemeToggle({
       aria-pressed={isDark}
       onClick={toggleTheme}
       className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border transition-colors ${surfaceClass} ${
-        compact ? 'h-9 px-2.5 text-xs font-medium' : 'h-10 w-10'
+        compact ? 'h-9 w-9 text-xs font-medium sm:w-auto sm:px-2.5' : 'h-10 w-10'
       } ${className}`}
     >
       {isDark ? (
@@ -39,7 +39,11 @@ export function ThemeToggle({
       ) : (
         <Moon className="h-4 w-4" aria-hidden="true" />
       )}
-      {compact && <span>{isDark ? t('theme.lightLabel') : t('theme.darkLabel')}</span>}
+      {compact && (
+        <span className="hidden sm:inline">
+          {isDark ? t('theme.lightLabel') : t('theme.darkLabel')}
+        </span>
+      )}
     </button>
   );
 }

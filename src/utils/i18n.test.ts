@@ -35,7 +35,7 @@ describe('i18n foundation', () => {
     );
     assert.equal(
       translate('hi', 'shell.demoRoleLabel', { role: 'डायरेक्टर (Director)' }),
-      'डेमो रोल: डायरेक्टर (Director)'
+      'डायरेक्टर (Director)'
     );
   });
 

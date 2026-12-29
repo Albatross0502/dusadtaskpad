@@ -148,9 +148,12 @@ export function generateNextTaskNumber(existingTasks: TaskRecord[]): number {
   return maxNum + 1;
 }
 
+export const DEFAULT_MULTI_ASSIGNEE_MODEL: AssignmentModel = 'shared';
+
 /**
  * Creates one task (single / shared) or separate individual tasks per assignee
- * when assignmentModel === 'individual'. Keeps assignment semantics explicit.
+ * when assignmentModel === 'individual'. Multi-assignee defaults to 'shared'
+ * responsibility while keeping both 'shared' and 'individual' explicitly available.
  */
 export function createTasksFromForm(
   input: TaskFormInput,

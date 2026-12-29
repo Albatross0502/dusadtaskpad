@@ -11,11 +11,6 @@ import {
   type MeetingTaskDraftPreview,
 } from '../utils/operations';
 
-/**
- * Future-ready frontend boundary for AI preview features.
- * Currently backed strictly by deterministic local helpers — no external API
- * calls, keys, or automated task mutations are permitted here.
- */
 export type AiProviderMode = 'mock-local-only';
 
 export interface AiPreviewService {
@@ -51,6 +46,9 @@ export interface AiPreviewService {
   suggestChecklist(title: string, category: TaskCategory, language: 'en' | 'hi'): string[];
 }
 
+/**
+ * Deterministic local helper retained for existing unit test coverage.
+ */
 export const localMockAiPreviewService: AiPreviewService = {
   mode: 'mock-local-only',
   askTaskpad({ query, dataset, scopedTasks, todayIso, language }) {

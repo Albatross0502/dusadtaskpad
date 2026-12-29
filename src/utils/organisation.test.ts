@@ -17,6 +17,7 @@ import {
   getEmployeeWorkload,
   getHierarchyStats,
   getInvalidManagerIds,
+  getSelectableDepartments,
   getSubDepartmentRecords,
   migrateDepartmentMaster,
   validateDepartmentForm,
@@ -254,20 +255,27 @@ test('getEmployeeWorkload and getDepartmentMetrics exclude closedIncomplete and 
   assert.equal(nextMetrics.openTasks, baseMetrics.openTasks + 2);
 });
 
-test('Phase 6: seeds all 30 exact department names verbatim plus 2 legacy demo departments', () => {
+test('Phase 6: seeds all 30 master department names (Packaging fixed) plus 2 legacy demo departments', () => {
   const ds = createDemoDataset(new Date(TODAY));
   const names = new Set(ds.departments.map((d) => d.name));
   assert.equal(EXACT_30_DEPARTMENTS.length, 30);
   for (const requiredName of EXACT_30_DEPARTMENTS) {
-    assert.ok(names.has(requiredName), `Missing verbatim department: ${requiredName}`);
+    assert.ok(names.has(requiredName), `Missing master department: ${requiredName}`);
   }
-  assert.ok(names.has('Packaing'));
+  assert.ok(names.has('Packaging'));
+  assert.ok(!names.has('Packaing'));
   assert.ok(names.has('Saini Ware House'));
   assert.ok(names.has('HR&Admin'));
   assert.ok(names.has('Human Resources (HR)'));
   assert.ok(names.has('Director / Company Management'));
   assert.ok(names.has('Management'));
   assert.equal(ds.departments.length, 32);
+
+  const selectable = getSelectableDepartments(ds.departments);
+  assert.ok(!selectable.some((d) => d.isLegacyDemo));
+  assert.equal(selectable.length, 30);
+  const selectableForEdit = getSelectableDepartments(ds.departments, 'dept-dir');
+  assert.ok(selectableForEdit.some((d) => d.id === 'dept-dir'));
 });
 
 test('Phase 6: sub-department add & restrict preserves historical references and never deletes', () => {
@@ -353,6 +361,7 @@ test('Phase 6: migrateDepartmentMaster upgrades legacy 7-dept list and canManage
     { id: 'dept-prd', name: 'Production', subDepartments: [], active: true, managerId: 'emp-004' },
     { id: 'dept-qty', name: 'Quality', subDepartments: [], active: true, managerId: 'emp-005' },
     { id: 'dept-hr', name: 'HR', subDepartments: [], active: true, managerId: 'emp-010' },
+    { id: 'dept-m22', name: 'Packaing', subDepartments: [], active: true, managerId: 'emp-001' },
   ];
 
   const migrated = migrateDepartmentMaster(legacySeven, 'emp-001');
@@ -363,6 +372,7 @@ test('Phase 6: migrateDepartmentMaster upgrades legacy 7-dept list and canManage
   assert.equal(acc.restrictedAt, '2026-12-01');
   assert.equal(acc.subDepartmentRecords?.length, 2);
   assert.equal(migrated.find((d) => d.id === 'dept-hr')?.name, 'Human Resources (HR)');
+  assert.equal(migrated.find((d) => d.id === 'dept-m22')?.name, 'Packaging');
   assert.equal(migrated.find((d) => d.id === 'dept-dir')?.isLegacyDemo, true);
 
   const matrix = getDefaultPermissionMatrix();

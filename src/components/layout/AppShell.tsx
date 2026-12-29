@@ -27,7 +27,6 @@ import {
   Settings,
   ShieldCheck,
   SlidersHorizontal,
-  Sparkles,
   UserCheck,
   WifiOff,
   X,
@@ -606,7 +605,7 @@ export function AppShell({
                 closePopovers();
                 setMobileMenuOpen(true);
               }}
-              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-sage-500 bg-white text-sage-800 transition-colors hover:bg-sage-100 lg:hidden"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-sage-500 bg-white text-sage-800 transition-colors hover:bg-sage-100 sm:h-10 sm:w-10 lg:hidden"
             >
               <Menu className="h-5 w-5" aria-hidden="true" />
             </button>
@@ -809,7 +808,7 @@ export function AppShell({
               </span>
             )}
 
-            {/* Quick Task Create Button (B-01) */}
+            {/* Quick Task Create Button (hidden below lg where MobileBottomNav provides + New) */}
             {canQuickCreate && onQuickCreate && (
               <button
                 type="button"
@@ -819,14 +818,14 @@ export function AppShell({
                   closePopovers();
                   onQuickCreate();
                 }}
-                className="inline-flex h-10 w-10 shrink-0 items-center justify-center gap-1 rounded-lg bg-brand-green text-xs font-semibold text-white transition-colors hover:bg-dusad-green-700 2xl:w-auto 2xl:px-3"
+                className="hidden h-10 w-10 shrink-0 items-center justify-center gap-1 rounded-lg bg-brand-green text-xs font-semibold text-white transition-colors hover:bg-dusad-green-700 lg:inline-flex 2xl:w-auto 2xl:px-3"
               >
                 <Plus className="h-4 w-4" aria-hidden="true" />
                 <span className="hidden 2xl:inline">{t('p13.quickCreate.shortBtn')}</span>
               </button>
             )}
 
-            {/* Phase 14 Operations & AI Preview Hub (accessible inside profile menu on <sm) */}
+            {/* Intelligence & Operations Hub */}
             {onOpenOperationsHub && (
               <button
                 type="button"
@@ -836,9 +835,9 @@ export function AppShell({
                   closePopovers();
                   onOpenOperationsHub();
                 }}
-                className="hidden h-10 w-10 shrink-0 items-center justify-center gap-1 rounded-lg border border-sage-500 bg-white text-xs font-semibold text-dusad-green-700 transition-colors hover:bg-brand-green-soft sm:inline-flex 2xl:w-auto 2xl:px-3"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center gap-1 rounded-lg border border-sage-500 bg-white text-xs font-semibold text-dusad-green-700 transition-colors hover:bg-brand-green-soft sm:h-10 sm:w-10 2xl:w-auto 2xl:px-3"
               >
-                <Sparkles className="h-4 w-4" aria-hidden="true" />
+                <CalendarRange className="h-4 w-4" aria-hidden="true" />
                 <span className="hidden 2xl:inline">{t('p14.hub.openBtn')}</span>
               </button>
             )}
@@ -876,7 +875,7 @@ export function AppShell({
                   setProfileMenuOpen(false);
                   setSearchFocused(false);
                 }}
-                className="relative inline-flex h-10 w-10 items-center justify-center rounded-lg border border-sage-500 bg-white text-sage-800 transition-colors hover:bg-sage-100"
+                className="relative inline-flex h-9 w-9 items-center justify-center rounded-lg border border-sage-500 bg-white text-sage-800 transition-colors hover:bg-sage-100 sm:h-10 sm:w-10"
               >
                 <Bell className="h-4 w-4" aria-hidden="true" />
                 {unreadNotificationCount > 0 && (
@@ -984,7 +983,7 @@ export function AppShell({
                   setNotificationsOpen(false);
                   setSearchFocused(false);
                 }}
-                className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border border-sage-500 bg-white px-1.5 text-left transition-colors hover:bg-sage-100 sm:gap-2 sm:px-2.5"
+                className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-sage-500 bg-white px-1 text-left transition-colors hover:bg-sage-100 sm:h-10 sm:gap-2 sm:px-2.5"
               >
                 <span className="bg-grad-primary inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md font-display text-[11px] font-semibold text-white">
                   {currentUser.initials}
@@ -1089,7 +1088,7 @@ export function AppShell({
                         }}
                         className="flex min-h-9 w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-xs font-medium text-dusad-green-700 transition-colors hover:bg-brand-green-soft sm:hidden"
                       >
-                        <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                        <CalendarRange className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>{t('p14.hub.title')}</span>
                       </button>
                     )}

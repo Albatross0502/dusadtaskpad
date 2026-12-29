@@ -19,6 +19,7 @@ import {
 } from '../../utils/i18n';
 import {
   APPROVAL_CHAIN_OPTIONS,
+  DEFAULT_MULTI_ASSIGNEE_MODEL,
   EVIDENCE_OPTIONS,
   TASK_TYPE_OPTIONS,
   buildTaskFormInput,
@@ -76,14 +77,17 @@ function buildInitialInput(
     };
   }
 
+  const defaultDepartment =
+    dataset.departments.find(
+      (d) => d.id === activeEmployee?.departmentId && d.active && !d.isLegacyDemo
+    ) ??
+    dataset.departments.find((d) => d.active && !d.isLegacyDemo) ??
+    dataset.departments[0];
+
   return {
     title: '',
     instructions: '',
-    departmentId:
-      activeEmployee?.departmentId ??
-      dataset.departments[1]?.id ??
-      dataset.departments[0]?.id ??
-      '',
+    departmentId: defaultDepartment?.id ?? '',
     subDepartment: '',
     category: 'Daily',
     taskType: 'Operational',
@@ -279,7 +283,7 @@ export function TaskForm({
 
   const selectedDepartment = dataset.departments.find((d) => d.id === form.departmentId);
   const selectableDepartments = dataset.departments.filter(
-    (d) => d.active || (editingTask && d.id === editingTask.departmentId)
+    (d) => (d.active && !d.isLegacyDemo) || (editingTask && d.id === editingTask.departmentId)
   );
   const subDepartmentOptions = selectedDepartment
     ? getSubDepartmentRecords(selectedDepartment).filter(
@@ -318,11 +322,16 @@ export function TaskForm({
     setNoChangesNotice(false);
     setForm((prev) => {
       const exists = prev.additionalAssigneeIds.includes(empId);
+      const nextIds = exists
+        ? prev.additionalAssigneeIds.filter((id) => id !== empId)
+        : [...prev.additionalAssigneeIds, empId];
       return {
         ...prev,
-        additionalAssigneeIds: exists
-          ? prev.additionalAssigneeIds.filter((id) => id !== empId)
-          : [...prev.additionalAssigneeIds, empId],
+        assignmentModel:
+          nextIds.length > 0 && prev.assignmentModel === 'single'
+            ? DEFAULT_MULTI_ASSIGNEE_MODEL
+            : prev.assignmentModel,
+        additionalAssigneeIds: nextIds,
       };
     });
   }
@@ -334,7 +343,10 @@ export function TaskForm({
       .filter((id) => id !== form.assigneeId);
     setForm((prev) => ({
       ...prev,
-      assignmentModel: prev.assignmentModel === 'single' ? 'shared' : prev.assignmentModel,
+      assignmentModel:
+        prev.assignmentModel === 'single'
+          ? DEFAULT_MULTI_ASSIGNEE_MODEL
+          : prev.assignmentModel,
       additionalAssigneeIds: others,
     }));
   }

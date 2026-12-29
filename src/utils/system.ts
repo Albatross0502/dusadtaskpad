@@ -156,7 +156,7 @@ export const KNOWN_STORAGE_KEYS: { key: string; label: string; description: stri
   },
   {
     key: OPERATIONS_STORAGE_KEY,
-    label: 'Operations & AI Hub State',
+    label: 'Operations Hub State',
     description: 'Local SLA config, announcements, policies, objectives, and workflow rule toggles.',
   },
   {
@@ -521,15 +521,14 @@ export function getHelpGuideSections(): HelpGuideSection[] {
       ],
     },
     {
-      id: 'shortcuts-prefs-ai',
+      id: 'shortcuts-prefs',
       category: 'Getting Started',
-      title: 'Shortcuts, Preferences, Mock AI & Reliability Checks',
+      title: 'Shortcuts, Preferences & Reliability Checks',
       summary:
         'Personalise your workspace experience and review honest local diagnostic signals.',
       points: [
-        'Press ? anytime (outside text inputs) for keyboard shortcuts, / to focus search, N for Quick Task, O for Ops & AI Hub, and P for Preferences & Accessibility.',
+        'Press ? anytime (outside text inputs) for keyboard shortcuts, / to focus search, N for Quick Task, O for Operations Hub, and P for Preferences & Accessibility.',
         'Pin key tasks inside Task Details to keep them above your dashboard alongside recently viewed items.',
-        'All AI features inside Ops & AI Preview Hub are deterministic local mock previews and never auto-approve or auto-close tasks.',
         'Visit System → Data Status to inspect App Health, duplicate scan, failed sign-in log, simulated automations, error log, and schema migration readiness.',
       ],
     },

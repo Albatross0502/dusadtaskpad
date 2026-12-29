@@ -6,6 +6,7 @@ import {
   Phone,
   Plus,
   Search,
+  Upload,
   UserCheck,
   UserX,
   X,
@@ -31,6 +32,7 @@ import { Button } from '../ui/Button';
 import { SelectInput, TextInput } from '../ui/FormField';
 import { useEscapeKey } from '../ui/Modal';
 import { EmptyState, Surface } from '../ui/StateDisplay';
+import { EmployeeImportModal } from './EmployeeImportModal';
 
 interface EmployeesDirectoryViewProps {
   dataset: DemoDataset;
@@ -40,6 +42,7 @@ interface EmployeesDirectoryViewProps {
   initialDepartmentFilter?: string;
   onClearDepartmentFilter?: () => void;
   onSaveEmployee: (input: EmployeeFormInput, editingId?: string | null) => boolean;
+  onImportEmployees?: (employees: EmployeeRecord[]) => void;
   onToggleEmployeeActive: (employeeId: string) => void;
   onNavigateHierarchy: () => void;
 }
@@ -104,6 +107,7 @@ export function EmployeesDirectoryView({
   initialDepartmentFilter = 'All',
   onClearDepartmentFilter,
   onSaveEmployee,
+  onImportEmployees,
   onToggleEmployeeActive,
   onNavigateHierarchy,
 }: EmployeesDirectoryViewProps) {
@@ -116,6 +120,7 @@ export function EmployeesDirectoryView({
 
   const [selectedProfile, setSelectedProfile] = useState<EmployeeRecord | null>(null);
   const [formOpen, setFormOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [editing, setEditing] = useState<EmployeeRecord | null>(null);
   const [form, setForm] = useState<EmployeeFormInput>(() => makeInitialForm(dataset));
   const [errors, setErrors] = useState<EmployeeFormErrors>({});
@@ -200,7 +205,7 @@ export function EmployeesDirectoryView({
 
   const activeFormDept = deptById.get(form.departmentId);
   const selectableFormDepts = dataset.departments.filter(
-    (d) => d.active || (editing && d.id === editing.departmentId)
+    (d) => (d.active && !d.isLegacyDemo) || (editing && d.id === editing.departmentId)
   );
   const subDeptOptions = activeFormDept
     ? getSubDepartmentRecords(activeFormDept).filter(
@@ -267,20 +272,30 @@ export function EmployeesDirectoryView({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-xs font-medium text-dusad-green-700">
-            {filteredEmployees.length} of {dataset.employees.length} sample employee records
+            {filteredEmployees.length} of {dataset.employees.length} employees
           </p>
           <h2 className="mt-0.5 font-display text-xl font-semibold text-sage-900">
             Employee Directory
           </h2>
           <p className="mt-1 text-sm text-sage-700">
-            Fictional demonstration directory stored locally in this browser.
-            {!canEdit && ' Read-only view for your current demonstration role.'}
+            Company employee records, roles, and reporting links.
+            {!canEdit && ' Read-only view for your current role.'}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="secondary" size="md" onClick={onNavigateHierarchy}>
             Reporting Hierarchy
           </Button>
+          {canEdit && onImportEmployees && (
+            <Button
+              variant="secondary"
+              size="md"
+              icon={<Upload className="h-4 w-4" aria-hidden="true" />}
+              onClick={() => setImportOpen(true)}
+            >
+              Import CSV
+            </Button>
+          )}
           {canEdit && (
             <Button
               variant="primary"
@@ -773,10 +788,10 @@ export function EmployeesDirectoryView({
             <div className="flex items-start justify-between gap-2">
               <div>
                 <h3 id="emp-modal-title" className="font-display text-lg font-semibold text-sage-900">
-                  {editing ? `Edit Employee ${editing.employeeCode}` : 'Add Sample Employee'}
+                  {editing ? `Edit Employee ${editing.employeeCode}` : 'Add Employee'}
                 </h3>
                 <p className="mt-0.5 text-xs text-sage-700">
-                  Demonstration record saved locally in browser storage. Role selection does not grant real server security.
+                  Saved in local browser storage with role and reporting structure.
                 </p>
               </div>
               <button
@@ -993,6 +1008,15 @@ export function EmployeesDirectoryView({
             </div>
           </div>
         </div>
+      )}
+
+      {onImportEmployees && (
+        <EmployeeImportModal
+          open={importOpen}
+          dataset={dataset}
+          onClose={() => setImportOpen(false)}
+          onImport={onImportEmployees}
+        />
       )}
     </div>
   );

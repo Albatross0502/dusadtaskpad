@@ -2,11 +2,10 @@ import type { DepartmentRecord } from '../types/domain';
 import { normalizeSubDepartmentEntries } from '../utils/foundationSchema';
 
 /**
- * Verbatim 30-department master specified in DUSAD TASKPAD Super Master Prompt §12.
- * Do NOT rename, correct, merge, or remove any supplied name without explicit approval.
+ * 30-department master list for DUSAD TASKPAD.
  * Notably: "ACCOUNTS", "Admin" vs "Administration", "HR&Admin" vs "Human Resources (HR)",
- * "Dispatch" vs "Dispatch Department", "Packaing" (verbatim spelling), "Saini Ware House",
- * "Sales" vs "Sales & Marketing", and "Store" vs "Warehouse" remain distinct entries.
+ * "Dispatch" vs "Dispatch Department", "Packaging" (spelling corrected from legacy "Packaing"),
+ * "Saini Ware House", "Sales" vs "Sales & Marketing", and "Store" vs "Warehouse" remain distinct entries.
  */
 export const EXACT_30_DEPARTMENTS = [
   'ACCOUNTS',
@@ -30,7 +29,7 @@ export const EXACT_30_DEPARTMENTS = [
   'Office Administration',
   'Office Boy',
   'Operation',
-  'Packaing',
+  'Packaging',
   'Production',
   'Purchases',
   'Quality',

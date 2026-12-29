@@ -9,7 +9,6 @@ import {
   MessageSquarePlus,
   Plus,
   ShieldAlert,
-  Sparkles,
   Trash2,
   TrendingUp,
 } from 'lucide-react';
@@ -24,8 +23,6 @@ import {
   buildOwnershipHistory,
   computeTaskRisk,
   DELAY_REASON_CATEGORIES,
-  generateMockChecklistSuggestions,
-  generateMockTaskDescription,
   suggestTaskPriority,
 } from '../../utils/operations';
 import { Button } from '../ui/Button';
@@ -43,7 +40,6 @@ interface TaskIntelligencePanelsProps {
   onAddManagementNote: (taskId: string, body: string) => void;
   onToggleEmergency: (taskId: string, nextEmergency: boolean, reason: string) => void;
   onApplySuggestedPriority: (taskId: string, priority: TaskPriority) => void;
-  onAddSubtaskFromAi?: (taskId: string, title: string) => void;
   section?: 'all' | 'sidebar' | 'primary';
 }
 
@@ -59,7 +55,6 @@ export function TaskIntelligencePanels({
   onAddManagementNote,
   onToggleEmergency,
   onApplySuggestedPriority,
-  onAddSubtaskFromAi,
   section = 'all',
 }: TaskIntelligencePanelsProps) {
   const showSidebar = section === 'all' || section === 'sidebar';
@@ -73,13 +68,10 @@ export function TaskIntelligencePanels({
   const [mgmtNote, setMgmtNote] = useState('');
   const [emergencyReason, setEmergencyReason] = useState('');
   const [emergencyError, setEmergencyError] = useState('');
-  const [aiDescPreview, setAiDescPreview] = useState('');
-  const [aiStepsPreview, setAiStepsPreview] = useState<string[]>([]);
 
   const risk = computeTaskRisk(task, dataset.tasks, todayIso);
   const suggestion = suggestTaskPriority(task, dataset.tasks, todayIso);
   const ownership = buildOwnershipHistory(task, dataset.employees);
-  const deptName = dataset.departments.find((d) => d.id === task.departmentId)?.name ?? '';
 
   const riskLabel =
     risk.level === 'Critical'
@@ -476,71 +468,6 @@ export function TaskIntelligencePanels({
             </li>
           ))}
         </ol>
-      </Surface>
-      )}
-
-      {/* Honest Mock AI Assist Card */}
-      {showPrimary && (
-      <Surface className="border-dusad-green-500/30 bg-sage-100/60 p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="flex items-center gap-1.5 font-display text-sm font-semibold text-sage-900">
-            <Sparkles className="h-4 w-4 text-dusad-green-700" aria-hidden="true" />
-            {t('p14.ai.checklistTitle')}
-          </h3>
-          <span className="rounded border border-dusad-warm-500/40 bg-brand-orange-soft px-1.5 py-0.5 text-[10px] font-semibold text-[#9E470A]">
-            {t('p14.ai.mockBadge')}
-          </span>
-        </div>
-        <p className="mt-1.5 text-[11px] leading-relaxed text-sage-700">{t('p14.ai.disclaimer')}</p>
-
-        <div className="mt-3 flex flex-wrap gap-2">
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() =>
-              setAiDescPreview(generateMockTaskDescription(task.title, task.category, deptName))
-            }
-          >
-            {t('p14.ai.descBtn')}
-          </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() =>
-              setAiStepsPreview(generateMockChecklistSuggestions(task.title, task.category))
-            }
-          >
-            {t('p14.ai.checklistBtn')}
-          </Button>
-        </div>
-
-        {aiDescPreview && (
-          <pre className="mt-3 whitespace-pre-wrap rounded-lg border border-sage-400 bg-white p-2.5 font-sans text-[11px] leading-relaxed text-sage-800">
-            {aiDescPreview}
-          </pre>
-        )}
-
-        {aiStepsPreview.length > 0 && (
-          <ul className="mt-3 space-y-1.5">
-            {aiStepsPreview.map((step) => (
-              <li
-                key={step}
-                className="flex items-center justify-between gap-2 rounded-lg border border-sage-300 bg-white px-2.5 py-1.5 text-xs text-sage-800"
-              >
-                <span className="min-w-0 truncate">{step}</span>
-                {onAddSubtaskFromAi && (
-                  <button
-                    type="button"
-                    onClick={() => onAddSubtaskFromAi(task.id, step)}
-                    className="shrink-0 rounded bg-brand-green-soft px-2 py-0.5 text-[11px] font-semibold text-dusad-green-700 hover:bg-dusad-green-200/40"
-                  >
-                    + {t('p14.ai.addStepBtn')}
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
       </Surface>
       )}
     </div>

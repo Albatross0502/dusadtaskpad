@@ -276,3 +276,57 @@ test('Phase 8: permissionMatrix gates Close But Incomplete and Reopen transition
   });
   assert.equal(blocked.ok, false);
 });
+
+test('applyReopenRejectedTransition clears archived metadata and completedAt while preserving closureHistory', () => {
+  const ds = createDemoDataset(new Date(TODAY));
+  const archivedDataset = {
+    ...ds,
+    tasks: ds.tasks.map((t) =>
+      t.id === 'TSK-101'
+        ? {
+            ...t,
+            status: 'Closed But Incomplete' as const,
+            closedIncomplete: true,
+            verifiedApproved: false,
+            completedAt: '2026-12-20',
+            archived: true,
+            archivedAt: `${TODAY} 09:00`,
+            archivedByName: 'Rajesh Sharma (Demo)',
+            archiveReason: 'Archived before revision',
+            closureHistory: [
+              {
+                id: 'CLS-APPR-1',
+                closedById: 'emp-001',
+                closedByName: 'Rajesh Sharma (Demo)',
+                closedDate: TODAY,
+                closedTime: '09:00',
+                closureStatus: 'Closed But Incomplete' as const,
+                closureReason: 'Archived before revision',
+              },
+            ],
+          }
+        : t
+    ),
+  };
+
+  const res = applyReopenRejectedTransition(archivedDataset, {
+    taskId: 'TSK-101',
+    actorId: 'emp-001',
+    actorName: 'Rajesh Sharma (Demo)',
+    actorRole: 'director',
+    note: 'Reopened for follow-up',
+    timestamp: `${TODAY} 11:00`,
+    permissionMatrix: getDefaultPermissionMatrix(),
+  });
+  assert.equal(res.ok, true);
+  const updated = res.dataset.tasks.find((t) => t.id === 'TSK-101')!;
+  assert.equal(updated.status, 'In Progress');
+  assert.equal(updated.closedIncomplete, false);
+  assert.equal(updated.completedAt, undefined);
+  assert.equal(updated.archived, false);
+  assert.equal(updated.archivedAt, undefined);
+  assert.equal(updated.archivedByName, undefined);
+  assert.equal(updated.archiveReason, undefined);
+  assert.equal(updated.closureHistory?.length, 1);
+});
+

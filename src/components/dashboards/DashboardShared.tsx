@@ -98,19 +98,12 @@ export function DashboardHero({
   description: string;
   actions?: ReactNode;
 }) {
-  const { t } = useLanguage();
   return (
     <div className="bg-grad-hero flex flex-col gap-3 rounded-xl border border-sage-500 px-5 py-4 shadow-[0_4px_16px_rgba(15,41,26,0.04)] sm:flex-row sm:items-center sm:justify-between">
       <div className="min-w-0">
-        <div className="flex flex-col gap-0.5 text-[11px] sm:flex-row sm:flex-wrap sm:items-center sm:gap-2">
+        <div className="flex flex-wrap items-center gap-2 text-[11px]">
           <span className="font-semibold uppercase tracking-wider text-dusad-green-700">
             {eyebrow}
-          </span>
-          <span className="hidden text-sage-700 sm:inline" aria-hidden="true">
-            ·
-          </span>
-          <span className="font-medium text-brand-orange-text">
-            {t('dashboard.shared.demoDataBadge')}
           </span>
         </div>
         <h2 className="mt-1 font-display text-lg font-semibold text-sage-900 sm:text-xl">
@@ -124,20 +117,9 @@ export function DashboardHero({
 }
 
 export function DemoDataNote({ scopeLabel }: { scopeLabel: string }) {
-  const { t } = useLanguage();
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-sage-500 bg-white px-4 py-2.5 text-xs text-sage-800 shadow-[0_2px_10px_rgba(15,41,26,0.03)]">
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="font-semibold text-brand-orange-text">
-          {t('dashboard.shared.demoDataBadge')}
-        </span>
-        <span aria-hidden="true" className="text-sage-500">
-          ·
-        </span>
-        <span>
-          {scopeLabel} All figures are calculated live from fictional browser-side records.
-        </span>
-      </div>
+      <span>{scopeLabel}</span>
     </div>
   );
 }

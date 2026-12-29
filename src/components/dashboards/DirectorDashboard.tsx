@@ -5,11 +5,13 @@ import {
   AlertTriangle,
   CalendarClock,
   CheckCircle2,
+  ChevronDown,
   ClipboardList,
   Clock,
   FolderOpen,
   Plus,
   RotateCcw,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { useLanguage } from '../../contexts/LanguageContext';
 import type {
@@ -68,6 +70,7 @@ export function DirectorDashboard({
 }: DirectorDashboardProps) {
   const { language, t } = useLanguage();
   const [filters, setFilters] = useState<DashboardFilters>(DEFAULT_FILTERS);
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
   const effectiveFilters = useMemo(
     () => normalizeDashboardFilters(filters, dataset.departments, dataset.employees),
@@ -138,11 +141,12 @@ export function DirectorDashboard({
     [filteredTasks]
   );
 
-  const isFiltered =
-    effectiveFilters.departmentId !== 'all' ||
-    effectiveFilters.employeeId !== 'all' ||
-    effectiveFilters.category !== 'All' ||
-    effectiveFilters.dateRange !== 'all';
+  const activeFilterCount =
+    (effectiveFilters.departmentId !== 'all' ? 1 : 0) +
+    (effectiveFilters.employeeId !== 'all' ? 1 : 0) +
+    (effectiveFilters.category !== 'All' ? 1 : 0) +
+    (effectiveFilters.dateRange !== 'all' ? 1 : 0);
+  const isFiltered = activeFilterCount > 0;
 
   const customDateSummary = formatCustomDateSummary(effectiveFilters.customDates, language, 3);
 
@@ -170,9 +174,47 @@ export function DirectorDashboard({
         }
       />
 
-      {/* Compact Filter Bar */}
-      <Surface className="p-3.5 sm:p-4">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5 lg:items-end">
+      {/* Compact Filter Bar (collapsible on mobile so KPI cards stay above the fold) */}
+      <Surface className="p-3 sm:p-4">
+        <div className="flex items-center justify-between gap-2 sm:hidden">
+          <button
+            type="button"
+            aria-expanded={mobileFiltersOpen}
+            onClick={() => setMobileFiltersOpen((prev) => !prev)}
+            className="inline-flex min-h-9 flex-1 items-center justify-between gap-2 rounded-lg border border-sage-400 bg-sage-100/70 px-3 py-1.5 text-xs font-semibold text-sage-900"
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <SlidersHorizontal className="h-3.5 w-3.5 text-dusad-green-700" aria-hidden="true" />
+              Filters
+              {activeFilterCount > 0 && (
+                <span className="inline-flex min-w-[18px] items-center justify-center rounded-md bg-brand-green px-1 font-mono text-[10px] font-bold text-white">
+                  {activeFilterCount}
+                </span>
+              )}
+            </span>
+            <ChevronDown
+              className={`h-4 w-4 text-sage-700 transition-transform ${
+                mobileFiltersOpen ? 'rotate-180' : ''
+              }`}
+              aria-hidden="true"
+            />
+          </button>
+          {isFiltered && (
+            <button
+              type="button"
+              onClick={() => setFilters(DEFAULT_FILTERS)}
+              className="shrink-0 px-2 text-xs font-semibold text-dusad-green-700 hover:underline"
+            >
+              Reset
+            </button>
+          )}
+        </div>
+
+        <div
+          className={`${
+            mobileFiltersOpen ? 'mt-3 grid' : 'hidden sm:grid'
+          } grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5 lg:items-end`}
+        >
           <div className="flex flex-col gap-1">
             <label htmlFor="dir-filter-dept" className="text-[11px] font-semibold text-sage-700">
               {t('dashboard.director.filterDepartment')}

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  Archive,
   ArrowDown,
   ArrowUp,
   Bookmark,
@@ -12,7 +13,6 @@ import {
   Pencil,
   Plus,
   Search,
-  Trash2,
   Upload,
   Users,
   X,
@@ -92,12 +92,13 @@ interface TaskListViewProps {
   currentUserId?: string;
   hideCategoryFilter?: boolean;
   canCreateTask?: boolean;
+  canDeleteTask?: boolean;
   canEditTask?: (task: TaskRecord) => boolean;
   onCreateTask: () => void;
   onViewTask: (task: TaskRecord) => void;
   onEditTask: (task: TaskRecord) => void;
   onDuplicateTask?: (task: TaskRecord) => void;
-  onDeleteTask: (task: TaskRecord) => void;
+  onDeleteTask: (task: TaskRecord, reason?: string) => void;
   onBulkAction?: (selectedIds: string[], action: BulkTaskAction) => void;
   onImportTasks?: (tasks: TaskRecord[]) => void;
   onOpenWorkloadHub?: () => void;
@@ -125,6 +126,7 @@ export function TaskListView({
   currentUserId = 'demo-user',
   hideCategoryFilter = false,
   canCreateTask = true,
+  canDeleteTask = true,
   canEditTask,
   onCreateTask,
   onViewTask,
@@ -150,6 +152,7 @@ export function TaskListView({
   const [sortField, setSortField] = useState<TaskSortField>('dueDate');
   const [sortDir, setSortDir] = useState<SortDirection>('asc');
   const [pendingDelete, setPendingDelete] = useState<TaskRecord | null>(null);
+  const [archiveReason, setArchiveReason] = useState('');
 
   // Saved Views (B-08)
   const [savedViews, setSavedViews] = useState<SavedTaskViewRecord[]>(() => loadSavedTaskViews());
@@ -394,8 +397,9 @@ export function TaskListView({
 
   function confirmDelete() {
     if (pendingDelete) {
-      onDeleteTask(pendingDelete);
+      onDeleteTask(pendingDelete, archiveReason.trim() || undefined);
       setPendingDelete(null);
+      setArchiveReason('');
     }
   }
 
@@ -1079,15 +1083,20 @@ export function TaskListView({
                                 <Copy className="h-4 w-4" aria-hidden="true" />
                               </button>
                             )}
-                            <button
-                              type="button"
-                              aria-label={t('tasks.list.deleteAria', { id: task.id })}
-                              title={t('tasks.common.delete')}
-                              onClick={() => setPendingDelete(task)}
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-sage-700 transition-colors hover:bg-status-danger/8 hover:text-status-danger"
-                            >
-                              <Trash2 className="h-4 w-4" aria-hidden="true" />
-                            </button>
+                            {canDeleteTask && !task.archived && (
+                              <button
+                                type="button"
+                                aria-label={t('tasks.list.deleteAria', { id: task.id })}
+                                title={t('tasks.common.delete')}
+                                onClick={() => {
+                                  setArchiveReason('');
+                                  setPendingDelete(task);
+                                }}
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-md text-sage-700 transition-colors hover:bg-brand-orange-soft hover:text-[#9E470A]"
+                              >
+                                <Archive className="h-4 w-4" aria-hidden="true" />
+                              </button>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -1219,14 +1228,19 @@ export function TaskListView({
                           <Copy className="h-4 w-4" aria-hidden="true" />
                         </button>
                       )}
-                      <button
-                        type="button"
-                        aria-label={t('tasks.list.deleteAria', { id: task.id })}
-                        onClick={() => setPendingDelete(task)}
-                        className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-status-danger/30 bg-status-danger/5 text-status-danger transition-colors active:bg-status-danger/15"
-                      >
-                        <Trash2 className="h-4 w-4" aria-hidden="true" />
-                      </button>
+                      {canDeleteTask && !task.archived && (
+                        <button
+                          type="button"
+                          aria-label={t('tasks.list.deleteAria', { id: task.id })}
+                          onClick={() => {
+                            setArchiveReason('');
+                            setPendingDelete(task);
+                          }}
+                          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-dusad-warm-300 bg-brand-orange-soft/60 text-[#9E470A] transition-colors active:bg-brand-orange-soft"
+                        >
+                          <Archive className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      )}
                     </div>
                   </li>
                 );
@@ -1246,7 +1260,7 @@ export function TaskListView({
         )}
       </Surface>
 
-      {/* Delete Confirmation Modal (G-02 / C-01 preserved until user decides) */}
+      {/* Cancel / Archive Confirmation Modal (G-02: Permanent delete disabled) */}
       <Modal
         open={Boolean(pendingDelete)}
         title={
@@ -1254,23 +1268,55 @@ export function TaskListView({
             ? t('tasks.list.deleteTitle', { id: pendingDelete.id })
             : t('tasks.list.deleteTitleFallback')
         }
-        onClose={() => setPendingDelete(null)}
+        onClose={() => {
+          setPendingDelete(null);
+          setArchiveReason('');
+        }}
         maxWidthClass="max-w-md"
         footer={
           <>
-            <Button variant="secondary" size="sm" onClick={() => setPendingDelete(null)}>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                setPendingDelete(null);
+                setArchiveReason('');
+              }}
+            >
               {t('tasks.common.cancel')}
             </Button>
-            <Button variant="danger" size="sm" onClick={confirmDelete}>
+            <Button variant="orange" size="sm" onClick={confirmDelete}>
               {t('tasks.common.confirmDelete')}
             </Button>
           </>
         }
       >
         {pendingDelete && (
-          <p className="text-sm text-sage-800">
-            {t('tasks.list.deleteBody', { title: pendingDelete.title })}
-          </p>
+          <div className="flex flex-col gap-3">
+            <p className="text-sm text-sage-800">
+              {t('tasks.list.deleteBody', { title: pendingDelete.title })}
+            </p>
+            <div>
+              <label
+                htmlFor="archive-task-reason"
+                className="block text-xs font-semibold text-sage-800"
+              >
+                {language === 'hi' ? 'कारण (वैकल्पिक)' : 'Reason (optional)'}
+              </label>
+              <textarea
+                id="archive-task-reason"
+                rows={2}
+                value={archiveReason}
+                onChange={(e) => setArchiveReason(e.target.value)}
+                placeholder={
+                  language === 'hi'
+                    ? 'यह कार्य क्यों रद्द / आर्काइव किया जा रहा है?'
+                    : 'Why is this task being cancelled or archived?'
+                }
+                className="mt-1 w-full rounded-lg border border-sage-500 bg-white px-3 py-2 text-xs text-sage-900 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
+              />
+            </div>
+          </div>
         )}
       </Modal>
 

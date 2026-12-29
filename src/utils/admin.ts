@@ -98,8 +98,8 @@ export const PERMISSION_DEFINITIONS: PermissionDefinition[] = [
   {
     key: 'delete_tasks',
     group: 'Tasks',
-    label: 'Delete Tasks',
-    description: 'Remove local demonstration task records.',
+    label: 'Cancel / Archive Tasks',
+    description: 'Cancel or archive tasks as Closed But Incomplete (permanent delete disabled).',
   },
   {
     key: 'manage_recurring',

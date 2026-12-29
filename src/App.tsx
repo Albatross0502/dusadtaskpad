@@ -7,6 +7,7 @@ import type {
   DelayReasonCategory,
   DemoDataset,
   DemoUser,
+  EmployeeRecord,
   NotificationRecord,
   OperationsStateRecord,
   PermissionPolicyConfig,
@@ -122,6 +123,7 @@ import { CalendarScheduleView } from './components/planning/CalendarScheduleView
 import { StatusBoardView } from './components/planning/StatusBoardView';
 import { TaskHistoryView } from './components/planning/TaskHistoryView';
 import { EmployeesDirectoryView } from './components/organisation/EmployeesDirectoryView';
+import { applyBulkEmployeeImport } from './utils/employeeImport';
 import { DepartmentsView } from './components/organisation/DepartmentsView';
 import { ReportingHierarchyView } from './components/organisation/ReportingHierarchyView';
 import { ApprovalsQueueView } from './components/approvals/ApprovalsQueueView';
@@ -1003,6 +1005,9 @@ export default function App() {
   const canCreateTaskNow = Boolean(
     currentUser && permissionMatrix[currentUser.role]?.create_tasks
   );
+  const canDeleteTaskNow = Boolean(
+    currentUser && permissionMatrix[currentUser.role]?.delete_tasks
+  );
 
   function checkCanEditTask(task: TaskRecord): boolean {
     if (!currentUser) {
@@ -1618,15 +1623,59 @@ export default function App() {
     );
   }
 
-  function handleDeleteTask(task: TaskRecord) {
-    if (!currentUser) {
+  function handleDeleteTask(task: TaskRecord, reason?: string) {
+    if (!currentUser || !canDeleteTaskNow) {
+      setFeedback({
+        type: 'error',
+        message: 'Your current role does not have permission to cancel or archive tasks.',
+      });
+      return;
+    }
+    if (task.archived) {
       return;
     }
     const actorId = activeEmployee?.id ?? dataset.employees[0].id;
     const actorName = activeEmployee?.name ?? currentUser.name;
+    const stamp = formatNowStamp();
+    const datePart = stamp.slice(0, 10);
+    const timePart = stamp.slice(11, 16) || '00:00';
+    const archiveNote =
+      reason?.trim() || 'Cancelled / archived (permanent delete disabled to preserve history)';
+
+    const nextTask: TaskRecord = {
+      ...task,
+      status: 'Closed But Incomplete',
+      closedIncomplete: true,
+      verifiedApproved: false,
+      completedAt: undefined,
+      closedById: actorId,
+      closedByName: actorName,
+      closedDate: datePart,
+      closedTime: timePart,
+      closureStatus: 'Closed But Incomplete',
+      closureReason: archiveNote,
+      archived: true,
+      archivedAt: stamp,
+      archivedByName: actorName,
+      archiveReason: archiveNote,
+      updatedAt: stamp,
+      closureHistory: [
+        {
+          id: `CLS-${Date.now()}`,
+          closedById: actorId,
+          closedByName: actorName,
+          closedDate: datePart,
+          closedTime: timePart,
+          closureStatus: 'Closed But Incomplete',
+          closureReason: archiveNote,
+        },
+        ...(task.closureHistory ?? []),
+      ],
+    };
+
     const next: DemoDataset = {
       ...dataset,
-      tasks: dataset.tasks.filter((t) => t.id !== task.id),
+      tasks: dataset.tasks.map((t) => (t.id === task.id ? nextTask : t)),
       activities: [
         {
           id: `ACT-${Date.now()}`,
@@ -1634,22 +1683,15 @@ export default function App() {
           actorId,
           actorName,
           departmentId: task.departmentId,
-          action: 'Task Deleted',
-          detail: `Deleted ${task.id}: ${task.title}.`,
-          timestamp: formatNowStamp(),
+          action: 'Task Cancelled / Archived',
+          detail: `Archived ${task.id}: ${task.title} as Closed But Incomplete (history preserved). Reason: ${archiveNote}`,
+          timestamp: stamp,
         },
         ...dataset.activities,
       ],
     };
     captureUndoSnapshot(t('undo.deletedMsg', { id: task.id }));
-    persistDataset(next, `Deleted task ${task.id}.`);
-    if (selectedTaskId === task.id) {
-      const targetListRoute =
-        currentUser.role === 'employee' ? 'tasks-my' : lastTaskListRoute;
-      setSelectedTaskId(null);
-      setActiveRouteId(targetListRoute);
-      syncBrowserHistory(targetListRoute, { taskId: null, foundation: false, replace: true });
-    }
+    persistDataset(next, `Cancelled / archived task ${task.id} (history preserved).`);
   }
 
   function handleWorkflowAction(
@@ -2244,6 +2286,23 @@ export default function App() {
       editingId ? `Updated employee ${input.employeeCode}.` : `Added employee ${input.name} (${input.employeeCode}).`
     );
     return true;
+  }
+
+  function handleImportEmployees(newEmployees: EmployeeRecord[]) {
+    if (!currentUser || newEmployees.length === 0) {
+      return;
+    }
+    const nextDataset = applyBulkEmployeeImport(
+      dataset,
+      newEmployees,
+      activeEmployee?.id ?? dataset.employees[0].id,
+      activeEmployee?.name ?? currentUser.name,
+      formatNowStamp()
+    );
+    persistDataset(
+      nextDataset,
+      `Imported ${newEmployees.length} employee record(s) from CSV.`
+    );
   }
 
   function handleToggleEmployeeActive(employeeId: string) {
@@ -3151,6 +3210,7 @@ export default function App() {
           timestamp={formatNowStamp()}
           canEdit={selectedTask ? checkCanEditTask(selectedTask) : false}
           canCreate={canCreateTaskNow}
+          canDelete={canDeleteTaskNow}
           permissionMatrix={permissionMatrix}
           allowMultiLevelApproval={systemSettings.allowMultiLevelApproval}
           requireReturnReason={systemSettings.requireReturnReason}
@@ -3264,6 +3324,7 @@ export default function App() {
           initialDepartmentFilter={orgDepartmentFilter}
           onClearDepartmentFilter={() => setOrgDepartmentFilter('All')}
           onSaveEmployee={handleSaveEmployee}
+          onImportEmployees={handleImportEmployees}
           onToggleEmployeeActive={handleToggleEmployeeActive}
           onNavigateHierarchy={() => handleNavigate('org-hierarchy')}
         />
@@ -3497,6 +3558,7 @@ export default function App() {
           currentUserId={currentUser.id}
           hideCategoryFilter={taskViewMeta.hideCategory}
           canCreateTask={canCreateTaskNow}
+          canDeleteTask={canDeleteTaskNow}
           canEditTask={checkCanEditTask}
           onCreateTask={handleOpenCreateTask}
           onViewTask={handleViewTask}
@@ -3581,10 +3643,6 @@ export default function App() {
         onOpenTask={(targetId) => {
           const found = dataset.tasks.find((item) => item.id === targetId);
           if (found) handleViewTask(found);
-        }}
-        onOpenQuickCreateWithTitle={(title) => {
-          setQuickCreateInitialTitle(title);
-          setQuickCreateOpen(true);
         }}
       />
 

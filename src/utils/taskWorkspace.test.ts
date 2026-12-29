@@ -449,3 +449,58 @@ test('Phase 10: addTaskComment supports threaded replies, deduplicated @mention 
   assert.equal(postedWrong.parentCommentId, undefined);
 });
 
+test('reopen clears archived metadata and completedAt while preserving closureHistory', () => {
+  const ds = createDemoDataset(REF_DATE);
+  const archivedDataset: typeof ds = {
+    ...ds,
+    tasks: ds.tasks.map((t) =>
+      t.id === 'TSK-101'
+        ? {
+            ...t,
+            status: 'Closed But Incomplete',
+            closedIncomplete: true,
+            verifiedApproved: false,
+            completedAt: '2026-12-20',
+            archived: true,
+            archivedAt: `${TODAY} 09:00`,
+            archivedByName: 'Rajesh Sharma (Demo)',
+            archiveReason: 'Cancelled duplicate scope',
+            closureHistory: [
+              {
+                id: 'CLS-ARCH-1',
+                closedById: 'emp-001',
+                closedByName: 'Rajesh Sharma (Demo)',
+                closedDate: TODAY,
+                closedTime: '09:00',
+                closureStatus: 'Closed But Incomplete',
+                closureReason: 'Cancelled duplicate scope',
+              },
+            ],
+          }
+        : t
+    ),
+  };
+
+  const reopened = applyTaskWorkflowTransition(archivedDataset, {
+    taskId: 'TSK-101',
+    action: 'reopen',
+    actorId: 'emp-001',
+    actorName: 'Rajesh Sharma (Demo)',
+    actorRole: 'director',
+    note: 'Restored after scope clarification',
+    todayIso: TODAY,
+    timestamp: `${TODAY} 10:30`,
+  });
+  assert.equal(reopened.ok, true);
+  const updated = reopened.dataset.tasks.find((t) => t.id === 'TSK-101')!;
+  assert.equal(updated.status, 'In Progress');
+  assert.equal(updated.closedIncomplete, false);
+  assert.equal(updated.completedAt, undefined);
+  assert.equal(updated.archived, false);
+  assert.equal(updated.archivedAt, undefined);
+  assert.equal(updated.archivedByName, undefined);
+  assert.equal(updated.archiveReason, undefined);
+  assert.equal(updated.closureHistory?.length, 1);
+});
+
+

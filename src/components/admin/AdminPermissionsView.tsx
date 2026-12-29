@@ -83,7 +83,7 @@ export function AdminPermissionsView({
         </p>
       </div>
 
-      {/* E-02 Pending Clarification: Director vs Admin Authority */}
+      {/* E-02 Confirmed Policy: Director Full Control Matching Super Admin */}
       <div className="flex items-start gap-2.5 rounded-lg border border-dusad-green-700/20 bg-dusad-green-100/45 px-3.5 py-2.5 text-xs text-sage-900">
         <Info className="mt-0.5 h-4 w-4 shrink-0 text-dusad-green-700" aria-hidden="true" />
         <p>

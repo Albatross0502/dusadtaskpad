@@ -84,6 +84,14 @@ export function canManageOrganisation(role: UserRole, matrix?: PermissionMatrix)
   return role === 'director' || role === 'super_admin';
 }
 
+/**
+ * Confirmed E-02 policy: Director holds full employee-account lifecycle
+ * control (create, edit, reset access, activate/deactivate) matching Super Admin.
+ */
+export function canManageEmployeeAccounts(role: UserRole, matrix?: PermissionMatrix): boolean {
+  return canManageOrganisation(role, matrix);
+}
+
 export function getSubDepartmentRecords(dept: DepartmentRecord): SubDepartmentRecord[] {
   return normalizeSubDepartmentEntries(
     dept.id,
@@ -129,10 +137,25 @@ export function getSubDepartmentHistoricalRefCount(
 }
 
 /**
+ * Returns departments available in new-task/new-employee dropdowns:
+ * active, non-legacy departments, plus `keepDepartmentId` when editing an existing
+ * record linked to a restricted or legacy department.
+ */
+export function getSelectableDepartments(
+  departments: DepartmentRecord[],
+  keepDepartmentId?: string | null
+): DepartmentRecord[] {
+  return departments.filter(
+    (dept) => (dept.active && !dept.isLegacyDemo) || (keepDepartmentId && dept.id === keepDepartmentId)
+  );
+}
+
+/**
  * Non-destructively upgrades any stored department list so that:
  * - all existing departments and restricted states are preserved untouched
  * - legacy "Accounts" / "HR" names keep their IDs while upgrading to exact master names if untouched
- * - all 30 verbatim master departments exist as distinct entries
+ * - legacy "Packaing" typo is normalized to "Packaging"
+ * - all 30 master departments exist as distinct entries
  * - structured subDepartmentRecords[] exist for every sub-department
  */
 export function migrateDepartmentMaster(
@@ -147,6 +170,8 @@ export function migrateDepartmentMaster(
       name = 'ACCOUNTS';
     } else if (dept.id === 'dept-hr' && dept.name === 'HR') {
       name = 'Human Resources (HR)';
+    } else if (dept.name.trim().toLowerCase() === 'packaing') {
+      name = 'Packaging';
     }
     const subDepartmentRecords = normalizeSubDepartmentEntries(
       dept.id,

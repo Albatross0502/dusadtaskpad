@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   AlertOctagon,
   CalendarClock,
@@ -9,14 +9,11 @@ import {
   Eye,
   Info,
   Megaphone,
-  Mic,
-  MicOff,
   Pencil,
   Plus,
   RotateCcw,
   Search,
   ShieldCheck,
-  Sparkles,
   Target,
   Timer,
   UserCheck,
@@ -29,12 +26,10 @@ import type {
   DepartmentObjectiveRecord,
   OperationsStateRecord,
   SlaConfigRecord,
-  TaskCategory,
   TaskPriority,
   TaskRecord,
   WorkflowRuleRecord,
 } from '../../types/domain';
-import { localMockAiPreviewService } from '../../services/aiPreviewAdapter';
 import {
   acknowledgePolicyRecord,
   buildBottleneckReasonSummary,
@@ -53,7 +48,6 @@ import {
   updateObjectiveRecord,
   validateSlaConfigDraft,
   type EmployeeTimelineItem,
-  type MeetingTaskDraftPreview,
 } from '../../utils/operations';
 import { Button } from '../ui/Button';
 import { Modal } from '../ui/Modal';
@@ -65,18 +59,7 @@ type HubTab =
   | 'policies'
   | 'objectives'
   | 'sla'
-  | 'timeline'
-  | 'ai';
-
-interface SpeechRecognitionLike {
-  lang: string;
-  interimResults: boolean;
-  onresult: ((ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
-  onerror: (() => void) | null;
-  onend: (() => void) | null;
-  start: () => void;
-  stop: () => void;
-}
+  | 'timeline';
 
 interface OperationsAndAiHubModalProps {
   open: boolean;
@@ -92,7 +75,6 @@ interface OperationsAndAiHubModalProps {
   onClose: () => void;
   onUpdateOperations: (next: OperationsStateRecord, toastMessage?: string) => void;
   onOpenTask: (taskId: string) => void;
-  onOpenQuickCreateWithTitle?: (title: string) => void;
 }
 
 export function OperationsAndAiHubModal({
@@ -109,7 +91,6 @@ export function OperationsAndAiHubModal({
   onClose,
   onUpdateOperations,
   onOpenTask,
-  onOpenQuickCreateWithTitle,
 }: OperationsAndAiHubModalProps) {
   const { language, t } = useLanguage();
   const [activeTab, setActiveTab] = useState<HubTab>('planner');
@@ -153,62 +134,6 @@ export function OperationsAndAiHubModal({
   const [timelineFromDate, setTimelineFromDate] = useState('');
   const [timelineToDate, setTimelineToDate] = useState('');
   const [timelineKind, setTimelineKind] = useState<EmployeeTimelineItem['kind'] | 'all'>('all');
-
-  // Mock AI Studio state
-  const [askInput, setAskInput] = useState('');
-  const [askAnswer, setAskAnswer] = useState('');
-  const [meetingText, setMeetingText] = useState('');
-  const [meetingDrafts, setMeetingDrafts] = useState<MeetingTaskDraftPreview[]>([]);
-  const [selectedMeetingIds, setSelectedMeetingIds] = useState<Record<string, boolean>>({});
-  const [voiceText, setVoiceText] = useState('');
-  const [voiceError, setVoiceError] = useState('');
-  const [listening, setListening] = useState(false);
-  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
-
-  // Task Description & Checklist Assistant state
-  const [assistTitle, setAssistTitle] = useState('');
-  const [assistNotes, setAssistNotes] = useState('');
-  const [assistCategory, setAssistCategory] = useState<TaskCategory>('Daily');
-  const [assistOutputTitle, setAssistOutputTitle] = useState('');
-  const [assistOutputDesc, setAssistOutputDesc] = useState('');
-  const [assistOutputInstr, setAssistOutputInstr] = useState('');
-  const [assistOutputChecklist, setAssistOutputChecklist] = useState<string[]>([]);
-
-  function stopVoiceRecognition() {
-    const rec = recognitionRef.current;
-    recognitionRef.current = null;
-    if (rec) {
-      try {
-        rec.onresult = null;
-        rec.onerror = null;
-        rec.onend = null;
-        rec.stop();
-      } catch {
-        // Ignore browser stop errors when already inactive
-      }
-    }
-    setListening(false);
-  }
-
-  useEffect(() => {
-    if (!open) {
-      stopVoiceRecognition();
-    }
-    return () => {
-      stopVoiceRecognition();
-    };
-  }, [open]);
-
-  const speechCtor =
-    typeof window !== 'undefined'
-      ? (window as unknown as {
-          SpeechRecognition?: new () => SpeechRecognitionLike;
-          webkitSpeechRecognition?: new () => SpeechRecognitionLike;
-        }).SpeechRecognition ??
-        (window as unknown as {
-          webkitSpeechRecognition?: new () => SpeechRecognitionLike;
-        }).webkitSpeechRecognition
-      : undefined;
 
   const filteredPlannerTasks = useMemo(
     () =>
@@ -265,27 +190,6 @@ export function OperationsAndAiHubModal({
       }),
     [timelineItems, timelineFromDate, timelineToDate, timelineKind]
   );
-  const aiInsights = useMemo(
-    () =>
-      localMockAiPreviewService.buildPerformanceInsights({
-        dataset,
-        scopedTasks,
-        todayIso,
-        language,
-      }),
-    [dataset, scopedTasks, todayIso, language]
-  );
-  const aiReportSummary = useMemo(
-    () =>
-      localMockAiPreviewService.buildReportSummary({
-        dataset,
-        scopedTasks,
-        todayIso,
-        language,
-      }),
-    [dataset, scopedTasks, todayIso, language]
-  );
-
   const tabs: Array<{ id: HubTab; label: string; icon: typeof CalendarClock }> = [
     { id: 'planner', label: t('p14.hub.tabPlanner'), icon: CalendarClock },
     { id: 'intelligence', label: t('p14.hub.tabIntelligence'), icon: ShieldCheck },
@@ -294,7 +198,6 @@ export function OperationsAndAiHubModal({
     { id: 'objectives', label: t('p14.hub.tabObjectives'), icon: Target },
     { id: 'sla', label: t('p14.hub.tabSla'), icon: Timer },
     { id: 'timeline', label: t('p14.hub.tabTimeline'), icon: UserCheck },
-    { id: 'ai', label: t('p14.hub.tabAi'), icon: Sparkles },
   ];
 
   function formatRuleThreshold(rule: WorkflowRuleRecord): string {
@@ -458,57 +361,6 @@ export function OperationsAndAiHubModal({
         slaConfig: { ...slaDraft, updatedAt: timestamp, updatedBy: currentUserName },
       },
       language === 'hi' ? 'SLA लक्ष्य लोकल ब्राउज़र में सेव हो गए।' : 'SLA targets saved locally.'
-    );
-  }
-
-  function toggleVoiceCapture() {
-    if (listening || recognitionRef.current) {
-      stopVoiceRecognition();
-      return;
-    }
-    if (!speechCtor) return;
-    setVoiceError('');
-    try {
-      const rec = new speechCtor();
-      rec.lang = language === 'hi' ? 'hi-IN' : 'en-IN';
-      rec.interimResults = false;
-      rec.onresult = (ev) => {
-        const text = ev.results?.[0]?.[0]?.transcript ?? '';
-        if (text) setVoiceText((prev) => (prev ? `${prev} ${text}` : text));
-      };
-      rec.onerror = () => {
-        recognitionRef.current = null;
-        setListening(false);
-        setVoiceError(t('p14.ai.voiceErrorGeneric'));
-      };
-      rec.onend = () => {
-        recognitionRef.current = null;
-        setListening(false);
-      };
-      recognitionRef.current = rec;
-      setListening(true);
-      rec.start();
-    } catch {
-      recognitionRef.current = null;
-      setListening(false);
-      setVoiceError(t('p14.ai.voiceErrorStart'));
-    }
-  }
-
-  function handleGenerateAssistantDrafts() {
-    const deptName =
-      dataset.departments.find((d) => d.id === currentUserDepartmentId)?.name ??
-      dataset.departments[0]?.name ??
-      '';
-    setAssistOutputTitle(localMockAiPreviewService.improveTaskTitle(assistTitle, assistCategory, language));
-    setAssistOutputDesc(
-      localMockAiPreviewService.draftDescription(assistTitle, assistCategory, deptName, language)
-    );
-    setAssistOutputInstr(
-      localMockAiPreviewService.draftClearerInstructions(assistTitle, assistNotes, language)
-    );
-    setAssistOutputChecklist(
-      localMockAiPreviewService.suggestChecklist(assistTitle, assistCategory, language)
     );
   }
 
@@ -1631,385 +1483,6 @@ export function OperationsAndAiHubModal({
           </div>
         )}
 
-        {/* 8. AI Studio (Mock / Local Preview Only) */}
-        {activeTab === 'ai' && (
-          <div className="flex flex-col gap-4">
-            <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-2">
-              <div className="rounded-xl border border-dusad-warm-500/40 bg-brand-orange-soft/70 p-3 text-xs text-[#7A3B08]">
-                <p className="flex items-center gap-1.5 font-semibold">
-                  <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  {t('p14.ai.mockBadge')}
-                </p>
-                <p className="mt-1 leading-relaxed">{t('p14.ai.disclaimer')}</p>
-              </div>
-              <div className="rounded-xl border border-dusad-green-500/35 bg-brand-green-soft/60 p-3 text-xs text-dusad-green-800">
-                <p className="flex items-center gap-1.5 font-semibold">
-                  <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  {t('p14.ai.safetyTitle')}
-                </p>
-                <p className="mt-1 leading-relaxed">{t('p14.ai.safetyRules')}</p>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-              {/* Ask TASKPAD */}
-              <section className="rounded-xl border border-sage-400 bg-white p-3.5">
-                <h4 className="text-xs font-semibold text-sage-900">{t('p14.ai.askTitle')}</h4>
-                <p className="mt-1 text-[11px] text-sage-600">
-                  {t('p14.ai.askScopeNote', { count: scopedTasks.length })}
-                </p>
-                <div className="mt-2 flex gap-2">
-                  <input
-                    type="text"
-                    aria-label={t('p14.ai.askTitle')}
-                    value={askInput}
-                    onChange={(e) => setAskInput(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        setAskAnswer(
-                          localMockAiPreviewService.askTaskpad({
-                            query: askInput,
-                            dataset,
-                            scopedTasks,
-                            todayIso,
-                            language,
-                          })
-                        );
-                      }
-                    }}
-                    placeholder={t('p14.ai.askPlaceholder')}
-                    className="min-w-0 flex-1 rounded-lg border border-sage-400 px-2.5 py-1.5 text-xs"
-                  />
-                  <Button
-                    size="sm"
-                    onClick={() =>
-                      setAskAnswer(
-                        localMockAiPreviewService.askTaskpad({
-                          query: askInput,
-                          dataset,
-                          scopedTasks,
-                          todayIso,
-                          language,
-                        })
-                      )
-                    }
-                  >
-                    {t('p14.ai.askBtn')}
-                  </Button>
-                </div>
-                {askAnswer && (
-                  <p className="mt-2 rounded-lg border border-sage-300 bg-sage-100 p-2.5 text-xs text-sage-900">
-                    {askAnswer}
-                  </p>
-                )}
-              </section>
-
-              {/* Voice-to-Task Draft */}
-              <section className="rounded-xl border border-sage-400 bg-white p-3.5">
-                <div className="flex items-center justify-between gap-2">
-                  <h4 className="text-xs font-semibold text-sage-900">{t('p14.ai.voiceTitle')}</h4>
-                  {speechCtor && (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      icon={listening ? <MicOff className="h-3.5 w-3.5" aria-hidden="true" /> : <Mic className="h-3.5 w-3.5" aria-hidden="true" />}
-                      onClick={toggleVoiceCapture}
-                    >
-                      {listening ? t('p14.ai.voiceStop') : t('p14.ai.voiceStart')}
-                    </Button>
-                  )}
-                </div>
-                <p className="mt-1 text-[11px] text-sage-600">{t('p14.ai.voicePermissionNote')}</p>
-                {!speechCtor && (
-                  <p className="mt-1 rounded border border-sage-300 bg-sage-100 px-2 py-1 text-[11px] text-sage-700">
-                    {t('p14.ai.voiceUnsupported')}
-                  </p>
-                )}
-                {voiceError && (
-                  <p className="mt-1.5 text-[11px] font-medium text-status-danger" role="alert">
-                    {voiceError}
-                  </p>
-                )}
-                <textarea
-                  rows={2}
-                  aria-label={t('p14.ai.voiceTitle')}
-                  value={voiceText}
-                  onChange={(e) => setVoiceText(e.target.value)}
-                  placeholder={t('p14.ai.voicePlaceholder')}
-                  className="mt-2 w-full rounded-lg border border-sage-400 px-2.5 py-1.5 text-xs"
-                />
-                {onOpenQuickCreateWithTitle && (
-                  <div className="mt-2">
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      disabled={!voiceText.trim()}
-                      onClick={() => {
-                        onClose();
-                        onOpenQuickCreateWithTitle(voiceText.trim());
-                      }}
-                    >
-                      {t('p14.ai.voiceUseBtn')}
-                    </Button>
-                  </div>
-                )}
-              </section>
-
-              {/* Meeting-to-Task Extractor */}
-              <section className="rounded-xl border border-sage-400 bg-white p-3.5 lg:col-span-2">
-                <h4 className="text-xs font-semibold text-sage-900">{t('p14.ai.meetingTitle')}</h4>
-                <p className="mt-1 text-[11px] text-sage-600">{t('p14.ai.meetingHint')}</p>
-                <textarea
-                  rows={3}
-                  aria-label={t('p14.ai.meetingTitle')}
-                  value={meetingText}
-                  onChange={(e) => setMeetingText(e.target.value)}
-                  placeholder={t('p14.ai.meetingPlaceholder')}
-                  className="mt-2 w-full rounded-lg border border-sage-400 px-2.5 py-1.5 text-xs"
-                />
-                <div className="mt-2 flex flex-wrap items-center gap-2">
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    disabled={!meetingText.trim()}
-                    onClick={() => {
-                      const extracted = localMockAiPreviewService.extractMeetingTasks(meetingText, language);
-                      setMeetingDrafts(extracted);
-                      const initialSel: Record<string, boolean> = {};
-                      extracted.forEach((d) => {
-                        initialSel[d.id] = true;
-                      });
-                      setSelectedMeetingIds(initialSel);
-                    }}
-                  >
-                    {t('p14.ai.meetingBtn')}
-                  </Button>
-                  {onOpenQuickCreateWithTitle && meetingDrafts.length > 0 && (() => {
-                    const selected = meetingDrafts.filter((d) => selectedMeetingIds[d.id]);
-                    return (
-                      <Button
-                        size="sm"
-                        disabled={selected.length === 0}
-                        onClick={() => {
-                          if (selected[0]?.title.trim()) {
-                            onClose();
-                            onOpenQuickCreateWithTitle(selected[0].title.trim());
-                          }
-                        }}
-                      >
-                        {t('p14.ai.meetingSendSelected', { count: selected.length })}
-                      </Button>
-                    );
-                  })()}
-                </div>
-                {meetingDrafts.length > 0 && (
-                  <ul className="mt-3 space-y-2">
-                    {meetingDrafts.map((draft) => (
-                      <li
-                        key={draft.id}
-                        className="flex flex-wrap items-center gap-2 rounded-lg border border-sage-300 bg-sage-100/70 px-3 py-2 text-xs"
-                      >
-                        <input
-                          type="checkbox"
-                          aria-label={`Select ${draft.title}`}
-                          checked={Boolean(selectedMeetingIds[draft.id])}
-                          onChange={(e) =>
-                            setSelectedMeetingIds((prev) => ({
-                              ...prev,
-                              [draft.id]: e.target.checked,
-                            }))
-                          }
-                          className="h-3.5 w-3.5 accent-brand-green"
-                        />
-                        <div className="min-w-[200px] flex-1 space-y-1">
-                          <input
-                            type="text"
-                            aria-label={t('p14.ai.meetingEditTitle')}
-                            value={draft.title}
-                            onChange={(e) =>
-                              setMeetingDrafts((prev) =>
-                                prev.map((d) => (d.id === draft.id ? { ...d, title: e.target.value } : d))
-                              )
-                            }
-                            className="w-full rounded border border-sage-300 bg-white px-2 py-1 text-xs font-medium text-sage-900"
-                          />
-                          <div className="flex flex-wrap items-center gap-2 text-[11px] text-sage-600">
-                            <select
-                              aria-label={`${draft.id} priority`}
-                              value={draft.priority}
-                              onChange={(e) =>
-                                setMeetingDrafts((prev) =>
-                                  prev.map((d) =>
-                                    d.id === draft.id
-                                      ? { ...d, priority: e.target.value as TaskPriority }
-                                      : d
-                                  )
-                                )
-                              }
-                              className="rounded border border-sage-300 bg-white px-1.5 py-0.5 text-[11px]"
-                            >
-                              <option value="High">High</option>
-                              <option value="Medium">Medium</option>
-                              <option value="Low">Low</option>
-                            </select>
-                            <span className="rounded border border-sage-300 bg-white px-1.5 py-0.5 text-[10px] font-medium">
-                              {draft.suggestedCategory}
-                            </span>
-                            {draft.possibleDeadline && (
-                              <span className="rounded bg-brand-green-soft px-1.5 py-0.5 text-[10px] font-semibold text-dusad-green-700">
-                                {t('p14.ai.meetingDeadlineLabel')} {draft.possibleDeadline}
-                              </span>
-                            )}
-                            {draft.isUncertain && (
-                              <span className="rounded bg-brand-orange-soft px-1.5 py-0.5 text-[10px] font-semibold text-[#9E470A]">
-                                {t('p14.ai.meetingUncertain')}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                        {onOpenQuickCreateWithTitle && (
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            disabled={!draft.title.trim()}
-                            onClick={() => {
-                              onClose();
-                              onOpenQuickCreateWithTitle(draft.title.trim());
-                            }}
-                          >
-                            {t('p14.ai.openQuickCreate')}
-                          </Button>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
-
-              {/* Task Description & Checklist Assistant */}
-              <section className="rounded-xl border border-sage-400 bg-white p-3.5 lg:col-span-2">
-                <h4 className="text-xs font-semibold text-sage-900">{t('p14.ai.assistantTitle')}</h4>
-                <p className="mt-0.5 text-[11px] text-sage-600">{t('p14.ai.assistantSubtitle')}</p>
-                <div className="mt-2.5 grid grid-cols-1 gap-2 md:grid-cols-3">
-                  <input
-                    type="text"
-                    aria-label={t('p14.ai.assistantInputTitle')}
-                    placeholder={t('p14.ai.assistantInputTitlePh')}
-                    value={assistTitle}
-                    onChange={(e) => setAssistTitle(e.target.value)}
-                    className="rounded-lg border border-sage-400 px-2.5 py-1.5 text-xs md:col-span-2"
-                  />
-                  <select
-                    aria-label={t('p14.ai.assistantCategory')}
-                    value={assistCategory}
-                    onChange={(e) => setAssistCategory(e.target.value as TaskCategory)}
-                    className="rounded-lg border border-sage-400 bg-white px-2.5 py-1.5 text-xs"
-                  >
-                    <option value="Daily">Daily</option>
-                    <option value="Weekly">Weekly</option>
-                    <option value="Monthly">Monthly</option>
-                    <option value="Other">Other</option>
-                  </select>
-                  <input
-                    type="text"
-                    aria-label={t('p14.ai.assistantInputNotes')}
-                    placeholder={t('p14.ai.assistantInputNotesPh')}
-                    value={assistNotes}
-                    onChange={(e) => setAssistNotes(e.target.value)}
-                    className="rounded-lg border border-sage-400 px-2.5 py-1.5 text-xs md:col-span-3"
-                  />
-                </div>
-                <div className="mt-2 flex flex-wrap items-center gap-2">
-                  <Button size="sm" variant="secondary" onClick={handleGenerateAssistantDrafts}>
-                    {t('p14.ai.assistantGenerateBtn')}
-                  </Button>
-                  {onOpenQuickCreateWithTitle && assistOutputTitle.trim() && (
-                    <Button
-                      size="sm"
-                      onClick={() => {
-                        onClose();
-                        onOpenQuickCreateWithTitle(assistOutputTitle.trim());
-                      }}
-                    >
-                      {t('p14.ai.assistantUseTitleBtn')}
-                    </Button>
-                  )}
-                </div>
-                {(assistOutputTitle || assistOutputDesc || assistOutputChecklist.length > 0) && (
-                  <div className="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-2">
-                    <div className="space-y-2">
-                      <label className="block text-[11px] font-semibold text-sage-800">
-                        {t('p14.ai.assistantImprovedTitle')}
-                        <input
-                          type="text"
-                          value={assistOutputTitle}
-                          onChange={(e) => setAssistOutputTitle(e.target.value)}
-                          className="mt-1 w-full rounded-lg border border-sage-300 bg-sage-100/60 px-2.5 py-1.5 text-xs font-normal"
-                        />
-                      </label>
-                      <label className="block text-[11px] font-semibold text-sage-800">
-                        {t('p14.ai.assistantDescription')}
-                        <textarea
-                          rows={6}
-                          value={assistOutputDesc}
-                          onChange={(e) => setAssistOutputDesc(e.target.value)}
-                          className="mt-1 min-h-[128px] w-full resize-y rounded-lg border border-sage-300 bg-sage-100/60 px-2.5 py-2 text-xs font-normal leading-relaxed"
-                        />
-                      </label>
-                    </div>
-                    <div className="space-y-2">
-                      <label className="block text-[11px] font-semibold text-sage-800">
-                        {t('p14.ai.assistantInstructions')}
-                        <textarea
-                          rows={6}
-                          value={assistOutputInstr}
-                          onChange={(e) => setAssistOutputInstr(e.target.value)}
-                          className="mt-1 min-h-[128px] w-full resize-y rounded-lg border border-sage-300 bg-sage-100/60 px-2.5 py-2 text-xs font-normal leading-relaxed"
-                        />
-                      </label>
-                      <div className="rounded-lg border border-sage-300 bg-sage-100/60 p-2.5">
-                        <p className="text-[11px] font-semibold text-sage-800">
-                          {t('p14.ai.assistantChecklist')}
-                        </p>
-                        <ul className="mt-1.5 space-y-1 text-xs text-sage-800">
-                          {assistOutputChecklist.map((step, idx) => (
-                            <li key={idx} className="flex items-start gap-1.5">
-                              <span className="font-mono text-[10px] text-dusad-green-700">{idx + 1}.</span>
-                              <span>{step}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </section>
-
-              {/* Performance Insights */}
-              <section className="rounded-xl border border-sage-400 bg-white p-3.5">
-                <h4 className="text-xs font-semibold text-sage-900">{t('p14.ai.insightsTitle')}</h4>
-                <p className="mt-0.5 text-[11px] text-sage-600">{t('p14.ai.insightsNote')}</p>
-                <ul className="mt-2 space-y-1.5 text-xs text-sage-800">
-                  {aiInsights.map((line, i) => (
-                    <li key={i} className="flex items-start gap-1.5">
-                      <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-dusad-green-500" aria-hidden="true" />
-                      <span>{line}</span>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-
-              {/* Report Executive Brief */}
-              <section className="rounded-xl border border-sage-400 bg-white p-3.5">
-                <h4 className="text-xs font-semibold text-sage-900">{t('p14.ai.summaryTitle')}</h4>
-                <p className="mt-0.5 text-[11px] text-sage-600">{t('p14.ai.summaryNote')}</p>
-                <pre className="mt-2 whitespace-pre-wrap rounded-lg border border-sage-300 bg-sage-100 p-2.5 font-sans text-[11px] leading-relaxed text-sage-900">
-                  {aiReportSummary}
-                </pre>
-              </section>
-            </div>
-          </div>
-        )}
       </div>
     </Modal>
   );

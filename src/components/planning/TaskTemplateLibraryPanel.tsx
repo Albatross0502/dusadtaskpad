@@ -197,7 +197,7 @@ export function TaskTemplateLibraryPanel({
 
   const selectedDept = deptById.get(form.departmentId);
   const selectableDepartments = dataset.departments.filter(
-    (d) => d.active || (editing && d.id === editing.departmentId)
+    (d) => (d.active && !d.isLegacyDemo) || (editing && d.id === editing.departmentId)
   );
   const subDeptOptions = selectedDept
     ? getSubDepartmentRecords(selectedDept).filter(

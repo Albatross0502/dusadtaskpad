@@ -231,6 +231,10 @@ export interface TaskRecord {
   emergencyReason?: string;
   emergencyFlaggedByName?: string;
   emergencyFlaggedAt?: string;
+  archived?: boolean;
+  archivedAt?: string;
+  archivedByName?: string;
+  archiveReason?: string;
   updatedAt?: string;
 }
 
