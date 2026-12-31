@@ -9,15 +9,18 @@ import {
   buildTaskFormInputFromTemplate,
   computeBoardAutoScrollDelta,
   computeTaskProgressRing,
+  diffMovedTaskIds,
   evaluateBoardDrop,
   generateNextTaskTemplateId,
   generateTaskFromReusableTemplate,
   generateTaskFromTemplate,
   getBoardTransitionAction,
   getGeneratedTasksForTemplate,
+  getMobileTabSlideDirection,
   getScheduleForDate,
   getTaskTemplatesList,
   getValidBoardDestinations,
+  orderTasksForBoardExport,
   parseBoardSwimlaneMode,
   previewNextOccurrences,
   requiresBoardTransitionReason,
@@ -586,4 +589,77 @@ test('computeTaskProgressRing clamps values, overrides Completed to 100, maps to
     'danger'
   );
 });
+
+test('diffMovedTaskIds detects column transitions and ignores new/unchanged tasks', () => {
+  const prev = new Map([
+    ['TSK-1', 'Assigned' as const],
+    ['TSK-2', 'In Progress' as const],
+    ['TSK-3', 'Under Review' as const],
+  ]);
+
+  const moved = diffMovedTaskIds(prev, [
+    { id: 'TSK-1', status: 'In Progress' },
+    { id: 'TSK-2', status: 'In Progress' },
+    { id: 'TSK-3', status: 'Completed' },
+    { id: 'TSK-NEW', status: 'Assigned' },
+  ]);
+
+  assert.deepEqual(moved, {
+    'TSK-1': 'In Progress',
+    'TSK-3': 'Completed',
+  });
+});
+
+test('getMobileTabSlideDirection returns forward, backward, or none based on column order', () => {
+  assert.equal(getMobileTabSlideDirection('Assigned', 'In Progress'), 'forward');
+  assert.equal(getMobileTabSlideDirection('Under Review', 'Assigned'), 'backward');
+  assert.equal(getMobileTabSlideDirection('In Progress', 'In Progress'), 'none');
+});
+
+test('orderTasksForBoardExport orders tasks by swimlane, board column, due date, and ID without mutating input', () => {
+  const ds = createDemoDataset(REF_DATE);
+  const base = ds.tasks[0];
+  const deptA = ds.departments[0].id;
+  const deptB = ds.departments[1].id;
+
+  const sample = [
+    { ...base, id: 'TSK-C', status: 'Completed' as const, priority: 'Low' as const, departmentId: deptB, dueDate: '2026-12-20' },
+    { ...base, id: 'TSK-A2', status: 'Assigned' as const, priority: 'High' as const, departmentId: 'dept-missing', dueDate: '2026-12-25' },
+    { ...base, id: 'TSK-A1', status: 'Assigned' as const, priority: 'Medium' as const, departmentId: deptA, dueDate: '2026-12-19' },
+    { ...base, id: 'TSK-B', status: 'In Progress' as const, priority: 'High' as const, departmentId: deptA, dueDate: '2026-12-18' },
+  ];
+  const originalIds = sample.map((t) => t.id);
+
+  // Flat board order: Assigned (dueDate asc) -> In Progress -> Completed
+  const flat = orderTasksForBoardExport(sample, { swimlaneMode: 'none' });
+  assert.deepEqual(
+    flat.map((t) => t.id),
+    ['TSK-A1', 'TSK-A2', 'TSK-B', 'TSK-C']
+  );
+
+  // Priority swimlane order: High (Assigned then In Progress) -> Medium -> Low
+  const byPriority = orderTasksForBoardExport(sample, { swimlaneMode: 'priority' });
+  assert.deepEqual(
+    byPriority.map((t) => t.id),
+    ['TSK-A2', 'TSK-B', 'TSK-A1', 'TSK-C']
+  );
+
+  // Department swimlane order: deptA -> deptB -> unknown fallback
+  const byDept = orderTasksForBoardExport(sample, {
+    swimlaneMode: 'department',
+    departments: ds.departments,
+  });
+  assert.deepEqual(
+    byDept.map((t) => t.id),
+    ['TSK-A1', 'TSK-B', 'TSK-C', 'TSK-A2']
+  );
+
+  // Input array must remain untouched
+  assert.deepEqual(
+    sample.map((t) => t.id),
+    originalIds
+  );
+});
+
+
 

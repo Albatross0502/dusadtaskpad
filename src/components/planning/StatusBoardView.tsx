@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent } from 'react';
-import { Building2, ChevronDown, ChevronRight, Flag, GripVertical, Layers, Search, X } from 'lucide-react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FormEvent } from 'react';
+import { Building2, ChevronDown, ChevronRight, Download, Flag, GripVertical, Layers, Search, X } from 'lucide-react';
 import { useLanguage } from '../../contexts/LanguageContext';
 import type {
   CustomDateSelection,
   DemoDataset,
   DemoUser,
+  TaskCategory,
   TaskPriority,
   TaskRecord,
   TaskStatus,
@@ -17,21 +18,25 @@ import {
 } from '../../utils/customDates';
 import { isTaskOverdue } from '../../utils/dashboard';
 import { isClosedIncompleteTask } from '../../utils/foundationSchema';
-import { getTaskPriorityLabel, getTaskStatusLabel } from '../../utils/i18n';
+import { getTaskCategoryLabel, getTaskPriorityLabel, getTaskStatusLabel } from '../../utils/i18n';
 import {
   BOARD_SWIMLANE_STORAGE_KEY,
   TASK_BOARD_COLUMNS,
   buildBoardSwimlanes,
   computeBoardAutoScrollDelta,
   computeTaskProgressRing,
+  diffMovedTaskIds,
   evaluateBoardDrop,
   getBoardTransitionAction,
+  getMobileTabSlideDirection,
   getValidBoardDestinations,
+  orderTasksForBoardExport,
   parseBoardSwimlaneMode,
   requiresBoardTransitionReason,
   type BoardSwimlaneMode,
   type ProgressRingTone,
 } from '../../utils/planning';
+import { buildTasksCsv, buildTasksCsvFilename, downloadUtf8Csv } from '../../utils/reports';
 import { canPerformWorkflowAction, type TaskWorkflowAction } from '../../utils/taskWorkspace';
 import { Button } from '../ui/Button';
 import { CustomDateFilter } from '../ui/CustomDateFilter';
@@ -92,6 +97,9 @@ const PROGRESS_RING_TEXT: Record<ProgressRingTone, string> = {
   neutral: 'text-sage-700',
 };
 
+const BOARD_PRIORITY_OPTIONS: TaskPriority[] = ['High', 'Medium', 'Low'];
+const BOARD_CATEGORY_OPTIONS: TaskCategory[] = ['Daily', 'Weekly', 'Monthly', 'Other'];
+
 function readInitialSwimlaneMode(): BoardSwimlaneMode {
   try {
     return parseBoardSwimlaneMode(window.localStorage.getItem(BOARD_SWIMLANE_STORAGE_KEY));
@@ -115,18 +123,26 @@ export function StatusBoardView({
   const [searchQuery, setSearchQuery] = useState('');
   const [departmentFilter, setDepartmentFilter] = useState('all');
   const [priorityFilter, setPriorityFilter] = useState<'All' | TaskPriority>('All');
+  const [categoryFilter, setCategoryFilter] = useState<'All' | TaskCategory>('All');
   const [customDates, setCustomDates] = useState<CustomDateSelection>(() =>
     createEmptyCustomDateSelection()
   );
   const [swimlaneMode, setSwimlaneMode] = useState<BoardSwimlaneMode>(readInitialSwimlaneMode);
   const [activeStatusTab, setActiveStatusTab] = useState<TaskStatus>('Assigned');
+  const [mobileTabSlide, setMobileTabSlide] = useState<'forward' | 'backward' | 'none'>('none');
   const [collapsedLanes, setCollapsedLanes] = useState<Record<string, boolean>>({});
   const [pendingReturn, setPendingReturn] = useState<{ task: TaskRecord; action: TaskWorkflowAction } | null>(null);
   const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null);
   const [dragOverStatus, setDragOverStatus] = useState<TaskStatus | null>(null);
   const [dragOverLaneKey, setDragOverLaneKey] = useState<string | null>(null);
   const [dropNotice, setDropNotice] = useState<string | null>(null);
+  const [recentlyMoved, setRecentlyMoved] = useState<Record<string, boolean>>({});
+  const [pulsedColumns, setPulsedColumns] = useState<Partial<Record<TaskStatus, boolean>>>({});
   const boardScrollRef = useRef<HTMLDivElement | null>(null);
+  const prevUserIdRef = useRef<string>(currentUser.id);
+  const prevTaskStatusesRef = useRef<Map<string, TaskStatus>>(new Map());
+  const prevCardRectsRef = useRef<Map<string, { left: number; top: number }>>(new Map());
+  const landingTimerRef = useRef<number | null>(null);
 
   useEscapeKey(Boolean(pendingReturn), () => setPendingReturn(null));
   const [returnReason, setReturnReason] = useState('');
@@ -150,7 +166,131 @@ export function StatusBoardView({
     setDragOverStatus(null);
     setDragOverLaneKey(null);
     setDropNotice(null);
+    setRecentlyMoved({});
+    setPulsedColumns({});
+    if (prevUserIdRef.current !== currentUser.id) {
+      prevUserIdRef.current = currentUser.id;
+      prevTaskStatusesRef.current = new Map();
+      prevCardRectsRef.current = new Map();
+    }
   }, [currentUser.id]);
+
+  useEffect(() => {
+    return () => {
+      if (landingTimerRef.current !== null) {
+        window.clearTimeout(landingTimerRef.current);
+      }
+    };
+  }, []);
+
+  function captureDesktopCardRects() {
+    const container = boardScrollRef.current;
+    if (!container) {
+      return;
+    }
+    const nextRects = new Map<string, { left: number; top: number }>();
+    const cards = container.querySelectorAll<HTMLElement>('[data-task-id]');
+    cards.forEach((el) => {
+      const id = el.dataset.taskId;
+      if (!id) return;
+      const rect = el.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        nextRects.set(id, { left: rect.left, top: rect.top });
+      }
+    });
+    prevCardRectsRef.current = nextRects;
+  }
+
+  function handleMobileTabChange(nextStatus: TaskStatus) {
+    if (nextStatus === activeStatusTab) return;
+    setMobileTabSlide(getMobileTabSlideDirection(activeStatusTab, nextStatus));
+    setActiveStatusTab(nextStatus);
+  }
+
+  // Smooth FLIP transition whenever a task moves between Status Board columns
+  useLayoutEffect(() => {
+    const movedMap = diffMovedTaskIds(prevTaskStatusesRef.current, authorisedTasks);
+    const movedIds = Object.keys(movedMap);
+
+    // Update known statuses for next comparison
+    const nextStatusMap = new Map<string, TaskStatus>();
+    for (const task of authorisedTasks) {
+      nextStatusMap.set(task.id, task.status);
+    }
+    prevTaskStatusesRef.current = nextStatusMap;
+
+    const container = boardScrollRef.current;
+    const prevRects = prevCardRectsRef.current;
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (movedIds.length > 0) {
+      const nextMovedFlags: Record<string, boolean> = {};
+      const nextPulsedCols: Partial<Record<TaskStatus, boolean>> = {};
+      for (const id of movedIds) {
+        nextMovedFlags[id] = true;
+        nextPulsedCols[movedMap[id]] = true;
+      }
+      setRecentlyMoved(nextMovedFlags);
+      setPulsedColumns(nextPulsedCols);
+      if (landingTimerRef.current !== null) {
+        window.clearTimeout(landingTimerRef.current);
+      }
+      landingTimerRef.current = window.setTimeout(() => {
+        setRecentlyMoved({});
+        setPulsedColumns({});
+        landingTimerRef.current = null;
+      }, 780);
+
+      // Apply GPU-composited FLIP glide across columns and sibling shifts
+      if (container && prevRects.size > 0 && !prefersReducedMotion) {
+        const cards = container.querySelectorAll<HTMLElement>('[data-task-id]');
+        const animated: HTMLElement[] = [];
+        cards.forEach((el) => {
+          const id = el.dataset.taskId;
+          if (!id) return;
+          const prev = prevRects.get(id);
+          if (!prev) return;
+          const next = el.getBoundingClientRect();
+          if (next.width === 0 || next.height === 0) return;
+          const dx = prev.left - next.left;
+          const dy = prev.top - next.top;
+          if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+
+          const isMovedCard = Boolean(movedMap[id]);
+          el.style.transition = 'none';
+          el.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(${isMovedCard ? 1.035 : 1})`;
+          el.style.zIndex = isMovedCard ? '30' : '';
+          animated.push(el);
+        });
+
+        if (animated.length > 0) {
+          // Force layout flush so the inverted starting transform commits before playing
+          void container.offsetWidth;
+          window.requestAnimationFrame(() => {
+            for (const el of animated) {
+              const id = el.dataset.taskId ?? '';
+              const isMovedCard = Boolean(movedMap[id]);
+              el.style.transition = isMovedCard
+                ? 'transform 380ms cubic-bezier(0.22, 1, 0.36, 1)'
+                : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)';
+              el.style.transform = 'translate3d(0, 0, 0) scale(1)';
+              window.setTimeout(() => {
+                el.style.transition = '';
+                el.style.transform = '';
+                el.style.zIndex = '';
+              }, isMovedCard ? 410 : 290);
+            }
+          });
+        }
+      }
+    }
+
+    // Snapshot latest desktop card positions for subsequent moves
+    captureDesktopCardRects();
+  }, [authorisedTasks, swimlaneMode]);
 
   function handleSwimlaneModeChange(nextMode: BoardSwimlaneMode) {
     setSwimlaneMode(nextMode);
@@ -167,6 +307,7 @@ export function StatusBoardView({
     Boolean(searchQuery.trim()) ||
     effectiveDepartmentFilter !== 'all' ||
     priorityFilter !== 'All' ||
+    categoryFilter !== 'All' ||
     isCustomDateSelectionActive(customDates);
 
   const empName = useMemo(
@@ -188,6 +329,9 @@ export function StatusBoardView({
       if (priorityFilter !== 'All' && task.priority !== priorityFilter) {
         return false;
       }
+      if (categoryFilter !== 'All' && task.category !== categoryFilter) {
+        return false;
+      }
       if (!matchesCustomDateSelection(task.dueDate, customDates)) {
         return false;
       }
@@ -199,7 +343,15 @@ export function StatusBoardView({
       }
       return true;
     });
-  }, [authorisedTasks, effectiveDepartmentFilter, priorityFilter, customDates, searchQuery, empName]);
+  }, [
+    authorisedTasks,
+    effectiveDepartmentFilter,
+    priorityFilter,
+    categoryFilter,
+    customDates,
+    searchQuery,
+    empName,
+  ]);
 
   const swimlanes = useMemo(
     () =>
@@ -284,6 +436,7 @@ export function StatusBoardView({
       setReturnError(null);
       return;
     }
+    captureDesktopCardRects();
     onWorkflowAction(task.id, outcome.action, '');
   }
 
@@ -374,6 +527,7 @@ export function StatusBoardView({
       setReturnError(t('board.returnError'));
       return;
     }
+    captureDesktopCardRects();
     onWorkflowAction(pendingReturn.task.id, pendingReturn.action, returnReason.trim());
     setPendingReturn(null);
     setReturnReason('');
@@ -384,7 +538,21 @@ export function StatusBoardView({
     setSearchQuery('');
     setDepartmentFilter('all');
     setPriorityFilter('All');
+    setCategoryFilter('All');
     setCustomDates(createEmptyCustomDateSelection());
+  }
+
+  function handleExportCsv() {
+    if (filteredTasks.length === 0) {
+      return;
+    }
+    const ordered = orderTasksForBoardExport(filteredTasks, {
+      swimlaneMode,
+      departments: dataset.departments,
+    });
+    const csv = buildTasksCsv(dataset, ordered);
+    const filename = buildTasksCsvFilename('Status Board', todayIso, hasFilters);
+    downloadUtf8Csv(filename, csv);
   }
 
   function renderTaskCard(task: TaskRecord, laneKey?: string, enableDrag = true) {
@@ -415,12 +583,14 @@ export function StatusBoardView({
     });
     const isDraggable = enableDrag && validTargets.length > 0;
     const isDragging = enableDrag && draggedTaskId === task.id;
+    const isJustMoved = Boolean(recentlyMoved[task.id]);
 
     return (
       <article
         key={task.id}
         data-task-id={task.id}
         data-draggable={isDraggable ? 'true' : 'false'}
+        data-just-moved={isJustMoved ? 'true' : undefined}
         draggable={isDraggable}
         title={
           isDraggable
@@ -429,12 +599,14 @@ export function StatusBoardView({
         }
         onDragStart={isDraggable ? (e) => handleCardDragStart(e, task, laneKey) : undefined}
         onDragEnd={enableDrag ? clearDragState : undefined}
-        className={`rounded-lg border bg-white ${enableDrag ? 'p-3' : 'p-3.5'} shadow-2xs transition-colors duration-150 ${
+        className={`rounded-lg border bg-white ${enableDrag ? 'p-3' : 'p-3.5'} shadow-2xs transition-[border-color,box-shadow,opacity,transform] duration-200 ease-out will-change-transform ${
           isDragging
-            ? 'border-dashed border-brand-green opacity-45 ring-2 ring-brand-green/35'
-            : isDraggable
-              ? 'cursor-grab border-sage-300 hover:border-brand-green/60 hover:shadow-xs active:cursor-grabbing'
-              : 'border-sage-300'
+            ? 'scale-[0.97] border-dashed border-brand-green opacity-40 ring-2 ring-brand-green/35'
+            : isJustMoved
+              ? 'anim-card-land border-brand-green/80 ring-1 ring-brand-lime/50'
+              : isDraggable
+                ? 'cursor-grab border-sage-300 hover:border-brand-green/60 hover:shadow-xs active:cursor-grabbing'
+                : 'border-sage-300'
         }`}
       >
         <div className="flex items-center justify-between gap-2">
@@ -583,43 +755,66 @@ export function StatusBoardView({
           : isHovered
             ? 'valid-hover'
             : 'valid';
+    const isJustReceived = Boolean(pulsedColumns[status]);
     const columnSurfaceClass =
       dropState === 'valid-hover'
-        ? 'border-brand-green bg-brand-lime/15 ring-2 ring-brand-green/40'
+        ? 'scale-[1.01] border-brand-green bg-brand-lime/15 shadow-md ring-2 ring-brand-green/40'
         : dropState === 'valid'
           ? 'border-dashed border-brand-green/70 bg-brand-lime/5'
           : dropState === 'invalid-hover'
             ? 'border-dashed border-status-danger/70 bg-status-danger/5'
             : dropState === 'invalid'
               ? 'border-sage-500/60 bg-sage-300/35 opacity-65'
-              : 'border-sage-500/75 bg-sage-300/50';
-    return { dropEvaluation, dropState, columnSurfaceClass };
+              : isJustReceived
+                ? 'anim-column-pulse border-brand-green/70 bg-brand-lime/10'
+                : 'border-sage-500/75 bg-sage-300/50';
+    return { dropEvaluation, dropState, isJustReceived, columnSurfaceClass };
   }
 
   return (
     <div className="flex flex-col gap-5">
-      <div>
-        <p className="text-xs font-semibold uppercase tracking-wide text-dusad-green-700">
-          {filteredTasks.length === 1
-            ? t('board.eyebrowOne')
-            : t('board.eyebrow', { count: filteredTasks.length })}
-        </p>
-        <h2 className="mt-0.5 font-display text-xl font-semibold text-sage-900">
-          {t('board.title')}
-        </h2>
-        <p className="mt-1 text-sm text-sage-700">
-          {t('board.subtitle', { role: currentUser.roleLabel })}
-        </p>
-        <p className="mt-1 hidden items-center gap-1.5 text-xs font-medium text-dusad-green-700 md:inline-flex">
-          <GripVertical className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span>{t('board.dragHint')}</span>
-        </p>
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+        <div className="min-w-0">
+          <p className="text-xs font-semibold uppercase tracking-wide text-dusad-green-700">
+            {filteredTasks.length === 1
+              ? t('board.eyebrowOne')
+              : t('board.eyebrow', { count: filteredTasks.length })}
+          </p>
+          <h2 className="mt-0.5 font-display text-xl font-semibold text-sage-900">
+            {t('board.title')}
+          </h2>
+          <p className="mt-1 text-sm text-sage-700">
+            {t('board.subtitle', { role: currentUser.roleLabel })}
+          </p>
+          <p className="mt-1 hidden items-center gap-1.5 text-xs font-medium text-dusad-green-700 md:inline-flex">
+            <GripVertical className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>{t('board.dragHint')}</span>
+          </p>
+        </div>
+        <div className="flex shrink-0 flex-wrap items-center gap-2 self-start lg:justify-end">
+          <Button
+            variant="secondary"
+            size="sm"
+            data-testid="board-export-csv-btn"
+            disabled={filteredTasks.length === 0}
+            aria-label={t('tasks.list.exportCsvAria', { count: filteredTasks.length })}
+            title={
+              filteredTasks.length === 0
+                ? t('tasks.list.exportCsvEmpty')
+                : t('tasks.list.exportCsvAria', { count: filteredTasks.length })
+            }
+            icon={<Download className="h-4 w-4" aria-hidden="true" />}
+            onClick={handleExportCsv}
+          >
+            {t('tasks.list.exportCsv')}
+          </Button>
+        </div>
       </div>
 
       {/* Filters */}
       <Surface className="p-4">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="relative lg:col-span-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-5">
+          <div className="relative sm:col-span-2 md:col-span-1 lg:col-span-2">
             <label htmlFor="board-search" className="sr-only">
               {t('board.searchLabel')}
             </label>
@@ -653,12 +848,26 @@ export function StatusBoardView({
             aria-label={t('board.allPriorities')}
             value={priorityFilter}
             onChange={(e) => setPriorityFilter(e.target.value as 'All' | TaskPriority)}
-            className="h-10 rounded-lg border border-sage-500 bg-white px-2.5 text-xs text-sage-900 transition-colors focus:border-brand-green focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none sm:h-9"
+            className="hidden h-9 rounded-lg border border-sage-500 bg-white px-2.5 text-xs text-sage-900 transition-colors focus:border-brand-green focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none md:block"
           >
             <option value="All">{t('board.allPriorities')}</option>
-            {(['High', 'Medium', 'Low'] as TaskPriority[]).map((p) => (
+            {BOARD_PRIORITY_OPTIONS.map((p) => (
               <option key={p} value={p}>
                 {getTaskPriorityLabel(language, p)}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t('tasks.list.filterCategory')}
+            data-testid="board-desktop-category-filter"
+            value={categoryFilter}
+            onChange={(e) => setCategoryFilter(e.target.value as 'All' | TaskCategory)}
+            className="hidden h-9 rounded-lg border border-sage-500 bg-white px-2.5 text-xs text-sage-900 transition-colors focus:border-brand-green focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none md:block"
+          >
+            <option value="All">{t('tasks.list.allCategories')}</option>
+            {BOARD_CATEGORY_OPTIONS.map((cat) => (
+              <option key={cat} value={cat}>
+                {getTaskCategoryLabel(language, cat)}
               </option>
             ))}
           </select>
@@ -724,7 +933,7 @@ export function StatusBoardView({
           </div>
 
           {hasFilters && (
-            <div className="flex items-center gap-3 text-xs text-sage-700">
+            <div className="hidden items-center gap-3 text-xs text-sage-700 md:flex">
               <span>
                 {filteredTasks.length === 1
                   ? t('board.filtersActiveOne')
@@ -763,6 +972,68 @@ export function StatusBoardView({
 
       {/* Mobile Tabbed Status Column Switcher (< 768px) */}
       <div className="flex flex-col gap-3 md:hidden" data-testid="board-mobile-view">
+        {/* Quick-Filter Bar: Priority & Category */}
+        <div
+          data-testid="board-mobile-quick-filters"
+          className="grid grid-cols-2 gap-2"
+        >
+          <select
+            aria-label={t('tasks.list.filterPriority')}
+            data-testid="board-mobile-priority-filter"
+            value={priorityFilter}
+            onChange={(e) => setPriorityFilter(e.target.value as 'All' | TaskPriority)}
+            className={`h-10 w-full min-w-0 rounded-lg border px-2.5 text-xs font-medium transition-colors focus:border-brand-green focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none ${
+              priorityFilter !== 'All'
+                ? 'border-brand-green bg-brand-green-soft/45 text-dusad-green-700'
+                : 'border-sage-500 bg-white text-sage-900'
+            }`}
+          >
+            <option value="All">{t('board.allPriorities')}</option>
+            {BOARD_PRIORITY_OPTIONS.map((p) => (
+              <option key={p} value={p}>
+                {getTaskPriorityLabel(language, p)}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t('tasks.list.filterCategory')}
+            data-testid="board-mobile-category-filter"
+            value={categoryFilter}
+            onChange={(e) => setCategoryFilter(e.target.value as 'All' | TaskCategory)}
+            className={`h-10 w-full min-w-0 rounded-lg border px-2.5 text-xs font-medium transition-colors focus:border-brand-green focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none ${
+              categoryFilter !== 'All'
+                ? 'border-brand-green bg-brand-green-soft/45 text-dusad-green-700'
+                : 'border-sage-500 bg-white text-sage-900'
+            }`}
+          >
+            <option value="All">{t('tasks.list.allCategories')}</option>
+            {BOARD_CATEGORY_OPTIONS.map((cat) => (
+              <option key={cat} value={cat}>
+                {getTaskCategoryLabel(language, cat)}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {hasFilters && (
+          <div className="flex items-center justify-between gap-2 px-0.5 text-xs text-sage-700">
+            <span>
+              {filteredTasks.length === 1
+                ? t('board.filtersActiveOne')
+                : t('board.filtersActive', { count: filteredTasks.length })}
+            </span>
+            <button
+              type="button"
+              data-testid="board-mobile-quick-clear"
+              onClick={resetAllFilters}
+              className="inline-flex items-center gap-1 font-medium text-dusad-green-700 hover:underline"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{t('board.resetFilters')}</span>
+            </button>
+          </div>
+        )}
+
         <div
           role="tablist"
           aria-label={t('board.title')}
@@ -781,8 +1052,8 @@ export function StatusBoardView({
                 role="tab"
                 data-testid={`board-mobile-tab-${status}`}
                 aria-selected={isActive}
-                onClick={() => setActiveStatusTab(status)}
-                className={`relative flex shrink-0 items-center gap-2 overflow-hidden whitespace-nowrap rounded-lg border px-3 py-2 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green/40 ${
+                onClick={() => handleMobileTabChange(status)}
+                className={`relative flex shrink-0 items-center gap-2 overflow-hidden whitespace-nowrap rounded-lg border px-3 py-2 text-xs transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green/40 ${
                   isActive
                     ? 'border-brand-green bg-white font-semibold text-dusad-green-700 shadow-xs'
                     : 'border-sage-400/80 bg-sage-200/70 font-medium text-sage-800 hover:bg-white/80'
@@ -819,13 +1090,21 @@ export function StatusBoardView({
                   }))
                   .filter((lane) => lane.statusTasks.length > 0);
 
+          const slideAnimClass =
+            mobileTabSlide === 'forward'
+              ? 'anim-tab-slide-right'
+              : mobileTabSlide === 'backward'
+                ? 'anim-tab-slide-left'
+                : '';
+
           return (
             <section
+              key={activeStatusTab}
               role="tabpanel"
               aria-label={`${getTaskStatusLabel(language, activeStatusTab)} column`}
               data-testid="board-mobile-panel"
               data-active-status={activeStatusTab}
-              className="overflow-hidden rounded-xl border border-sage-500/75 bg-sage-300/45"
+              className={`overflow-hidden rounded-xl border border-sage-500/75 bg-sage-300/45 ${slideAnimClass}`}
             >
               <div
                 className={`h-[3px] w-full ${COLUMN_ACCENT_BAR[activeStatusTab]}`}
@@ -913,7 +1192,7 @@ export function StatusBoardView({
                           </button>
 
                           {!isCollapsed && (
-                            <div className="flex flex-col gap-2.5 border-t border-sage-400/60 p-2.5">
+                            <div className="anim-collapse-enter flex flex-col gap-2.5 border-t border-sage-400/60 p-2.5">
                               {lane.statusTasks.map((task) =>
                                 renderTaskCard(task, lane.key, false)
                               )}
@@ -940,20 +1219,23 @@ export function StatusBoardView({
           <div className="grid min-w-[1840px] grid-cols-8 gap-3 sm:min-w-[1680px]">
             {TASK_BOARD_COLUMNS.map((status) => {
               const colTasks = filteredTasks.filter((task) => task.status === status);
-              const { dropEvaluation, dropState, columnSurfaceClass } = getColumnDropState(status);
+              const { dropEvaluation, dropState, isJustReceived, columnSurfaceClass } = getColumnDropState(status);
 
               return (
                 <section
                   key={status}
                   data-status-column={status}
                   data-drop-state={dropState}
+                  data-just-received={isJustReceived ? 'true' : undefined}
                   aria-label={`${getTaskStatusLabel(language, status)} column`}
                   onDragOver={(e) => handleColumnDragOver(e, status)}
                   onDragLeave={(e) => handleColumnDragLeave(e, status)}
                   onDrop={(e) => handleColumnDrop(e, status)}
-                  className={`flex flex-col overflow-hidden rounded-xl border transition-all duration-150 ${columnSurfaceClass}`}
+                  className={`relative flex flex-col rounded-xl border transition-all duration-200 ease-out ${
+                    isJustReceived ? 'z-20' : ''
+                  } ${columnSurfaceClass}`}
                 >
-                  <div className={`h-[3px] w-full ${COLUMN_ACCENT_BAR[status]}`} aria-hidden="true" />
+                  <div className={`h-[3px] w-full rounded-t-[11px] ${COLUMN_ACCENT_BAR[status]}`} aria-hidden="true" />
                   <div className="flex flex-1 flex-col p-2.5">
                     <div className="flex items-center justify-between gap-1 px-1 pb-2.5">
                       <h3 className="text-xs font-semibold text-sage-900">
@@ -966,7 +1248,7 @@ export function StatusBoardView({
 
                     <div className="relative flex min-h-[160px] flex-1 flex-col gap-2">
                       {(dropState === 'valid' || dropState === 'valid-hover') && dropEvaluation?.allowed && (
-                        <div className="pointer-events-none absolute inset-x-0 -top-2 z-10 flex justify-center">
+                        <div className="anim-banner-enter pointer-events-none absolute inset-x-0 -top-2 z-10 flex justify-center">
                           <span className="rounded-md border border-brand-green/70 bg-white px-2 py-0.5 text-[10px] font-semibold text-dusad-green-700 shadow-xs">
                             {requiresBoardTransitionReason(dropEvaluation.action)
                               ? t('board.dropHereReason')
@@ -976,7 +1258,7 @@ export function StatusBoardView({
                       )}
 
                       {dropState === 'invalid-hover' && (
-                        <div className="pointer-events-none absolute inset-x-0 -top-2 z-10 flex justify-center">
+                        <div className="anim-banner-enter pointer-events-none absolute inset-x-0 -top-2 z-10 flex justify-center">
                           <span className="rounded-md border border-status-danger/60 bg-white px-2 py-0.5 text-[10px] font-semibold text-status-danger shadow-xs">
                             {t('board.dropNotAllowed')}
                           </span>
@@ -1053,15 +1335,17 @@ export function StatusBoardView({
                   key={lane.key}
                   data-swimlane={lane.key}
                   aria-label={`${lane.label} swimlane`}
-                  className="overflow-hidden rounded-xl border border-sage-500/80 bg-sage-200/35"
+                  className="rounded-xl border border-sage-500/80 bg-sage-200/35"
                 >
                   <button
                     type="button"
                     aria-expanded={!isCollapsed}
                     onClick={() => toggleLaneCollapsed(lane.key)}
-                    className="flex w-full items-center border-b border-sage-400/70 bg-white/95 text-left transition-colors hover:bg-sage-100/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-green/40"
+                    className={`flex w-full items-center bg-white/95 text-left transition-colors hover:bg-sage-100/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-green/40 ${
+                      isCollapsed ? 'rounded-[11px]' : 'rounded-t-[11px] border-b border-sage-400/70'
+                    }`}
                   >
-                    <span className={`w-1 self-stretch shrink-0 ${accentClass}`} aria-hidden="true" />
+                    <span className={`w-1 shrink-0 self-stretch ${isCollapsed ? 'rounded-l-[11px]' : 'rounded-tl-[11px]'} ${accentClass}`} aria-hidden="true" />
                     <span className="sticky left-0 inline-flex items-center gap-2.5 px-3.5 py-2.5">
                       {isCollapsed ? (
                         <ChevronRight className="h-4 w-4 shrink-0 text-sage-600" aria-hidden="true" />
@@ -1086,10 +1370,10 @@ export function StatusBoardView({
                   </button>
 
                   {!isCollapsed && (
-                    <div className="grid grid-cols-8 gap-3 p-2.5">
+                    <div className="anim-collapse-enter grid grid-cols-8 gap-3 p-2.5">
                       {TASK_BOARD_COLUMNS.map((status) => {
                         const colTasks = lane.tasks.filter((task) => task.status === status);
-                        const { dropEvaluation, dropState, columnSurfaceClass } = getColumnDropState(
+                        const { dropEvaluation, dropState, isJustReceived, columnSurfaceClass } = getColumnDropState(
                           status,
                           lane.key,
                           isDraggedLane
@@ -1101,13 +1385,16 @@ export function StatusBoardView({
                             data-status-column={status}
                             data-swimlane-column={lane.key}
                             data-drop-state={dropState}
+                            data-just-received={isJustReceived ? 'true' : undefined}
                             onDragOver={(e) => handleColumnDragOver(e, status, lane.key)}
                             onDragLeave={(e) => handleColumnDragLeave(e, status, lane.key)}
                             onDrop={(e) => handleColumnDrop(e, status)}
-                            className={`relative flex min-h-[88px] flex-col gap-2 rounded-lg border p-2 transition-all duration-150 ${columnSurfaceClass}`}
+                            className={`relative flex min-h-[88px] flex-col gap-2 rounded-lg border p-2 transition-all duration-200 ease-out ${
+                              isJustReceived ? 'z-20' : ''
+                            } ${columnSurfaceClass}`}
                           >
                             {dropState === 'valid-hover' && dropEvaluation?.allowed && (
-                              <div className="pointer-events-none absolute inset-x-0 -top-2 z-10 flex justify-center">
+                              <div className="anim-banner-enter pointer-events-none absolute inset-x-0 -top-2 z-10 flex justify-center">
                                 <span className="rounded-md border border-brand-green/70 bg-white px-2 py-0.5 text-[10px] font-semibold text-dusad-green-700 shadow-xs">
                                   {requiresBoardTransitionReason(dropEvaluation.action)
                                     ? t('board.dropHereReason')
@@ -1117,7 +1404,7 @@ export function StatusBoardView({
                             )}
 
                             {dropState === 'invalid-hover' && (
-                              <div className="pointer-events-none absolute inset-x-0 -top-2 z-10 flex justify-center">
+                              <div className="anim-banner-enter pointer-events-none absolute inset-x-0 -top-2 z-10 flex justify-center">
                                 <span className="rounded-md border border-status-danger/60 bg-white px-2 py-0.5 text-[10px] font-semibold text-status-danger shadow-xs">
                                   {t('board.dropNotAllowed')}
                                 </span>

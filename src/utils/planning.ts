@@ -620,6 +620,39 @@ export function computeTaskProgressRing(params: {
   };
 }
 
+/**
+ * Compares previous task statuses with the latest task list and returns a map
+ * of task IDs whose Status Board column changed.
+ */
+export function diffMovedTaskIds(
+  prevStatusMap: ReadonlyMap<string, TaskStatus>,
+  tasks: readonly Pick<TaskRecord, 'id' | 'status'>[]
+): Record<string, TaskStatus> {
+  const moved: Record<string, TaskStatus> = {};
+  for (const task of tasks) {
+    const previous = prevStatusMap.get(task.id);
+    if (previous !== undefined && previous !== task.status) {
+      moved[task.id] = task.status;
+    }
+  }
+  return moved;
+}
+
+/**
+ * Determines horizontal slide direction when switching mobile Status Board tabs.
+ */
+export function getMobileTabSlideDirection(
+  fromStatus: TaskStatus,
+  toStatus: TaskStatus
+): 'forward' | 'backward' | 'none' {
+  const fromIdx = TASK_BOARD_COLUMNS.indexOf(fromStatus);
+  const toIdx = TASK_BOARD_COLUMNS.indexOf(toStatus);
+  if (fromIdx === -1 || toIdx === -1 || fromIdx === toIdx) {
+    return 'none';
+  }
+  return toIdx > fromIdx ? 'forward' : 'backward';
+}
+
 /* -------------------------------------------------------------------------- */
 /* Phase 7 — Schedule Previews & Reusable Task Template Library (B-05)        */
 /* -------------------------------------------------------------------------- */
@@ -1047,3 +1080,51 @@ export function generateTaskFromReusableTemplate(
     },
   };
 }
+
+const BOARD_COLUMN_ORDER = new Map<TaskStatus, number>(
+  TASK_BOARD_COLUMNS.map((status, index) => [status, index])
+);
+
+const BOARD_PRIORITY_ORDER: Record<TaskPriority, number> = {
+  High: 0,
+  Medium: 1,
+  Low: 2,
+};
+
+/**
+ * Returns a new array of tasks ordered to match the Status Board view:
+ * swimlane order first (when grouped by department or priority), then
+ * board column order, due date, and task ID.
+ */
+export function orderTasksForBoardExport(
+  tasks: TaskRecord[],
+  options: {
+    swimlaneMode: BoardSwimlaneMode;
+    departments?: Array<{ id: string }>;
+  }
+): TaskRecord[] {
+  const deptOrder = new Map<string, number>();
+  if (options.departments) {
+    options.departments.forEach((dept, index) => {
+      deptOrder.set(dept.id, index);
+    });
+  }
+  const unknownDeptRank = deptOrder.size;
+
+  return tasks.slice().sort((a, b) => {
+    if (options.swimlaneMode === 'department') {
+      const da = deptOrder.get(a.departmentId) ?? unknownDeptRank;
+      const db = deptOrder.get(b.departmentId) ?? unknownDeptRank;
+      if (da !== db) return da - db;
+    } else if (options.swimlaneMode === 'priority') {
+      const pa = BOARD_PRIORITY_ORDER[a.priority] ?? 99;
+      const pb = BOARD_PRIORITY_ORDER[b.priority] ?? 99;
+      if (pa !== pb) return pa - pb;
+    }
+    const ca = BOARD_COLUMN_ORDER.get(a.status) ?? 99;
+    const cb = BOARD_COLUMN_ORDER.get(b.status) ?? 99;
+    if (ca !== cb) return ca - cb;
+    return a.dueDate.localeCompare(b.dueDate) || a.id.localeCompare(b.id);
+  });
+}
+
