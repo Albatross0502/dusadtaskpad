@@ -294,25 +294,112 @@ async function resolveAuthenticatedEmployee(
   };
 }
 
+interface CompanyAuthIdentityRow {
+  login_id_normalized: string;
+  employee_id: string;
+  auth_user_id: string;
+  internal_auth_email: string;
+}
+
+function isMissingRpcError(err: { code?: string; message?: string } | null | undefined): boolean {
+  if (!err) return false;
+  const code = String(err.code ?? '');
+  const msg = String(err.message ?? '').toLowerCase();
+  return (
+    code === 'PGRST202' ||
+    code === '42883' ||
+    msg.includes('could not find the function') ||
+    msg.includes('does not exist')
+  );
+}
+
+async function lookupIdentityByLoginId(
+  admin: SupabaseClient,
+  normalizedLoginId: string
+): Promise<{ identity: CompanyAuthIdentityRow | null; error: { code?: string; message?: string } | null }> {
+  const rpcRes = await admin.rpc('company_auth_lookup_identity', {
+    p_login_id: normalizedLoginId,
+  });
+  if (!rpcRes.error) {
+    const row = Array.isArray(rpcRes.data) ? rpcRes.data[0] : rpcRes.data;
+    return {
+      identity: row ? (row as CompanyAuthIdentityRow) : null,
+      error: null,
+    };
+  }
+  if (!isMissingRpcError(rpcRes.error)) {
+    return { identity: null, error: rpcRes.error };
+  }
+  const fallback = await admin
+    .schema('private')
+    .from('company_auth_identities')
+    .select('login_id_normalized, employee_id, auth_user_id, internal_auth_email')
+    .eq('login_id_normalized', normalizedLoginId)
+    .maybeSingle();
+  return {
+    identity: (fallback.data as CompanyAuthIdentityRow | null) ?? null,
+    error: fallback.error ?? null,
+  };
+}
+
 async function resolveIdentityByEmployeeId(
   admin: SupabaseClient,
   employeeId: string
 ): Promise<{ authUserId: string; internalAuthEmail: string; loginIdNormalized: string } | null> {
-  const { data } = await admin
-    .schema('private')
-    .from('company_auth_identities')
-    .select('auth_user_id, internal_auth_email, login_id_normalized')
-    .eq('employee_id', employeeId)
-    .maybeSingle();
+  const rpcRes = await admin.rpc('company_auth_lookup_identity_by_employee', {
+    p_employee_id: employeeId,
+  });
+  let row: CompanyAuthIdentityRow | null = null;
+  if (!rpcRes.error) {
+    const candidate = Array.isArray(rpcRes.data) ? rpcRes.data[0] : rpcRes.data;
+    row = candidate ? (candidate as CompanyAuthIdentityRow) : null;
+  } else if (isMissingRpcError(rpcRes.error)) {
+    const fallback = await admin
+      .schema('private')
+      .from('company_auth_identities')
+      .select('auth_user_id, internal_auth_email, login_id_normalized, employee_id')
+      .eq('employee_id', employeeId)
+      .maybeSingle();
+    row = (fallback.data as CompanyAuthIdentityRow | null) ?? null;
+  }
 
-  if (!data || !data.auth_user_id || !data.internal_auth_email) {
+  if (!row || !row.auth_user_id || !row.internal_auth_email) {
     return null;
   }
   return {
-    authUserId: String(data.auth_user_id),
-    internalAuthEmail: String(data.internal_auth_email),
-    loginIdNormalized: String(data.login_id_normalized),
+    authUserId: String(row.auth_user_id),
+    internalAuthEmail: String(row.internal_auth_email),
+    loginIdNormalized: String(row.login_id_normalized),
   };
+}
+
+async function insertIdentityMapping(
+  admin: SupabaseClient,
+  entry: {
+    loginIdNormalized: string;
+    employeeId: string;
+    authUserId: string;
+    internalAuthEmail: string;
+  }
+): Promise<{ code?: string; message?: string } | null> {
+  const rpcRes = await admin.rpc('company_auth_insert_identity', {
+    p_login_id: entry.loginIdNormalized,
+    p_employee_id: entry.employeeId,
+    p_auth_user_id: entry.authUserId,
+    p_internal_auth_email: entry.internalAuthEmail,
+  });
+  if (!rpcRes.error) return null;
+  if (!isMissingRpcError(rpcRes.error)) return rpcRes.error;
+  const fallback = await admin
+    .schema('private')
+    .from('company_auth_identities')
+    .insert({
+      login_id_normalized: entry.loginIdNormalized,
+      employee_id: entry.employeeId,
+      auth_user_id: entry.authUserId,
+      internal_auth_email: entry.internalAuthEmail,
+    });
+  return fallback.error ?? null;
 }
 
 function getClientIp(req: Request): string {
@@ -428,12 +515,10 @@ export function createCompanyAuthRouter(): Router {
     const admin = createAdminClient(env);
     const policy = await loadAuthPolicy(admin);
 
-    const { data: identity, error: identityErr } = await admin
-      .schema('private')
-      .from('company_auth_identities')
-      .select('employee_id, auth_user_id, internal_auth_email')
-      .eq('login_id_normalized', normalizedLoginId)
-      .maybeSingle();
+    const { identity, error: identityErr } = await lookupIdentityByLoginId(
+      admin,
+      normalizedLoginId
+    );
 
     if (identityErr) {
       res.status(503).json({
@@ -643,12 +728,7 @@ export function createCompanyAuthRouter(): Router {
       return;
     }
 
-    const { data: identity } = await admin
-      .schema('private')
-      .from('company_auth_identities')
-      .select('employee_id')
-      .eq('login_id_normalized', idCheck.normalized)
-      .maybeSingle();
+    const { identity } = await lookupIdentityByLoginId(admin, idCheck.normalized);
 
     const note = sanitizeReasonText(body.note, 180);
     await writeAuditLog(admin, {
@@ -910,12 +990,7 @@ export function createCompanyAuthRouter(): Router {
       return;
     }
 
-    const { data: existingLogin } = await admin
-      .schema('private')
-      .from('company_auth_identities')
-      .select('employee_id')
-      .eq('login_id_normalized', idCheck.normalized)
-      .maybeSingle();
+    const { identity: existingLogin } = await lookupIdentityByLoginId(admin, idCheck.normalized);
     if (existingLogin) {
       res.status(409).json({
         ok: false,
@@ -996,15 +1071,12 @@ export function createCompanyAuthRouter(): Router {
       return;
     }
 
-    const { error: mapInsertErr } = await admin
-      .schema('private')
-      .from('company_auth_identities')
-      .insert({
-        login_id_normalized: idCheck.normalized,
-        employee_id: employeeId,
-        auth_user_id: authUserId,
-        internal_auth_email: internalAuthEmail,
-      });
+    const mapInsertErr = await insertIdentityMapping(admin, {
+      loginIdNormalized: idCheck.normalized,
+      employeeId,
+      authUserId,
+      internalAuthEmail,
+    });
 
     if (mapInsertErr) {
       await admin.from('employees').update({ active: false, archived: true }).eq('id', employeeId);

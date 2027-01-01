@@ -194,6 +194,80 @@ WHERE e.login_id IS NOT NULL
   AND u.email IS NOT NULL
 ON CONFLICT DO NOTHING;
 
+-- Server-only RPC wrappers so Express can query/link private.company_auth_identities
+-- without exposing the `private` schema through Supabase PostgREST.
+CREATE OR REPLACE FUNCTION public.company_auth_lookup_identity(p_login_id TEXT)
+RETURNS TABLE (
+  login_id_normalized TEXT,
+  employee_id TEXT,
+  auth_user_id UUID,
+  internal_auth_email TEXT
+)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public, private
+AS $$
+  SELECT i.login_id_normalized, i.employee_id, i.auth_user_id, i.internal_auth_email
+  FROM private.company_auth_identities i
+  WHERE i.login_id_normalized = upper(trim(p_login_id))
+  LIMIT 1;
+$$;
+
+REVOKE ALL ON FUNCTION public.company_auth_lookup_identity(TEXT) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.company_auth_lookup_identity(TEXT) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.company_auth_lookup_identity_by_employee(p_employee_id TEXT)
+RETURNS TABLE (
+  login_id_normalized TEXT,
+  employee_id TEXT,
+  auth_user_id UUID,
+  internal_auth_email TEXT
+)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public, private
+AS $$
+  SELECT i.login_id_normalized, i.employee_id, i.auth_user_id, i.internal_auth_email
+  FROM private.company_auth_identities i
+  WHERE i.employee_id = p_employee_id
+  LIMIT 1;
+$$;
+
+REVOKE ALL ON FUNCTION public.company_auth_lookup_identity_by_employee(TEXT) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.company_auth_lookup_identity_by_employee(TEXT) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.company_auth_insert_identity(
+  p_login_id TEXT,
+  p_employee_id TEXT,
+  p_auth_user_id UUID,
+  p_internal_auth_email TEXT
+)
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, private
+AS $$
+BEGIN
+  INSERT INTO private.company_auth_identities (
+    login_id_normalized,
+    employee_id,
+    auth_user_id,
+    internal_auth_email
+  )
+  VALUES (
+    upper(trim(p_login_id)),
+    p_employee_id,
+    p_auth_user_id,
+    p_internal_auth_email
+  );
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.company_auth_insert_identity(TEXT, TEXT, UUID, TEXT) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.company_auth_insert_identity(TEXT, TEXT, UUID, TEXT) TO service_role;
+
 -- -----------------------------------------------------------------------------
 -- 5. Login & Account-Management Audit Logs (Append-Only via Server Role)
 -- -----------------------------------------------------------------------------
