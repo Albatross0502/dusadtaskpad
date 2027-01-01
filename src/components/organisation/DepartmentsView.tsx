@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   Building2,
+  ExternalLink,
   History,
   Info,
   Lock,
@@ -29,6 +30,7 @@ import {
   canManageOrganisation,
   getDepartmentHistoricalRefCount,
   getDepartmentMetrics,
+  getEmployeeTransferImpact,
   getSubDepartmentHistoricalRefCount,
   getSubDepartmentRecords,
   validateDepartmentForm,
@@ -56,7 +58,8 @@ interface DepartmentsViewProps {
   onAssignEmployeesToDepartment?: (
     departmentId: string,
     employeeIds: string[],
-    subDepartment?: string
+    subDepartment?: string,
+    reason?: string
   ) => boolean;
   onSetDepartmentPermission?: (
     departmentId: string,
@@ -65,6 +68,7 @@ interface DepartmentsViewProps {
     allowed: boolean | null
   ) => void;
   onViewDepartmentEmployees: (departmentId: string) => void;
+  onOpenDepartmentPanel?: (departmentId: string) => void;
 }
 
 type StatusFilter = 'active' | 'restricted' | 'all';
@@ -103,6 +107,7 @@ export function DepartmentsView({
   onAssignEmployeesToDepartment,
   onSetDepartmentPermission,
   onViewDepartmentEmployees,
+  onOpenDepartmentPanel,
 }: DepartmentsViewProps) {
   const { t } = useLanguage();
   const canEdit = canManage ?? canManageOrganisation(currentRole);
@@ -127,6 +132,7 @@ export function DepartmentsView({
   const [assignSearch, setAssignSearch] = useState('');
   const [assignSelectedIds, setAssignSelectedIds] = useState<string[]>([]);
   const [assignSubDept, setAssignSubDept] = useState('');
+  const [assignReason, setAssignReason] = useState('');
 
   // Department-level permissions modal state
   const [permDeptId, setPermDeptId] = useState<string | null>(null);
@@ -249,6 +255,7 @@ export function DepartmentsView({
     setAssignSearch('');
     setAssignSelectedIds([]);
     setAssignSubDept('');
+    setAssignReason('');
   }
 
   function handleSaveSubRename(dept: DepartmentRecord, sub: SubDepartmentRecord) {
@@ -594,65 +601,78 @@ export function DepartmentsView({
                       {t('org.departments.viewEmployees')} ({metrics.totalEmployees})
                     </span>
                   </button>
-                  {canEdit && (() => {
-                    const hasOverrides = Boolean(
-                      dept.rolePermissionOverrides &&
-                        Object.keys(dept.rolePermissionOverrides).length > 0
-                    );
-                    const items: RowActionItem[] = [
-                      {
-                        key: 'edit',
-                        label: t('org.departments.manageAction'),
-                        icon: <Pencil className="h-3.5 w-3.5" aria-hidden="true" />,
-                        testId: `dept-edit-btn-${dept.id}`,
-                        onSelect: () => openEdit(dept),
-                      },
-                    ];
-                    if (onAssignEmployeesToDepartment) {
-                      items.push({
-                        key: 'assign',
-                        label: t('org.departments.assignEmployeesAction'),
-                        icon: <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />,
-                        testId: `dept-assign-btn-${dept.id}`,
-                        onSelect: () => openAssignModal(dept),
-                      });
-                    }
-                    if (onSetDepartmentPermission) {
-                      items.push({
-                        key: 'perms',
-                        label: t('org.departments.permissionsAction'),
-                        icon: <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />,
-                        dotIndicator: hasOverrides,
-                        testId: `dept-perms-btn-${dept.id}`,
-                        onSelect: () => {
-                          setPermDeptId(dept.id);
-                          setPermRole('department_manager');
+                  <div className="flex items-center gap-2">
+                    {onOpenDepartmentPanel && (
+                      <button
+                        type="button"
+                        data-testid={`dept-open-panel-btn-${dept.id}`}
+                        onClick={() => onOpenDepartmentPanel(dept.id)}
+                        className="inline-flex h-7 items-center gap-1 rounded-md border border-brand-green/40 bg-dusad-green-100/60 px-2.5 text-[11px] font-semibold text-dusad-green-700 transition-colors hover:bg-brand-green hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green/35"
+                      >
+                        <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                        <span>{t('org.departments.openPanel')}</span>
+                      </button>
+                    )}
+                    {canEdit && (() => {
+                      const hasOverrides = Boolean(
+                        dept.rolePermissionOverrides &&
+                          Object.keys(dept.rolePermissionOverrides).length > 0
+                      );
+                      const items: RowActionItem[] = [
+                        {
+                          key: 'edit',
+                          label: t('org.departments.manageAction'),
+                          icon: <Pencil className="h-3.5 w-3.5" aria-hidden="true" />,
+                          testId: `dept-edit-btn-${dept.id}`,
+                          onSelect: () => openEdit(dept),
                         },
+                      ];
+                      if (onAssignEmployeesToDepartment) {
+                        items.push({
+                          key: 'assign',
+                          label: t('org.departments.assignEmployeesAction'),
+                          icon: <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />,
+                          testId: `dept-assign-btn-${dept.id}`,
+                          onSelect: () => openAssignModal(dept),
+                        });
+                      }
+                      if (onSetDepartmentPermission) {
+                        items.push({
+                          key: 'perms',
+                          label: t('org.departments.permissionsAction'),
+                          icon: <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />,
+                          dotIndicator: hasOverrides,
+                          testId: `dept-perms-btn-${dept.id}`,
+                          onSelect: () => {
+                            setPermDeptId(dept.id);
+                            setPermRole('department_manager');
+                          },
+                        });
+                      }
+                      items.push({
+                        key: 'toggle',
+                        label: dept.active
+                          ? t('org.departments.restrictAction')
+                          : t('org.departments.reactivateAction'),
+                        icon: dept.active ? (
+                          <ShieldBan className="h-3.5 w-3.5" aria-hidden="true" />
+                        ) : (
+                          <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                        ),
+                        tone: dept.active ? 'warning' : 'success',
+                        dividerBefore: true,
+                        onSelect: () => setPendingDeptToggle(dept),
                       });
-                    }
-                    items.push({
-                      key: 'toggle',
-                      label: dept.active
-                        ? t('org.departments.restrictAction')
-                        : t('org.departments.reactivateAction'),
-                      icon: dept.active ? (
-                        <ShieldBan className="h-3.5 w-3.5" aria-hidden="true" />
-                      ) : (
-                        <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                      ),
-                      tone: dept.active ? 'warning' : 'success',
-                      dividerBefore: true,
-                      onSelect: () => setPendingDeptToggle(dept),
-                    });
-                    return (
-                      <RowActionsMenu
-                        ariaLabel={`${t('org.departments.manageAction')} ${dept.name}`}
-                        triggerLabel="Manage"
-                        triggerTestId={`dept-actions-menu-${dept.id}`}
-                        items={items}
-                      />
-                    );
-                  })()}
+                      return (
+                        <RowActionsMenu
+                          ariaLabel={`${t('org.departments.manageAction')} ${dept.name}`}
+                          triggerLabel="Manage"
+                          triggerTestId={`dept-actions-menu-${dept.id}`}
+                          items={items}
+                        />
+                      );
+                    })()}
+                  </div>
                 </div>
               </Surface>
             );
@@ -1126,6 +1146,45 @@ export function DepartmentsView({
                   });
                 })()}
               </ul>
+
+              {assignSelectedIds.length > 0 && (() => {
+                const moving = dataset.employees.filter(
+                  (e) =>
+                    assignSelectedIds.includes(e.id) &&
+                    (e.departmentId !== assignDept.id ||
+                      (e.subDepartment ?? '').trim() !== assignSubDept.trim())
+                );
+                const totals = moving.reduce(
+                  (acc, emp) => {
+                    const impact = getEmployeeTransferImpact(dataset, emp.id);
+                    return {
+                      open: acc.open + impact.openTasks,
+                      total: acc.total + impact.totalTasks,
+                    };
+                  },
+                  { open: 0, total: 0 }
+                );
+                if (moving.length === 0) return null;
+                return (
+                  <div className="space-y-2.5 rounded-lg border border-dusad-warm-200 bg-brand-orange-soft/65 p-3 text-xs text-[#7A3B08]">
+                    <p className="leading-relaxed">
+                      <span className="font-semibold text-sage-900">
+                        Transfer audit active:
+                      </span>{' '}
+                      {moving.length} employee(s) moving into {assignDept.name}. {totals.total}{' '}
+                      historical task(s) ({totals.open} open) remain preserved in their original
+                      departments.
+                    </p>
+                    <TextInput
+                      id="assign-transfer-reason"
+                      label="Transfer Reason (Optional)"
+                      value={assignReason}
+                      onChange={(e) => setAssignReason(e.target.value)}
+                      placeholder="e.g. Department restructuring or shift reassignment"
+                    />
+                  </div>
+                );
+              })()}
             </div>
 
             <div className="mt-5 flex justify-end gap-2">
@@ -1140,7 +1199,8 @@ export function DepartmentsView({
                   const ok = onAssignEmployeesToDepartment(
                     assignDept.id,
                     assignSelectedIds,
-                    assignSubDept || undefined
+                    assignSubDept || undefined,
+                    assignReason.trim() || undefined
                   );
                   if (ok) {
                     setAssignDept(null);

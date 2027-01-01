@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  ClipboardPaste,
   Download,
   FileSpreadsheet,
   History,
@@ -23,11 +24,14 @@ import { useLanguage } from '../../contexts/LanguageContext';
 import {
   buildMasterImportPreview,
   buildMasterTemplateCsv,
+  buildMasterTemplateSheet,
   parseCsvVerbatim,
+  parsePastedTableVerbatim,
   type MasterImportPreviewResult,
 } from '../../utils/masterDataImport';
 import { downloadUtf8Csv } from '../../utils/reports';
 import { parseXlsxBuffer } from '../../utils/taskImport';
+import { downloadXlsxWorkbook } from '../../utils/xlsxExport';
 import { Button } from '../ui/Button';
 import { Surface } from '../ui/StateDisplay';
 
@@ -87,6 +91,8 @@ export function MasterDataImportPanel({
   const { t } = useLanguage();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [entityType, setEntityType] = useState<ImportEntityType>('departments');
+  const [inputMode, setInputMode] = useState<'file' | 'paste'>('file');
+  const [pasteText, setPasteText] = useState('');
   const [parsing, setParsing] = useState(false);
   const [parseError, setParseError] = useState<string | null>(null);
   const [preview, setPreview] = useState<MasterImportPreviewResult | null>(null);
@@ -133,6 +139,33 @@ export function MasterDataImportPanel({
     downloadUtf8Csv(`dusad-master-template-${entityType}.csv`, csv);
   }
 
+  function handleDownloadExcelTemplate() {
+    const sheet = buildMasterTemplateSheet(entityType);
+    downloadXlsxWorkbook(`dusad-master-template-${entityType}.xlsx`, [sheet]);
+  }
+
+  function handlePreviewPasted() {
+    setParseError(null);
+    const parsed = parsePastedTableVerbatim(pasteText);
+    if (parsed.headers.length === 0 || parsed.rows.length === 0) {
+      setParseError(t('masterImport.errEmptyPaste'));
+      return;
+    }
+    const nextPreview = buildMasterImportPreview({
+      entityType,
+      sourceFileName: t('masterImport.pasteSourceName'),
+      headers: parsed.headers,
+      rows: parsed.rows,
+      dataset,
+      todayIso,
+    });
+    setPreview(nextPreview);
+    setApprovedRows(
+      new Set(nextPreview.rows.filter((r) => r.selectedByDefault).map((r) => r.rowNumber))
+    );
+    setBatchNotes('');
+  }
+
   async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     if (!file) return;
@@ -145,7 +178,7 @@ export function MasterDataImportPanel({
 
       if (lowerName.endsWith('.xlsx')) {
         const buffer = await file.arrayBuffer();
-        const parsed = await parseXlsxBuffer(buffer);
+        const parsed = await parseXlsxBuffer(buffer, { preserveWhitespace: true });
         headers = parsed.headers;
         rows = parsed.rows;
       } else if (lowerName.endsWith('.csv') || file.type === 'text/csv') {
@@ -250,15 +283,26 @@ export function MasterDataImportPanel({
           <p className="mt-1 text-xs text-sage-700">{t('masterImport.subtitle')}</p>
         </div>
 
-        <Button
-          variant="secondary"
-          size="sm"
-          icon={<Download className="h-3.5 w-3.5" aria-hidden="true" />}
-          onClick={handleDownloadTemplate}
-          data-testid="master-import-template-btn"
-        >
-          {t('masterImport.downloadTemplate')}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={<FileSpreadsheet className="h-3.5 w-3.5" aria-hidden="true" />}
+            onClick={handleDownloadExcelTemplate}
+            data-testid="master-import-excel-template-btn"
+          >
+            {t('masterImport.downloadExcelTemplate')}
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={<Download className="h-3.5 w-3.5" aria-hidden="true" />}
+            onClick={handleDownloadTemplate}
+            data-testid="master-import-template-btn"
+          >
+            {t('masterImport.downloadTemplate')}
+          </Button>
+        </div>
       </div>
 
       {/* Section 3 Data Preservation Policy */}
@@ -278,51 +322,140 @@ export function MasterDataImportPanel({
       )}
 
       {/* Controls Row */}
-      <div className="mt-4 flex flex-col gap-3 rounded-lg border border-sage-500/60 bg-sage-100/70 p-3.5 sm:flex-row sm:items-end sm:justify-between">
-        <div className="flex flex-col gap-1.5">
-          <label
-            htmlFor="master-import-entity"
-            className="text-[11px] font-semibold uppercase tracking-wide text-sage-700"
+      <div className="mt-4 flex flex-col gap-3 rounded-lg border border-sage-500/60 bg-sage-100/70 p-3.5">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div className="flex flex-col gap-1.5">
+            <label
+              htmlFor="master-import-entity"
+              className="text-[11px] font-semibold uppercase tracking-wide text-sage-700"
+            >
+              {t('masterImport.entityLabel')}
+            </label>
+            <select
+              id="master-import-entity"
+              data-testid="master-import-entity-select"
+              value={entityType}
+              onChange={(e) => handleEntityChange(e.target.value as ImportEntityType)}
+              className="h-9 rounded-md border border-sage-500 bg-white px-3 text-xs font-medium text-sage-900 focus:border-dusad-green-700 focus:outline-none focus:ring-2 focus:ring-dusad-green-700/20"
+            >
+              {ENTITY_OPTIONS.map((opt) => (
+                <option key={opt} value={opt}>
+                  {entityLabel(opt)}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div
+            className="flex w-full flex-col gap-0.5 rounded-md border border-sage-500 bg-white p-0.5 sm:inline-flex sm:w-auto sm:flex-row sm:gap-0"
+            role="tablist"
+            aria-label="Import input method"
           >
-            {t('masterImport.entityLabel')}
-          </label>
-          <select
-            id="master-import-entity"
-            data-testid="master-import-entity-select"
-            value={entityType}
-            onChange={(e) => handleEntityChange(e.target.value as ImportEntityType)}
-            className="h-9 rounded-md border border-sage-500 bg-white px-3 text-xs font-medium text-sage-900 focus:border-dusad-green-700 focus:outline-none focus:ring-2 focus:ring-dusad-green-700/20"
-          >
-            {ENTITY_OPTIONS.map((opt) => (
-              <option key={opt} value={opt}>
-                {entityLabel(opt)}
-              </option>
-            ))}
-          </select>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={inputMode === 'file'}
+              data-testid="master-import-mode-file"
+              onClick={() => {
+                setInputMode('file');
+                setParseError(null);
+              }}
+              className={`inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded px-3 py-2 text-xs font-medium transition-colors sm:py-1.5 ${
+                inputMode === 'file'
+                  ? 'bg-brand-green text-white'
+                  : 'text-sage-800 hover:bg-sage-100'
+              }`}
+            >
+              <Upload className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              {t('masterImport.modeUpload')}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={inputMode === 'paste'}
+              data-testid="master-import-mode-paste"
+              onClick={() => {
+                setInputMode('paste');
+                setParseError(null);
+              }}
+              className={`inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded px-3 py-2 text-xs font-medium transition-colors sm:py-1.5 ${
+                inputMode === 'paste'
+                  ? 'bg-brand-green text-white'
+                  : 'text-sage-800 hover:bg-sage-100'
+              }`}
+            >
+              <ClipboardPaste className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              {t('masterImport.modePaste')}
+            </button>
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-            className="sr-only"
-            id="master-import-file-input"
-            data-testid="master-import-file-input"
-            onChange={(e) => void handleFileChange(e)}
-          />
-          <Button
-            variant="primary"
-            size="sm"
-            disabled={parsing}
-            icon={<Upload className="h-3.5 w-3.5" aria-hidden="true" />}
-            onClick={() => fileInputRef.current?.click()}
-            data-testid="master-import-upload-btn"
-          >
-            {parsing ? t('masterImport.parsingBtn') : t('masterImport.uploadBtn')}
-          </Button>
-          <span className="text-[11px] text-sage-700">{t('masterImport.acceptedFormats')}</span>
-        </div>
+        {inputMode === 'file' ? (
+          <div className="flex flex-wrap items-center gap-2 border-t border-sage-500/40 pt-3">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+              className="sr-only"
+              id="master-import-file-input"
+              data-testid="master-import-file-input"
+              onChange={(e) => void handleFileChange(e)}
+            />
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={parsing}
+              icon={<Upload className="h-3.5 w-3.5" aria-hidden="true" />}
+              onClick={() => fileInputRef.current?.click()}
+              data-testid="master-import-upload-btn"
+            >
+              {parsing ? t('masterImport.parsingBtn') : t('masterImport.uploadBtn')}
+            </Button>
+            <span className="text-[11px] text-sage-700">{t('masterImport.acceptedFormats')}</span>
+          </div>
+        ) : (
+          <div className="flex flex-col gap-2 border-t border-sage-500/40 pt-3">
+            <label
+              htmlFor="master-import-paste-input"
+              className="text-[11px] font-semibold text-sage-800"
+            >
+              {t('masterImport.pasteLabel')}
+            </label>
+            <textarea
+              id="master-import-paste-input"
+              data-testid="master-import-paste-input"
+              rows={5}
+              value={pasteText}
+              onChange={(e) => setPasteText(e.target.value)}
+              placeholder={t('masterImport.pastePlaceholder')}
+              className="w-full rounded-md border border-sage-500 bg-white px-3 py-2 font-mono text-xs text-sage-900 placeholder:text-sage-600 focus:border-dusad-green-700 focus:outline-none focus:ring-2 focus:ring-dusad-green-700/20"
+            />
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="primary"
+                size="sm"
+                icon={<ClipboardPaste className="h-3.5 w-3.5" aria-hidden="true" />}
+                disabled={!pasteText.trim()}
+                onClick={handlePreviewPasted}
+                data-testid="master-import-paste-btn"
+              >
+                {t('masterImport.pastePreviewBtn')}
+              </Button>
+              {pasteText && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    setPasteText('');
+                    setParseError(null);
+                  }}
+                >
+                  {t('masterImport.pasteClearBtn')}
+                </Button>
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
       {parseError && (

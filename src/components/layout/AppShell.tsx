@@ -568,22 +568,26 @@ export function AppShell({
               </span>
             )}
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              setMobileMenuOpen(false);
-              onOpenFoundation();
-            }}
-            title={sidebarCollapsed ? t('shell.foundationArchive') : undefined}
-            className={`flex min-h-9 w-full items-center rounded-lg px-2 py-1.5 text-xs font-medium text-[#DCECE1]/90 transition-colors hover:bg-white/8 hover:text-white ${
-              sidebarCollapsed ? 'gap-2 lg:justify-center' : 'gap-2'
-            }`}
-          >
-            <Layers className="h-3.5 w-3.5 shrink-0 text-brand-lime" aria-hidden="true" />
-            <span className={`truncate ${sidebarCollapsed ? 'lg:hidden' : ''}`}>
-              {t('shell.foundationArchive')}
-            </span>
-          </button>
+          {(menuMode === 'full' ||
+            currentUser.role === 'super_admin' ||
+            currentUser.role === 'director') && (
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                onOpenFoundation();
+              }}
+              title={sidebarCollapsed ? t('shell.foundationArchive') : undefined}
+              className={`flex min-h-9 w-full items-center rounded-lg px-2 py-1.5 text-xs font-medium text-[#DCECE1]/90 transition-colors hover:bg-white/8 hover:text-white ${
+                sidebarCollapsed ? 'gap-2 lg:justify-center' : 'gap-2'
+              }`}
+            >
+              <Layers className="h-3.5 w-3.5 shrink-0 text-brand-lime" aria-hidden="true" />
+              <span className={`truncate ${sidebarCollapsed ? 'lg:hidden' : ''}`}>
+                {t('shell.foundationArchive')}
+              </span>
+            </button>
+          )}
           <p
             className={`mt-2 truncate px-2 text-[11px] text-[#9FC0AA] ${
               sidebarCollapsed ? 'lg:hidden' : ''
@@ -779,7 +783,7 @@ export function AppShell({
                                     {getNavItemLabel(language, item)}
                                   </span>
                                   <span className="mt-0.5 text-[10px] text-sage-700">
-                                    {getNavGroupLabel(language, group)} · {item.phase}
+                                    {getNavGroupLabel(language, group)}
                                   </span>
                                 </button>
                               </li>
@@ -1234,6 +1238,34 @@ export function AppShell({
                         </ul>
                       </div>
                     )}
+                    {globalResults.departments.length > 0 && (
+                      <div>
+                        <p className="bg-sage-100/80 px-3 py-1 text-[10px] font-semibold uppercase tracking-wide text-sage-700">
+                          {t('p13.search.departments')}
+                        </p>
+                        <ul className="divide-y divide-sage-200">
+                          {globalResults.departments.map((dept) => (
+                            <li key={dept.id}>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (onOpenSearchDepartment) onOpenSearchDepartment(dept);
+                                  else handleSelectRoute('org-departments', 'organisation');
+                                  setSearchQuery('');
+                                  setSearchFocused(false);
+                                }}
+                                className="flex w-full items-center justify-between px-3 py-2 text-left text-xs font-medium text-sage-900 hover:bg-sage-100"
+                              >
+                                <span className="truncate">{dept.name}</span>
+                                <span className="shrink-0 text-[10px] text-sage-600">
+                                  {dept.active ? 'Active' : 'Restricted'}
+                                </span>
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
                     {searchResults.length > 0 && (
                       <ul className="divide-y divide-sage-200">
                         {searchResults.map(({ group, item }) => (
@@ -1247,7 +1279,7 @@ export function AppShell({
                                 {getNavItemLabel(language, item)}
                               </span>
                               <span className="text-[10px] text-sage-700">
-                                {getNavGroupLabel(language, group)} · {item.phase}
+                                {getNavGroupLabel(language, group)}
                               </span>
                             </button>
                           </li>
@@ -1276,6 +1308,7 @@ export function AppShell({
         role={currentUser.role}
         activeRouteId={activeItem.id}
         approvalBadgeCount={approvalNavBadge}
+        canCreateTask={canQuickCreate}
         onNavigate={(routeId) => {
           const found = visibleGroups.find((g) => g.items.some((i) => i.id === routeId));
           handleSelectRoute(routeId, found?.id ?? activeGroup.id);

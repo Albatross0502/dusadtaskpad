@@ -18,6 +18,7 @@ import {
   buildAuditLogCsv,
   buildAuditLogMatrix,
   classifyActivityCategory,
+  classifyActivityOutcome,
   classifyAuditSeverity,
   filterActivityLogs,
   getActivityKpis,
@@ -94,6 +95,7 @@ export function AuditHistoryView({
       { id: 'action', label: t('audit.cols.action'), locked: true },
       { id: 'actor', label: t('audit.cols.actor') },
       { id: 'department', label: t('audit.cols.department') },
+      { id: 'outcome', label: t('audit.cols.outcome') },
       { id: 'detail', label: t('audit.cols.detail') },
     ],
     [t]
@@ -513,6 +515,9 @@ export function AuditHistoryView({
                     {isColVisible('department') && (
                       <th className="px-3 py-3">{t('audit.cols.department')}</th>
                     )}
+                    {isColVisible('outcome') && (
+                      <th className="whitespace-nowrap px-3 py-3">{t('audit.cols.outcome')}</th>
+                    )}
                     {isColVisible('detail') && (
                       <th className="px-4 py-3">{t('audit.cols.detail')}</th>
                     )}
@@ -522,6 +527,7 @@ export function AuditHistoryView({
                   {pagedLogs.items.map((entry) => {
                     const category = classifyActivityCategory(entry.action);
                     const severity = classifyAuditSeverity(entry.action);
+                    const outcome = classifyActivityOutcome(entry);
                     const actor = empById.get(entry.actorId);
                     const effectiveDeptId = entry.departmentId ?? actor?.departmentId ?? '';
                     const deptLabel = deptById.get(effectiveDeptId) ?? '—';
@@ -574,6 +580,19 @@ export function AuditHistoryView({
                           {isColVisible('department') && (
                             <td className="px-3 py-3 text-xs text-sage-800">{deptLabel}</td>
                           )}
+                          {isColVisible('outcome') && (
+                            <td className="whitespace-nowrap px-3 py-3 text-xs font-semibold">
+                              <span
+                                className={
+                                  outcome === 'Failed'
+                                    ? 'text-status-danger'
+                                    : 'text-status-success'
+                                }
+                              >
+                                {t(`audit.outcomes.${outcome}`)}
+                              </span>
+                            </td>
+                          )}
                           {isColVisible('detail') && (
                             <td className="px-4 py-3 text-xs text-sage-800">
                               {entry.taskId &&
@@ -625,6 +644,20 @@ export function AuditHistoryView({
                                 </div>
                                 <div>
                                   <dt className="text-[11px] font-medium text-sage-700">
+                                    {t('audit.cols.outcome')}
+                                  </dt>
+                                  <dd
+                                    className={`font-semibold ${
+                                      outcome === 'Failed'
+                                        ? 'text-status-danger'
+                                        : 'text-status-success'
+                                    }`}
+                                  >
+                                    {t(`audit.outcomes.${outcome}`)}
+                                  </dd>
+                                </div>
+                                <div>
+                                  <dt className="text-[11px] font-medium text-sage-700">
                                     {t('audit.detail.storageOrigin')}
                                   </dt>
                                   <dd className="text-sage-800">{t('audit.detail.storageValue')}</dd>
@@ -650,6 +683,7 @@ export function AuditHistoryView({
               {pagedLogs.items.map((entry) => {
                 const category = classifyActivityCategory(entry.action);
                 const severity = classifyAuditSeverity(entry.action);
+                const outcome = classifyActivityOutcome(entry);
                 const actor = empById.get(entry.actorId);
                 const effectiveDeptId = entry.departmentId ?? actor?.departmentId ?? '';
                 const deptLabel = deptById.get(effectiveDeptId) ?? '—';
@@ -661,8 +695,17 @@ export function AuditHistoryView({
                       <span className="text-xs font-semibold text-sage-900">
                         {entry.action}
                       </span>
-                      <span className={`shrink-0 text-[11px] ${SEVERITY_TEXT_CLASS[severity]}`}>
-                        {getSeverityLabel(severity)}
+                      <span className="flex shrink-0 items-center gap-2 text-[11px]">
+                        <span
+                          className={`font-semibold ${
+                            outcome === 'Failed' ? 'text-status-danger' : 'text-status-success'
+                          }`}
+                        >
+                          {t(`audit.outcomes.${outcome}`)}
+                        </span>
+                        <span className={SEVERITY_TEXT_CLASS[severity]}>
+                          {getSeverityLabel(severity)}
+                        </span>
                       </span>
                     </div>
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-sage-700">

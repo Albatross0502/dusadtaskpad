@@ -35,11 +35,13 @@ import {
 import {
   fetchLiveTaskSnapshot,
   mergeTaskSnapshotIntoDataset,
+  syncActivityLogsToSupabase,
   syncCommentToSupabase,
   syncTaskDependencyToSupabase,
   syncTasksBatchToSupabase,
   syncTaskToSupabase,
 } from './lib/supabase/tasks';
+import { buildDepartmentAccessAuditLog } from './utils/adminDashboard';
 import {
   fetchLiveWorkspaceSnapshot,
   mapRowToOperationsState,
@@ -244,6 +246,7 @@ import {
   type SystemSettings,
 } from './utils/admin';
 import { ROLE_DISPLAY_LABELS } from './utils/activity';
+import { AdminResetPasswordModal } from './components/admin/AdminAccountModals';
 import { AdminUsersView } from './components/admin/AdminUsersView';
 import { AdminRolesView } from './components/admin/AdminRolesView';
 import { AdminPermissionsView } from './components/admin/AdminPermissionsView';
@@ -437,6 +440,7 @@ export default function App() {
   const [sessionExpired, setSessionExpired] = useState(false);
   const [mustChangePassword, setMustChangePassword] = useState(false);
   const [changePasswordOpen, setChangePasswordOpen] = useState(false);
+  const [employeeResetTarget, setEmployeeResetTarget] = useState<EmployeeRecord | null>(null);
 
   // Single browser-side demonstration dataset persisted to LocalStorage
   const todayIso = useMemo(() => toIsoDate(new Date()), []);
@@ -459,6 +463,7 @@ export default function App() {
   const [taskFormDirty, setTaskFormDirty] = useState(false);
   const [pendingLeaveTarget, setPendingLeaveTarget] = useState<PendingLeaveTarget | null>(null);
   const [orgDepartmentFilter, setOrgDepartmentFilter] = useState<string>('All');
+  const [selectedDepartmentPanelId, setSelectedDepartmentPanelId] = useState<string | null>(null);
   const [notificationPrefs, setNotificationPrefs] = useState<NotificationPrefs>(() =>
     loadNotificationPrefs()
   );
@@ -1247,7 +1252,13 @@ export default function App() {
     if (!currentUser) {
       return false;
     }
-    return canEditTask(task, currentUser.role, permissionMatrix, activeEmployee?.id);
+    return canEditTask(
+      task,
+      currentUser.role,
+      permissionMatrix,
+      activeEmployee?.id,
+      activeEmployee?.departmentId
+    );
   }
 
   function handleEditTask(task: TaskRecord) {
@@ -2875,8 +2886,20 @@ export default function App() {
       setFeedback({ type: 'error', message: result.error ?? 'Could not save employee record.' });
       return false;
     }
+    const prevEmp = editingId ? dataset.employees.find((e) => e.id === editingId) : undefined;
+    const nextEmp = editingId
+      ? result.dataset.employees.find((e) => e.id === editingId)
+      : undefined;
+    const transferred = Boolean(
+      prevEmp &&
+        nextEmp &&
+        (prevEmp.departmentId !== nextEmp.departmentId ||
+          (prevEmp.subDepartment ?? '') !== (nextEmp.subDepartment ?? ''))
+    );
     const msg = editingId
-      ? `Updated employee ${input.employeeCode}.`
+      ? transferred
+        ? `Transferred ${input.name.trim()} (${input.employeeCode}). Historical tasks and records preserved.`
+        : `Updated employee ${input.employeeCode}.`
       : `Added employee ${input.name} (${input.employeeCode}).`;
     persistDataset(result.dataset, msg);
     if (supabaseEnabled) {
@@ -3242,7 +3265,8 @@ export default function App() {
   function handleAssignEmployeesToDepartment(
     departmentId: string,
     employeeIds: string[],
-    subDepartment?: string
+    subDepartment?: string,
+    reason?: string
   ): boolean {
     if (!currentUser || !canManageOrganisation(currentUser.role, permissionMatrix)) {
       return false;
@@ -3255,15 +3279,20 @@ export default function App() {
       subDepartment,
       actorId,
       activeEmployee?.name ?? currentUser.name,
-      formatNowStamp()
+      formatNowStamp(),
+      reason
     );
     if (!result.ok) {
       setFeedback({ type: 'error', message: result.error ?? 'Could not assign employees.' });
       return false;
     }
-    const msg = `Assigned ${result.assignedCount ?? employeeIds.length} employee(s) to department.`;
+    const movedCount = result.assignedCount ?? 0;
+    const msg =
+      movedCount > 0
+        ? `Transferred ${movedCount} employee(s). Historical tasks and records preserved.`
+        : 'Selected employees are already assigned to this department and sub-department.';
     persistDataset(result.dataset, msg);
-    if (supabaseEnabled) {
+    if (supabaseEnabled && movedCount > 0) {
       const idSet = new Set(employeeIds);
       const updatedEmps = result.dataset.employees.filter((e) => idSet.has(e.id));
       void syncEmployeesBatchToSupabase(updatedEmps).then((res) => handleOrgSyncResult(res, msg));
@@ -4113,6 +4142,48 @@ export default function App() {
     : [];
 
   const activeActorId = activeEmployee?.id ?? currentUser.id;
+  const activeActorName = activeEmployee?.name ?? currentUser.name;
+  const canOpenAnyDepartmentPanel =
+    currentUser.role === 'super_admin' || currentUser.role === 'director';
+
+  function handleOpenDepartmentPanel(
+    departmentId: string,
+    source = 'Admin Panel',
+    navigate = true
+  ) {
+    if (!canOpenAnyDepartmentPanel) {
+      return;
+    }
+    const department = dataset.departments.find((d) => d.id === departmentId);
+    if (!department) {
+      return;
+    }
+    const auditLog = buildDepartmentAccessAuditLog({
+      actorId: activeActorId,
+      actorName: activeActorName,
+      department,
+      timestamp: formatNowStamp(),
+      source,
+    });
+    const nextDataset: DemoDataset = {
+      ...dataset,
+      activities: [auditLog, ...dataset.activities],
+    };
+    setDataset(nextDataset);
+    const saved = saveDatasetToStorage(nextDataset);
+    if (!saved.ok) {
+      setFeedback({
+        type: 'error',
+        message: saved.error ?? 'Failed to record department access audit log locally.',
+      });
+    }
+    void syncActivityLogsToSupabase([auditLog]);
+    setSelectedDepartmentPanelId(department.id);
+    if (navigate) {
+      handleNavigate('dashboard-department');
+    }
+  }
+
   const userNotifications = dataset.notifications
     .filter((n) => n.userId === activeActorId)
     .slice()
@@ -4301,8 +4372,10 @@ export default function App() {
             currentUser={currentUser}
             dataset={dataset}
             todayIso={todayIso}
+            selectedDepartmentId={selectedDepartmentPanelId}
             onNavigate={handleNavigate}
             onViewTask={handleViewTask}
+            onOpenDepartmentPanel={canOpenAnyDepartmentPanel ? handleOpenDepartmentPanel : undefined}
           />
         </>
       ) : routeId === 'tasks-create' ? (
@@ -4461,6 +4534,11 @@ export default function App() {
           onToggleEmployeeActive={handleToggleEmployeeActive}
           onArchiveEmployee={handleArchiveEmployee}
           onRestoreEmployee={handleRestoreEmployee}
+          onResetPassword={
+            currentUser.role === 'director' || currentUser.role === 'super_admin'
+              ? (emp) => setEmployeeResetTarget(emp)
+              : undefined
+          }
           onNavigateHierarchy={() => handleNavigate('org-hierarchy')}
         />
       ) : routeId === 'org-departments' ? (
@@ -4481,6 +4559,11 @@ export default function App() {
             setOrgDepartmentFilter(departmentId);
             handleNavigate('org-employees');
           }}
+          onOpenDepartmentPanel={
+            canOpenAnyDepartmentPanel
+              ? (departmentId) => handleOpenDepartmentPanel(departmentId, 'Department Management', true)
+              : undefined
+          }
         />
       ) : routeId === 'org-hierarchy' ? (
         <ReportingHierarchyView
@@ -4824,6 +4907,27 @@ export default function App() {
         open={changePasswordOpen}
         onClose={() => setChangePasswordOpen(false)}
         onChanged={() => setFeedback({ type: 'success', message: 'Your password has been updated.' })}
+      />
+
+      <AdminResetPasswordModal
+        employee={employeeResetTarget}
+        onClose={() => setEmployeeResetTarget(null)}
+        onResetComplete={(empId, mustChange, sessionsRevoked, sessionRevocationNote) => {
+          const target = dataset.employees.find((e) => e.id === empId);
+          const details: string[] = [];
+          if (mustChange) details.push('change required on next login');
+          if (sessionsRevoked) details.push('existing sessions revoked');
+          else if (sessionRevocationNote) details.push(sessionRevocationNote);
+          const suffix = details.length > 0 ? ` (${details.join(' · ')})` : '';
+          const msg = `Password reset for ${target?.name ?? empId}${suffix}.`;
+          setDataset((prev) => ({
+            ...prev,
+            employees: prev.employees.map((e) =>
+              e.id === empId ? { ...e, mustChangePassword: mustChange, isLocked: false } : e
+            ),
+          }));
+          setFeedback({ type: 'success', message: msg });
+        }}
       />
 
       {undoSnapshot && (

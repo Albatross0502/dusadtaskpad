@@ -6,6 +6,7 @@ import { formatFileSize } from '../../utils/taskWorkspace';
 import { getFileBlob } from '../../utils/fileStore';
 import {
   downloadTaskAttachment,
+  fetchDriveFileObjectUrl,
   getTaskAttachmentSignedUrl,
 } from '../../lib/supabase/storage';
 import { Button } from '../ui/Button';
@@ -70,6 +71,35 @@ export function AttachmentPreviewModal({
       if (attachment.dataUrl) {
         if (isTextLike) {
           setPreviewText(decodeTextDataUrl(attachment.dataUrl));
+        }
+        return;
+      }
+
+      if (storageKind === 'google_drive' && attachment.driveFileId) {
+        setLoading(true);
+        const proxied = await fetchDriveFileObjectUrl(attachment.driveFileId);
+        if (cancelled) {
+          if (proxied.url) URL.revokeObjectURL(proxied.url);
+          return;
+        }
+        setLoading(false);
+        if (!proxied.url) {
+          setMissingBlob(true);
+          setDownloadError(proxied.error ?? 'Could not open Google Drive file.');
+          return;
+        }
+        revokedUrl = proxied.url;
+        setBlobUrl(proxied.url);
+        if (isTextLike) {
+          try {
+            const resp = await fetch(proxied.url);
+            if (resp.ok) {
+              const text = await resp.text();
+              if (!cancelled) setPreviewText(text);
+            }
+          } catch {
+            // preview text optional
+          }
         }
         return;
       }
@@ -157,13 +187,15 @@ export function AttachmentPreviewModal({
   );
 
   const storageLabel =
-    storageKind === 'supabase'
-      ? 'Supabase Storage'
-      : storageKind === 'indexeddb'
-        ? 'IndexedDB'
-        : storageKind === 'localstorage'
-          ? 'LocalStorage'
-          : t('comm.attachments.metadataOnly');
+    storageKind === 'google_drive'
+      ? 'Google Drive'
+      : storageKind === 'supabase'
+        ? 'Supabase Storage'
+        : storageKind === 'indexeddb'
+          ? 'IndexedDB'
+          : storageKind === 'localstorage'
+            ? 'LocalStorage'
+            : t('comm.attachments.metadataOnly');
 
   return (
     <Modal
@@ -212,7 +244,11 @@ export function AttachmentPreviewModal({
       {attachment && (
         loading ? (
           <p className="py-10 text-center text-sm text-sage-700">
-            {t('comm.attachments.loadingIdb')}
+            {storageKind === 'google_drive'
+              ? 'Loading file from Google Drive...'
+              : storageKind === 'supabase'
+                ? 'Loading file from Supabase Storage...'
+                : t('comm.attachments.loadingIdb')}
           </p>
         ) : isImage && sourceUrl ? (
           <img

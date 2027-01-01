@@ -1,20 +1,23 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { AlertCircle, KeyRound, Lock, Shield, UserPlus, X } from 'lucide-react';
+import { AlertCircle, Eye, EyeOff, KeyRound, Lock, Shield, ShieldAlert, UserPlus, X } from 'lucide-react';
 import {
   adminCreateEmployeeAccount,
   adminResetEmployeePassword,
   adminUpdateAccountAccess,
   adminUpdateAccountStatus,
 } from '../../lib/auth/companyAuthClient';
+import { isSupabaseClientEnabled } from '../../lib/supabase/client';
 import type { DepartmentRecord, EmployeeRecord, UserRole } from '../../types/domain';
 import { ROLE_DISPLAY_LABELS } from '../../utils/activity';
 import {
   isAccountCurrentlyLocked,
   normalizeLoginId,
+  validateAdminPasswordResetInputs,
   validateCompanyLoginId,
   validatePasswordPolicy,
 } from '../../utils/companyAuth';
 import { Button } from '../ui/Button';
+import { useEscapeKey } from '../ui/Modal';
 
 interface CreateAccountModalProps {
   open: boolean;
@@ -33,6 +36,8 @@ export function CreateCompanyAccountModal({
 }: CreateAccountModalProps) {
   const [loginId, setLoginId] = useState('');
   const [initialPassword, setInitialPassword] = useState('');
+  const [confirmInitialPassword, setConfirmInitialPassword] = useState('');
+  const [showInitialPassword, setShowInitialPassword] = useState(false);
   const [name, setName] = useState('');
   const [departmentId, setDepartmentId] = useState(departments[0]?.id ?? '');
   const [designation, setDesignation] = useState('');
@@ -44,12 +49,17 @@ export function CreateCompanyAccountModal({
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  if (!open) return null;
-
   function handleClose() {
+    setInitialPassword('');
+    setConfirmInitialPassword('');
+    setShowInitialPassword(false);
     setError(null);
     onClose();
   }
+
+  useEscapeKey(open && !submitting, handleClose);
+
+  if (!open) return null;
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -63,6 +73,10 @@ export function CreateCompanyAccountModal({
     const pwdCheck = validatePasswordPolicy(initialPassword);
     if (!pwdCheck.valid) {
       setError(pwdCheck.error ?? 'Enter a valid initial password.');
+      return;
+    }
+    if (confirmInitialPassword !== initialPassword) {
+      setError('Initial password and confirm password do not match.');
       return;
     }
     if (!name.trim()) {
@@ -96,6 +110,8 @@ export function CreateCompanyAccountModal({
 
     setLoginId('');
     setInitialPassword('');
+    setConfirmInitialPassword('');
+    setShowInitialPassword(false);
     setName('');
     setDesignation('');
     setPhone('');
@@ -158,16 +174,45 @@ export function CreateCompanyAccountModal({
               <label htmlFor="acc-init-password" className="text-xs font-medium text-sage-900">
                 Initial Password <span className="text-status-danger">*</span>
               </label>
-              <input
-                id="acc-init-password"
-                type="password"
-                autoComplete="new-password"
-                value={initialPassword}
-                onChange={(e) => setInitialPassword(e.target.value)}
-                placeholder="Min 8 characters"
-                className="min-h-10 rounded-lg border border-sage-500 bg-white px-3 text-sm text-sage-900 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
-              />
+              <div className="relative">
+                <input
+                  id="acc-init-password"
+                  type={showInitialPassword ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  value={initialPassword}
+                  onChange={(e) => setInitialPassword(e.target.value)}
+                  placeholder="Min 8 characters"
+                  className="min-h-10 w-full rounded-lg border border-sage-500 bg-white px-3 pr-10 text-sm text-sage-900 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowInitialPassword((v) => !v)}
+                  aria-label={showInitialPassword ? 'Hide password' : 'Show password'}
+                  className="absolute inset-y-0 right-0 flex w-9 items-center justify-center text-sage-600 hover:text-sage-900"
+                >
+                  {showInitialPassword ? (
+                    <EyeOff className="h-4 w-4" aria-hidden="true" />
+                  ) : (
+                    <Eye className="h-4 w-4" aria-hidden="true" />
+                  )}
+                </button>
+              </div>
             </div>
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <label htmlFor="acc-confirm-password" className="text-xs font-medium text-sage-900">
+              Confirm Initial Password <span className="text-status-danger">*</span>
+            </label>
+            <input
+              id="acc-confirm-password"
+              type={showInitialPassword ? 'text' : 'password'}
+              autoComplete="new-password"
+              value={confirmInitialPassword}
+              onChange={(e) => setConfirmInitialPassword(e.target.value)}
+              placeholder="Re-enter initial password"
+              className="min-h-10 rounded-lg border border-sage-500 bg-white px-3 text-sm text-sage-900 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
+            />
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -314,7 +359,12 @@ export function CreateCompanyAccountModal({
 interface ResetPasswordModalProps {
   employee: EmployeeRecord | null;
   onClose: () => void;
-  onResetComplete: (employeeId: string, mustChange: boolean) => void;
+  onResetComplete: (
+    employeeId: string,
+    mustChange: boolean,
+    sessionsRevoked?: boolean,
+    sessionRevocationNote?: string
+  ) => void;
 }
 
 export function AdminResetPasswordModal({
@@ -322,10 +372,34 @@ export function AdminResetPasswordModal({
   onClose,
   onResetComplete,
 }: ResetPasswordModalProps) {
+  const supabaseEnabled = isSupabaseClientEnabled();
   const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [mustChange, setMustChange] = useState(true);
+  const [revokeSessions, setRevokeSessions] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  // Clear sensitive input whenever the modal opens, closes, or switches employees.
+  useEffect(() => {
+    setNewPassword('');
+    setConfirmPassword('');
+    setShowPassword(false);
+    setMustChange(true);
+    setRevokeSessions(true);
+    setError(null);
+  }, [employee?.id]);
+
+  function handleClose() {
+    setNewPassword('');
+    setConfirmPassword('');
+    setShowPassword(false);
+    setError(null);
+    onClose();
+  }
+
+  useEscapeKey(Boolean(employee) && !submitting, handleClose);
 
   if (!employee) return null;
 
@@ -334,9 +408,16 @@ export function AdminResetPasswordModal({
     if (!employee) return;
     setError(null);
 
-    const check = validatePasswordPolicy(newPassword);
+    const check = validateAdminPasswordResetInputs({ newPassword, confirmPassword });
     if (!check.valid) {
-      setError(check.error ?? 'Enter a valid new password.');
+      setError(check.error ?? 'Enter and confirm a valid new password.');
+      return;
+    }
+
+    if (!supabaseEnabled) {
+      setError(
+        'Live password reset requires Supabase server authentication to be configured. No local password was changed.'
+      );
       return;
     }
 
@@ -344,7 +425,9 @@ export function AdminResetPasswordModal({
     const res = await adminResetEmployeePassword({
       employeeId: employee.id,
       newPassword,
+      confirmPassword,
       mustChangePassword: mustChange,
+      revokeSessions,
     });
     setSubmitting(false);
 
@@ -354,8 +437,11 @@ export function AdminResetPasswordModal({
     }
 
     setNewPassword('');
+    setConfirmPassword('');
+    setShowPassword(false);
     setMustChange(true);
-    onResetComplete(employee.id, mustChange);
+    setRevokeSessions(true);
+    onResetComplete(employee.id, mustChange, res.sessionsRevoked, res.sessionRevocationNote);
     onClose();
   }
 
@@ -366,7 +452,7 @@ export function AdminResetPasswordModal({
       aria-modal="true"
       aria-labelledby="reset-pwd-modal-title"
     >
-      <div className="surface-card w-full max-w-md overflow-hidden">
+      <div className="surface-card max-h-[92vh] w-full max-w-md overflow-y-auto">
         <div className="flex items-center justify-between border-b border-sage-400/70 px-5 py-4">
           <div className="flex items-center gap-2">
             <KeyRound className="h-4 w-4 text-dusad-green-700" aria-hidden="true" />
@@ -376,7 +462,7 @@ export function AdminResetPasswordModal({
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             aria-label="Close"
             className="inline-flex h-8 w-8 items-center justify-center rounded-md text-sage-700 hover:bg-sage-200"
           >
@@ -386,11 +472,30 @@ export function AdminResetPasswordModal({
 
         <form onSubmit={(e) => void handleSubmit(e)} noValidate className="flex flex-col gap-3.5 p-5">
           <p className="text-xs text-sage-700">
-            Login ID: <span className="font-mono font-semibold text-sage-900">{employee.loginId || employee.employeeCode}</span>
+            Login ID:{' '}
+            <span className="font-mono font-semibold text-sage-900">
+              {employee.loginId || employee.employeeCode}
+            </span>
           </p>
 
+          {!supabaseEnabled && (
+            <div
+              role="status"
+              className="flex items-start gap-2 rounded-lg border border-dusad-warm-200 bg-brand-orange-soft/80 px-3 py-2 text-xs text-[#7A3B08]"
+            >
+              <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-dusad-warm-700" aria-hidden="true" />
+              <span>
+                Preview mode: Supabase Auth is not connected in this environment. Passwords are
+                never stored or changed in browser storage — connect Supabase to run live resets.
+              </span>
+            </div>
+          )}
+
           {error && (
-            <div role="alert" className="flex items-start gap-2 rounded-lg border border-status-danger/30 bg-status-danger/8 px-3 py-2 text-xs text-status-danger">
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-lg border border-status-danger/30 bg-status-danger/8 px-3 py-2 text-xs text-status-danger"
+            >
               <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>{error}</span>
             </div>
@@ -398,16 +503,45 @@ export function AdminResetPasswordModal({
 
           <div className="flex flex-col gap-1">
             <label htmlFor="admin-reset-new-pwd" className="text-xs font-medium text-sage-900">
-              New Temporary Password <span className="text-status-danger">*</span>
+              New Password <span className="text-status-danger">*</span>
+            </label>
+            <div className="relative">
+              <input
+                id="admin-reset-new-pwd"
+                type={showPassword ? 'text' : 'password'}
+                autoComplete="new-password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="Minimum 8 characters"
+                className="min-h-10 w-full rounded-lg border border-sage-500 bg-white px-3 pr-10 text-sm text-sage-900 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                aria-label={showPassword ? 'Hide passwords' : 'Show passwords'}
+                className="absolute inset-y-0 right-0 flex w-9 items-center justify-center text-sage-600 hover:text-sage-900"
+              >
+                {showPassword ? (
+                  <EyeOff className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <Eye className="h-4 w-4" aria-hidden="true" />
+                )}
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <label htmlFor="admin-reset-confirm-pwd" className="text-xs font-medium text-sage-900">
+              Confirm New Password <span className="text-status-danger">*</span>
             </label>
             <input
-              id="admin-reset-new-pwd"
-              type="password"
+              id="admin-reset-confirm-pwd"
+              type={showPassword ? 'text' : 'password'}
               autoComplete="new-password"
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              placeholder="Minimum 8 characters"
-              className="min-h-10 rounded-lg border border-sage-500 bg-white px-3 text-sm text-sage-900 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              placeholder="Re-enter the new password"
+              className="min-h-10 w-full rounded-lg border border-sage-500 bg-white px-3 text-sm text-sage-900 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
             />
           </div>
 
@@ -418,15 +552,37 @@ export function AdminResetPasswordModal({
               onChange={(e) => setMustChange(e.target.checked)}
               className="h-4 w-4 rounded border-sage-500 accent-brand-green"
             />
-            <span>Force employee to change password on next login</span>
+            <span>Require employee to change password on next login</span>
           </label>
 
+          <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-sage-800">
+            <input
+              type="checkbox"
+              checked={revokeSessions}
+              onChange={(e) => setRevokeSessions(e.target.checked)}
+              className="h-4 w-4 rounded border-sage-500 accent-brand-green"
+            />
+            <span>Sign out employee from existing active sessions</span>
+          </label>
+
+          <p className="text-[11px] leading-relaxed text-sage-600">
+            Passwords are updated directly through Supabase Auth and are never displayed, emailed,
+            or saved in plain text.
+          </p>
+
           <div className="mt-2 flex items-center justify-end gap-2">
-            <Button type="button" variant="secondary" size="sm" onClick={onClose}>
+            <Button type="button" variant="secondary" size="sm" onClick={handleClose}>
               Cancel
             </Button>
-            <Button type="submit" variant="primary" size="sm" loading={submitting}>
-              {submitting ? 'Resetting...' : 'Reset Password'}
+            <Button
+              type="submit"
+              variant="primary"
+              size="sm"
+              loading={submitting}
+              disabled={!supabaseEnabled}
+              title={!supabaseEnabled ? 'Connect Supabase Auth to save a live password reset' : undefined}
+            >
+              {submitting ? 'Saving...' : 'Save'}
             </Button>
           </div>
         </form>

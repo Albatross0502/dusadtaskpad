@@ -20,6 +20,8 @@ export type ActivityCategory =
 
 export type AuditSeverity = 'Info' | 'Standard' | 'Sensitive';
 
+export type ActivityOutcome = 'Succeeded' | 'Failed';
+
 export interface ActivityLogFilters {
   query: string;
   actorId: string;
@@ -172,6 +174,21 @@ export function classifyAuditSeverity(action: string): AuditSeverity {
     return 'Standard';
   }
   return 'Info';
+}
+
+const FAILURE_OUTCOME_PATTERN = /\b(failed|failure|error|denied|blocked|unauthorized|unauthorised)\b/i;
+
+export function classifyActivityOutcome(
+  entry: Pick<ActivityLogRecord, 'action' | 'detail'>
+): ActivityOutcome {
+  const combined = `${entry.action} ${entry.detail}`;
+  if (/\[failed\]/i.test(combined)) {
+    return 'Failed';
+  }
+  if (/\[succeeded\]/i.test(combined)) {
+    return 'Succeeded';
+  }
+  return FAILURE_OUTCOME_PATTERN.test(combined) ? 'Failed' : 'Succeeded';
 }
 
 export function extractDateFromTimestamp(timestamp: string): string {

@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
+  ClipboardPaste,
   Download,
   FileSpreadsheet,
   Upload,
@@ -9,11 +10,14 @@ import {
 import { useLanguage } from '../../contexts/LanguageContext';
 import type { DemoDataset, TaskRecord } from '../../types/domain';
 import { downloadUtf8Csv } from '../../utils/reports';
+import { downloadXlsxWorkbook } from '../../utils/xlsxExport';
 import {
   autoMapImportColumns,
   buildSampleImportCsv,
+  buildSampleTaskImportSheet,
   IMPORT_FIELD_KEYS,
   parseCsvText,
+  parseDelimitedText,
   parseXlsxBuffer,
   validateAndBuildImportRows,
   type ImportColumnMapping,
@@ -47,6 +51,8 @@ export function TaskImportModal({
   const { t } = useLanguage();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [step, setStep] = useState<ImportStep>('upload');
+  const [inputMode, setInputMode] = useState<'file' | 'paste'>('file');
+  const [pasteText, setPasteText] = useState('');
   const [fileName, setFileName] = useState('');
   const [parsed, setParsed] = useState<ParsedImportTable | null>(null);
   const [mapping, setMapping] = useState<ImportColumnMapping | null>(null);
@@ -55,6 +61,8 @@ export function TaskImportModal({
 
   function resetState() {
     setStep('upload');
+    setInputMode('file');
+    setPasteText('');
     setFileName('');
     setParsed(null);
     setMapping(null);
@@ -100,9 +108,28 @@ export function TaskImportModal({
     }
   }
 
+  function handlePreviewPasted() {
+    setParseError(null);
+    const table = parseDelimitedText(pasteText);
+    if (table.headers.length === 0 || table.rows.length === 0) {
+      setParseError(t('masterImport.errEmptyPaste'));
+      return;
+    }
+    setFileName(t('masterImport.pasteSourceName'));
+    setParsed(table);
+    setMapping(autoMapImportColumns(table.headers));
+    setStep('map');
+  }
+
   function handleDownloadTemplate() {
     const csv = buildSampleImportCsv(dataset, todayIso);
     downloadUtf8Csv('dusad-task-import-template.csv', csv);
+  }
+
+  function handleDownloadExcelTemplate() {
+    downloadXlsxWorkbook('dusad-task-import-template.xlsx', [
+      buildSampleTaskImportSheet(dataset, todayIso),
+    ]);
   }
 
   const validation = useMemo(() => {
@@ -219,26 +246,110 @@ export function TaskImportModal({
         {step === 'upload' && (
           <div className="flex flex-col gap-3">
             <p className="text-xs leading-relaxed text-sage-700">{t('import.uploadDesc')}</p>
-            <label
-              data-testid="import-dropzone"
-              className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-sage-500 bg-sage-100/70 px-6 py-8 text-center transition-colors hover:border-brand-green hover:bg-dusad-green-100/30"
+
+            <div
+              className="inline-flex w-fit rounded-md border border-sage-500 bg-white p-0.5"
+              role="tablist"
+              aria-label="Task import input method"
             >
-              <Upload className="h-7 w-7 text-dusad-green-700" aria-hidden="true" />
-              <span className="text-sm font-semibold text-sage-900">
-                {reading ? t('import.readingFile') : t('import.chooseFile')}
-              </span>
-              <span className="text-xs text-sage-700">{t('import.acceptedFormats')}</span>
-              <input
-                ref={fileInputRef}
-                data-testid="import-file-input"
-                type="file"
-                accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-                className="sr-only"
-                onChange={(e) => {
-                  void handleFileSelected(e.target.files?.[0]);
+              <button
+                type="button"
+                role="tab"
+                aria-selected={inputMode === 'file'}
+                data-testid="task-import-mode-file"
+                onClick={() => {
+                  setInputMode('file');
+                  setParseError(null);
                 }}
-              />
-            </label>
+                className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium transition-colors ${
+                  inputMode === 'file' ? 'bg-brand-green text-white' : 'text-sage-800 hover:bg-sage-100'
+                }`}
+              >
+                <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                {t('masterImport.modeUpload')}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={inputMode === 'paste'}
+                data-testid="task-import-mode-paste"
+                onClick={() => {
+                  setInputMode('paste');
+                  setParseError(null);
+                }}
+                className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium transition-colors ${
+                  inputMode === 'paste' ? 'bg-brand-green text-white' : 'text-sage-800 hover:bg-sage-100'
+                }`}
+              >
+                <ClipboardPaste className="h-3.5 w-3.5" aria-hidden="true" />
+                {t('masterImport.modePaste')}
+              </button>
+            </div>
+
+            {inputMode === 'file' ? (
+              <label
+                data-testid="import-dropzone"
+                className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-sage-500 bg-sage-100/70 px-6 py-8 text-center transition-colors hover:border-brand-green hover:bg-dusad-green-100/30"
+              >
+                <Upload className="h-7 w-7 text-dusad-green-700" aria-hidden="true" />
+                <span className="text-sm font-semibold text-sage-900">
+                  {reading ? t('import.readingFile') : t('import.chooseFile')}
+                </span>
+                <span className="text-xs text-sage-700">{t('import.acceptedFormats')}</span>
+                <input
+                  ref={fileInputRef}
+                  data-testid="import-file-input"
+                  type="file"
+                  accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                  className="sr-only"
+                  onChange={(e) => {
+                    void handleFileSelected(e.target.files?.[0]);
+                  }}
+                />
+              </label>
+            ) : (
+              <div className="flex flex-col gap-2.5 rounded-xl border border-sage-500/70 bg-sage-100/60 p-4">
+                <label
+                  htmlFor="task-import-paste-input"
+                  className="text-xs font-semibold text-sage-900"
+                >
+                  {t('masterImport.pasteLabel')}
+                </label>
+                <textarea
+                  id="task-import-paste-input"
+                  data-testid="task-import-paste-input"
+                  rows={6}
+                  value={pasteText}
+                  onChange={(e) => setPasteText(e.target.value)}
+                  placeholder={t('masterImport.pastePlaceholder')}
+                  className="w-full rounded-md border border-sage-500 bg-white px-3 py-2 font-mono text-xs text-sage-900 placeholder:text-sage-600 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
+                />
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    disabled={!pasteText.trim()}
+                    icon={<ClipboardPaste className="h-3.5 w-3.5" aria-hidden="true" />}
+                    onClick={handlePreviewPasted}
+                    data-testid="task-import-paste-btn"
+                  >
+                    {t('masterImport.pastePreviewBtn')}
+                  </Button>
+                  {pasteText && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => {
+                        setPasteText('');
+                        setParseError(null);
+                      }}
+                    >
+                      {t('masterImport.pasteClearBtn')}
+                    </Button>
+                  )}
+                </div>
+              </div>
+            )}
 
             {parseError && (
               <div
@@ -255,14 +366,24 @@ export function TaskImportModal({
                 <FileSpreadsheet className="h-4 w-4 text-dusad-green-700" aria-hidden="true" />
                 <span>{t('import.templateHint')}</span>
               </div>
-              <Button
-                variant="secondary"
-                size="sm"
-                icon={<Download className="h-3.5 w-3.5" aria-hidden="true" />}
-                onClick={handleDownloadTemplate}
-              >
-                {t('import.downloadTemplate')}
-              </Button>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  icon={<FileSpreadsheet className="h-3.5 w-3.5" aria-hidden="true" />}
+                  onClick={handleDownloadExcelTemplate}
+                >
+                  {t('masterImport.downloadExcelTemplate')}
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  icon={<Download className="h-3.5 w-3.5" aria-hidden="true" />}
+                  onClick={handleDownloadTemplate}
+                >
+                  {t('import.downloadTemplate')}
+                </Button>
+              </div>
             </div>
           </div>
         )}

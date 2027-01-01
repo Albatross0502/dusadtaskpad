@@ -280,3 +280,96 @@ export function sanitizeReasonText(raw: unknown, maxLength = 240): string | null
   if (!cleaned) return null;
   return cleaned.slice(0, maxLength);
 }
+
+export interface ServerResetPasswordPayloadResult {
+  ok: boolean;
+  employeeId: string;
+  newPassword: string;
+  mustChangePassword: boolean;
+  revokeSessions: boolean;
+  error?: string;
+}
+
+/**
+ * Validates the request body for `POST /api/admin/accounts/reset-password`.
+ * Enforces confirmPassword match whenever provided and defaults both
+ * `mustChangePassword` and `revokeSessions` to `true` for safety.
+ */
+export function validateServerResetPasswordPayload(
+  rawBody: unknown
+): ServerResetPasswordPayloadResult {
+  const body = (rawBody && typeof rawBody === 'object' ? rawBody : {}) as {
+    employeeId?: unknown;
+    newPassword?: unknown;
+    confirmPassword?: unknown;
+    mustChangePassword?: unknown;
+    revokeSessions?: unknown;
+  };
+  const employeeId = typeof body.employeeId === 'string' ? body.employeeId.trim() : '';
+  const newPassword = typeof body.newPassword === 'string' ? body.newPassword : '';
+  const confirmPassword =
+    typeof body.confirmPassword === 'string' ? body.confirmPassword : undefined;
+  const mustChangePassword =
+    typeof body.mustChangePassword === 'boolean' ? body.mustChangePassword : true;
+  const revokeSessions =
+    typeof body.revokeSessions === 'boolean' ? body.revokeSessions : true;
+
+  if (!employeeId) {
+    return {
+      ok: false,
+      employeeId: '',
+      newPassword: '',
+      mustChangePassword,
+      revokeSessions,
+      error: 'Employee ID is required.',
+    };
+  }
+  if (newPassword.length === 0 || newPassword.trim().length === 0) {
+    return {
+      ok: false,
+      employeeId,
+      newPassword: '',
+      mustChangePassword,
+      revokeSessions,
+      error: 'Password is required.',
+    };
+  }
+  if (newPassword.length < 8) {
+    return {
+      ok: false,
+      employeeId,
+      newPassword: '',
+      mustChangePassword,
+      revokeSessions,
+      error: 'Password must be at least 8 characters long.',
+    };
+  }
+  if (newPassword.length > 128) {
+    return {
+      ok: false,
+      employeeId,
+      newPassword: '',
+      mustChangePassword,
+      revokeSessions,
+      error: 'Password must be 128 characters or fewer.',
+    };
+  }
+  if (body.confirmPassword !== undefined && confirmPassword !== newPassword) {
+    return {
+      ok: false,
+      employeeId,
+      newPassword: '',
+      mustChangePassword,
+      revokeSessions,
+      error: 'New password and confirm password do not match.',
+    };
+  }
+
+  return {
+    ok: true,
+    employeeId,
+    newPassword,
+    mustChangePassword,
+    revokeSessions,
+  };
+}

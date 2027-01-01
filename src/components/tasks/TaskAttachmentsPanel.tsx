@@ -15,6 +15,7 @@ import { isSupabaseClientEnabled } from '../../lib/supabase/client';
 import {
   ATTACHMENT_ACCEPT_ATTR,
   IMAGE_ACCEPT_ATTR,
+  softDeleteDriveAttachment,
   uploadTaskAttachmentFile,
 } from '../../lib/supabase/storage';
 import {
@@ -49,6 +50,8 @@ export function TaskAttachmentsPanel({
   const [isDragging, setIsDragging] = useState(false);
   const [previewItem, setPreviewItem] = useState<TaskAttachmentRecord | null>(null);
   const [confirmRemove, setConfirmRemove] = useState<TaskAttachmentRecord | null>(null);
+  const [removeBusy, setRemoveBusy] = useState(false);
+  const [removeError, setRemoveError] = useState<string | null>(null);
 
   const supabaseEnabled = isSupabaseClientEnabled();
   const attachments = getTaskAttachments(task);
@@ -77,7 +80,11 @@ export function TaskAttachmentsPanel({
         }
         onAddAttachment(res.attachment);
         if (res.uploadedToCloud) {
-          setUploadNotice(`Uploaded "${file.name}" securely to Supabase Storage.`);
+          const providerLabel =
+            res.attachment.storageKind === 'google_drive'
+              ? 'Google Drive'
+              : 'Supabase Storage';
+          setUploadNotice(`Uploaded "${file.name}" securely to ${providerLabel}.`);
         } else if (res.notice) {
           setUploadNotice(res.notice);
         }
@@ -123,7 +130,7 @@ export function TaskAttachmentsPanel({
           </h3>
           <p className="mt-0.5 text-[11px] leading-relaxed text-sage-700">
             {supabaseEnabled
-              ? 'Up to 25 MB · PNG, JPG, WebP, PDF, CSV, TXT, Excel, Word (private Supabase Storage).'
+              ? 'Up to 25 MB · PNG, JPG, WebP, PDF, CSV, TXT, Excel, Word (Google Drive when configured, else private Supabase Storage).'
               : '≤ 350 KB LocalStorage · up to 5 MB IndexedDB.'}
           </p>
         </div>
@@ -213,7 +220,8 @@ export function TaskAttachmentsPanel({
         <ul className="mt-4 divide-y divide-sage-500/45">
           {attachments.map((att) => {
             const isImg = att.mimeType.startsWith('image/');
-            const isCloud = att.storageKind === 'supabase';
+            const isDrive = att.storageKind === 'google_drive';
+            const isCloud = isDrive || att.storageKind === 'supabase';
             return (
               <li key={att.id} className="flex items-start justify-between gap-2 py-2.5 first:pt-0 last:pb-0">
                 <div className="flex min-w-0 items-start gap-2.5">
@@ -237,7 +245,7 @@ export function TaskAttachmentsPanel({
                       {isCloud ? (
                         <span className="inline-flex items-center gap-1 font-medium text-dusad-green-700">
                           <Cloud className="h-3 w-3" aria-hidden="true" />
-                          Supabase Storage
+                          {isDrive ? 'Google Drive' : 'Supabase Storage'}
                         </span>
                       ) : att.dataUrl ? (
                         'Preview ready'
@@ -247,6 +255,14 @@ export function TaskAttachmentsPanel({
                         'Metadata only'
                       )}
                     </p>
+                    {att.driveFolderPath && (
+                      <p
+                        className="mt-0.5 max-w-full truncate font-mono text-[10px] text-sage-700"
+                        title={att.driveFolderPath}
+                      >
+                        {att.driveFolderPath}
+                      </p>
+                    )}
                   </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-0.5">
@@ -288,32 +304,66 @@ export function TaskAttachmentsPanel({
         maxWidthClass="max-w-md"
         footer={
           <>
-            <Button variant="secondary" size="sm" onClick={() => setConfirmRemove(null)}>
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={removeBusy}
+              onClick={() => {
+                setRemoveError(null);
+                setConfirmRemove(null);
+              }}
+            >
               Cancel
             </Button>
             <Button
               variant="danger"
               size="sm"
+              disabled={removeBusy}
               onClick={() => {
-                if (confirmRemove) {
+                void (async () => {
+                  if (!confirmRemove) return;
+                  setRemoveError(null);
+                  if (confirmRemove.storageKind === 'google_drive' && confirmRemove.driveFileId) {
+                    setRemoveBusy(true);
+                    try {
+                      const res = await softDeleteDriveAttachment(confirmRemove.driveFileId);
+                      if (!res.ok) {
+                        setRemoveError(
+                          res.message ?? 'Could not remove Google Drive attachment metadata.'
+                        );
+                        return;
+                      }
+                    } finally {
+                      setRemoveBusy(false);
+                    }
+                  }
                   onRemoveAttachment(confirmRemove.id);
-                }
-                setConfirmRemove(null);
+                  setConfirmRemove(null);
+                })();
               }}
             >
-              Confirm Remove
+              {removeBusy ? 'Removing…' : 'Confirm Remove'}
             </Button>
           </>
         }
       >
         {confirmRemove && (
-          <p className="text-sm text-sage-800">
-            Remove <span className="font-medium text-sage-900">{confirmRemove.name}</span> from{' '}
-            {task.id}?{' '}
-            {confirmRemove.storageKind === 'supabase'
-              ? 'This removes the attachment reference from this task view; the original object in private Supabase Storage is preserved for audit safety.'
-              : 'This only updates your local browser records.'}
-          </p>
+          <div className="space-y-2">
+            <p className="text-sm text-sage-800">
+              Remove <span className="font-medium text-sage-900">{confirmRemove.name}</span> from{' '}
+              {task.id}?{' '}
+              {confirmRemove.storageKind === 'google_drive'
+                ? 'This marks the attachment as removed in Supabase while keeping the original file preserved in Google Drive for audit safety.'
+                : confirmRemove.storageKind === 'supabase'
+                  ? 'This removes the attachment reference from this task view; the original object in private Supabase Storage is preserved for audit safety.'
+                  : 'This only updates your local browser records.'}
+            </p>
+            {removeError && (
+              <p role="alert" className="text-xs font-medium text-status-danger">
+                {removeError}
+              </p>
+            )}
+          </div>
         )}
       </Modal>
     </Surface>

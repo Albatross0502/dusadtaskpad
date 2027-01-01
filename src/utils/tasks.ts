@@ -337,18 +337,23 @@ export function canEditTask(
   task: TaskRecord,
   role: UserRole,
   permissionMatrix: PermissionMatrix,
-  employeeId?: string
+  employeeId?: string,
+  employeeDepartmentId?: string
 ): boolean {
   const matrixAllowsAny = Boolean(permissionMatrix[role]?.edit_any_task);
-  if (role === 'director' || role === 'super_admin' || role === 'reviewer') {
+  if (role === 'director' || role === 'super_admin') {
     return matrixAllowsAny;
   }
+  const sameDept = !employeeDepartmentId || task.departmentId === employeeDepartmentId;
   const isCreator = Boolean(employeeId && task.creatorId === employeeId);
   const isVerifiedClosed = task.status === 'Completed' && task.verifiedApproved;
-  if (role === 'department_manager' || role === 'team_leader') {
-    return matrixAllowsAny || (isCreator && !isVerifiedClosed);
+  if (role === 'reviewer') {
+    return (matrixAllowsAny && sameDept) || (isCreator && !isVerifiedClosed);
   }
-  return matrixAllowsAny || (isCreator && !isVerifiedClosed);
+  if (role === 'department_manager' || role === 'team_leader') {
+    return (matrixAllowsAny && sameDept) || (isCreator && !isVerifiedClosed);
+  }
+  return (matrixAllowsAny && sameDept) || (isCreator && !isVerifiedClosed);
 }
 
 export function buildTaskFormInput(task: TaskRecord): TaskFormInput {
@@ -759,35 +764,28 @@ export function getAuthorisedTasksForRole(
   role: UserRole,
   employee?: EmployeeRecord
 ): TaskRecord[] {
-  if (role === 'director' || role === 'super_admin' || role === 'reviewer') {
+  if (role === 'director' || role === 'super_admin') {
     return tasks;
   }
   if (!employee) {
     return [];
   }
-  if (role === 'department_manager') {
+  const isDirectlyInvolved = (t: TaskRecord) =>
+    t.assigneeId === employee.id ||
+    t.additionalAssigneeIds.includes(employee.id) ||
+    t.creatorId === employee.id ||
+    t.reviewerId === employee.id;
+
+  if (
+    role === 'department_manager' ||
+    role === 'team_leader' ||
+    role === 'reviewer'
+  ) {
     return tasks.filter(
-      (t) =>
-        t.departmentId === employee.departmentId ||
-        t.assigneeId === employee.id ||
-        t.creatorId === employee.id
+      (t) => t.departmentId === employee.departmentId || isDirectlyInvolved(t)
     );
   }
-  if (role === 'team_leader') {
-    return tasks.filter(
-      (t) =>
-        t.departmentId === employee.departmentId ||
-        t.assigneeId === employee.id ||
-        t.additionalAssigneeIds.includes(employee.id) ||
-        t.creatorId === employee.id
-    );
-  }
-  return tasks.filter(
-    (t) =>
-      t.assigneeId === employee.id ||
-      t.additionalAssigneeIds.includes(employee.id) ||
-      t.creatorId === employee.id
-  );
+  return tasks.filter(isDirectlyInvolved);
 }
 
 export function getTasksForRoute(

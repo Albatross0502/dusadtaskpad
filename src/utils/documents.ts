@@ -10,7 +10,13 @@ import { getTaskAttachments } from './taskWorkspace';
 export type DocumentsRouteId = 'docs-attachments' | 'docs-linked';
 
 export type AttachmentFileGroup = 'All' | 'Image' | 'PDF' | 'Spreadsheet' | 'Document' | 'Other';
-export type AttachmentStorageFilter = 'All' | 'supabase' | 'localstorage' | 'indexeddb' | 'metadata';
+export type AttachmentStorageFilter =
+  | 'All'
+  | 'google_drive'
+  | 'supabase'
+  | 'localstorage'
+  | 'indexeddb'
+  | 'metadata';
 
 export const LINKED_DOCUMENT_CATEGORIES: LinkedDocumentCategory[] = [
   'SOP / Guideline',
@@ -59,9 +65,12 @@ export const DEFAULT_DEMO_LINKED_DOCUMENTS: LinkedDocumentRecord[] = [
 
 export function resolveAttachmentStorageKind(
   attachment: TaskAttachmentRecord
-): 'supabase' | 'localstorage' | 'indexeddb' | 'metadata' {
+): 'google_drive' | 'supabase' | 'localstorage' | 'indexeddb' | 'metadata' {
   if (attachment.storageKind) {
     return attachment.storageKind;
+  }
+  if (attachment.driveFileId) {
+    return 'google_drive';
   }
   return attachment.dataUrl ? 'localstorage' : 'metadata';
 }
@@ -103,7 +112,7 @@ export interface FlattenedAttachmentItem {
   task: TaskRecord;
   departmentName: string;
   fileGroup: Exclude<AttachmentFileGroup, 'All'>;
-  storageKind: 'supabase' | 'localstorage' | 'indexeddb' | 'metadata';
+  storageKind: 'google_drive' | 'supabase' | 'localstorage' | 'indexeddb' | 'metadata';
 }
 
 export interface AttachmentLibraryFilters {
@@ -162,6 +171,7 @@ export function flattenTaskAttachments(
 export interface AttachmentLibrarySummary {
   totalFiles: number;
   totalBytes: number;
+  googleDriveCount: number;
   supabaseCount: number;
   localStorageCount: number;
   indexedDbCount: number;
@@ -174,6 +184,7 @@ export function summarizeAttachmentLibrary(
 ): AttachmentLibrarySummary {
   const taskIds = new Set<string>();
   let totalBytes = 0;
+  let googleDriveCount = 0;
   let supabaseCount = 0;
   let localStorageCount = 0;
   let indexedDbCount = 0;
@@ -183,7 +194,9 @@ export function summarizeAttachmentLibrary(
     taskIds.add(item.task.id);
     const bytes = item.attachment.sizeBytes;
     totalBytes += Number.isFinite(bytes) && bytes > 0 ? bytes : 0;
-    if (item.storageKind === 'supabase') {
+    if (item.storageKind === 'google_drive') {
+      googleDriveCount += 1;
+    } else if (item.storageKind === 'supabase') {
       supabaseCount += 1;
     } else if (item.storageKind === 'localstorage') {
       localStorageCount += 1;
@@ -197,6 +210,7 @@ export function summarizeAttachmentLibrary(
   return {
     totalFiles: items.length,
     totalBytes,
+    googleDriveCount,
     supabaseCount,
     localStorageCount,
     indexedDbCount,

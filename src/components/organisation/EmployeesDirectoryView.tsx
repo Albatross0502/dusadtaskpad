@@ -3,6 +3,8 @@ import {
   Archive,
   ArchiveRestore,
   Eye,
+  History,
+  KeyRound,
   Mail,
   Pencil,
   Phone,
@@ -23,6 +25,7 @@ import {
   canManageOrganisation,
   generateNextEmployeeCode,
   getDirectReports,
+  getEmployeeTransferImpact,
   getEmployeeWorkload,
   getInvalidManagerIds,
   getSubDepartmentRecords,
@@ -49,6 +52,7 @@ interface EmployeesDirectoryViewProps {
   onToggleEmployeeActive: (employeeId: string) => void;
   onArchiveEmployee?: (employeeId: string, reason?: string) => boolean;
   onRestoreEmployee?: (employeeId: string) => boolean;
+  onResetPassword?: (employee: EmployeeRecord) => void;
   onNavigateHierarchy: () => void;
 }
 
@@ -86,6 +90,7 @@ function makeInitialForm(
       managerId: editing.managerId ?? '',
       teamLeaderId: editing.teamLeaderId ?? '',
       active: editing.active,
+      transferReason: '',
     };
   }
   const defaultDept = dataset.departments.find((d) => d.id === 'dept-acc') ?? dataset.departments[0];
@@ -101,6 +106,7 @@ function makeInitialForm(
     managerId: dataset.employees[0]?.id ?? '',
     teamLeaderId: '',
     active: true,
+    transferReason: '',
   };
 }
 
@@ -116,6 +122,7 @@ export function EmployeesDirectoryView({
   onToggleEmployeeActive,
   onArchiveEmployee,
   onRestoreEmployee,
+  onResetPassword,
   onNavigateHierarchy,
 }: EmployeesDirectoryViewProps) {
   const canEdit = canManage ?? canManageOrganisation(currentRole);
@@ -242,6 +249,15 @@ export function EmployeesDirectoryView({
     () => (editing ? getInvalidManagerIds(dataset.employees, editing.id) : new Set<string>()),
     [dataset.employees, editing]
   );
+  const isEditingTransfer = Boolean(
+    editing &&
+      (form.departmentId !== editing.departmentId ||
+        form.subDepartment.trim() !== (editing.subDepartment ?? '').trim())
+  );
+  const editingTransferImpact = useMemo(
+    () => (editing && isEditingTransfer ? getEmployeeTransferImpact(dataset, editing.id) : null),
+    [dataset, editing, isEditingTransfer]
+  );
 
   function openCreate() {
     setEditing(null);
@@ -319,7 +335,7 @@ export function EmployeesDirectoryView({
               icon={<Upload className="h-4 w-4" aria-hidden="true" />}
               onClick={() => setImportOpen(true)}
             >
-              Import CSV
+              Import Excel / CSV
             </Button>
           )}
           {canEdit && (
@@ -571,6 +587,15 @@ export function EmployeesDirectoryView({
                                 icon: <Pencil className="h-3.5 w-3.5" aria-hidden="true" />,
                                 onSelect: () => openEdit(emp),
                               });
+                              if (onResetPassword && !emp.archived) {
+                                items.push({
+                                  key: 'reset-password',
+                                  label: 'Reset Password',
+                                  icon: <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />,
+                                  testId: `emp-reset-pwd-btn-${emp.id}`,
+                                  onSelect: () => onResetPassword(emp),
+                                });
+                              }
                               if (!emp.archived) {
                                 items.push({
                                   key: 'toggle',
@@ -683,6 +708,17 @@ export function EmployeesDirectoryView({
                               icon: <Pencil className="h-3.5 w-3.5" aria-hidden="true" />,
                               onSelect: () => openEdit(emp),
                             },
+                            ...(onResetPassword && !emp.archived
+                              ? [
+                                  {
+                                    key: 'reset-password',
+                                    label: 'Reset Password',
+                                    icon: <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />,
+                                    testId: `emp-mobile-reset-pwd-btn-${emp.id}`,
+                                    onSelect: () => onResetPassword(emp),
+                                  },
+                                ]
+                              : []),
                             ...(!emp.archived
                               ? [
                                   {
@@ -825,6 +861,12 @@ export function EmployeesDirectoryView({
 
             <dl className="mt-5 divide-y divide-sage-500/50 text-sm">
               <div className="flex justify-between gap-4 py-2.5">
+                <dt className="text-sage-700">Login ID</dt>
+                <dd className="text-right font-mono text-xs font-semibold text-sage-900">
+                  {selectedProfile.loginId || selectedProfile.employeeCode}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-4 py-2.5">
                 <dt className="text-sage-700">Department</dt>
                 <dd className="text-right font-medium text-sage-900">
                   {deptById.get(selectedProfile.departmentId)?.name ?? 'Unassigned'}
@@ -879,12 +921,65 @@ export function EmployeesDirectoryView({
                     : profileReports.map((r) => r.name).join(' · ')}
                 </dd>
               </div>
+              <div className="py-2.5" data-testid="emp-transfer-history">
+                <dt className="flex items-center gap-1.5 text-sage-700">
+                  <History className="h-3.5 w-3.5" aria-hidden="true" />
+                  Department Transfer History ({selectedProfile.departmentTransferHistory?.length ?? 0})
+                </dt>
+                <dd className="mt-2">
+                  {!selectedProfile.departmentTransferHistory ||
+                  selectedProfile.departmentTransferHistory.length === 0 ? (
+                    <p className="text-xs text-sage-700">
+                      No department transfers recorded yet.
+                    </p>
+                  ) : (
+                    <ul className="space-y-2">
+                      {selectedProfile.departmentTransferHistory.map((trn) => (
+                        <li
+                          key={trn.id}
+                          className="rounded-lg border border-sage-500/60 bg-sage-100/70 px-3 py-2 text-xs text-sage-800"
+                        >
+                          <p className="font-medium text-sage-900">
+                            {trn.fromDepartmentName}
+                            {trn.fromSubDepartment ? ` / ${trn.fromSubDepartment}` : ''} →{' '}
+                            {trn.toDepartmentName}
+                            {trn.toSubDepartment ? ` / ${trn.toSubDepartment}` : ''}
+                          </p>
+                          <p className="mt-0.5 text-[11px] text-sage-700">
+                            {trn.transferredAt} · By {trn.transferredByName} ·{' '}
+                            {trn.preservedTotalTasks} task(s) ({trn.preservedOpenTasks} open) preserved
+                          </p>
+                          {trn.reason && (
+                            <p className="mt-0.5 text-[11px] text-sage-800">
+                              Reason: {trn.reason}
+                            </p>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </dd>
+              </div>
             </dl>
 
-            <div className="mt-6 flex justify-end gap-2">
+            <div className="mt-6 flex flex-wrap justify-end gap-2">
               <Button variant="secondary" size="sm" onClick={() => setSelectedProfile(null)}>
                 Close
               </Button>
+              {canEdit && onResetPassword && !selectedProfile.archived && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  icon={<KeyRound className="h-3.5 w-3.5" aria-hidden="true" />}
+                  onClick={() => {
+                    const target = selectedProfile;
+                    setSelectedProfile(null);
+                    onResetPassword(target);
+                  }}
+                >
+                  Reset Password
+                </Button>
+              )}
               {canEdit && (
                 <Button variant="primary" size="sm" onClick={() => openEdit(selectedProfile)}>
                   Edit Profile
@@ -997,7 +1092,11 @@ export function EmployeesDirectoryView({
                   id="emp-subdept"
                   label="Sub-Department"
                   value={form.subDepartment}
-                  onChange={(e) => setForm((p) => ({ ...p, subDepartment: e.target.value }))}
+                  error={errors.subDepartment}
+                  onChange={(e) => {
+                    setForm((p) => ({ ...p, subDepartment: e.target.value }));
+                    if (errors.subDepartment) setErrors((prev) => ({ ...prev, subDepartment: undefined }));
+                  }}
                   options={[
                     { value: '', label: 'None / General' },
                     ...subDeptOptions.map((s) => ({
@@ -1083,6 +1182,44 @@ export function EmployeesDirectoryView({
                 ]}
               />
             </div>
+
+            {editing && isEditingTransfer && editingTransferImpact && (
+              <div
+                data-testid="emp-transfer-impact-banner"
+                className="mt-4 space-y-3 rounded-lg border border-dusad-warm-200 bg-brand-orange-soft/65 p-3.5 text-xs text-[#7A3B08]"
+              >
+                <div>
+                  <p className="font-semibold text-sage-900">
+                    Department transfer detected — historical records stay preserved
+                  </p>
+                  <p className="mt-0.5 leading-relaxed">
+                    Moving from{' '}
+                    <span className="font-medium">
+                      {deptById.get(editing.departmentId)?.name ?? editing.departmentId}
+                      {editing.subDepartment ? ` / ${editing.subDepartment}` : ''}
+                    </span>{' '}
+                    to{' '}
+                    <span className="font-medium">
+                      {deptById.get(form.departmentId)?.name ?? form.departmentId}
+                      {form.subDepartment ? ` / ${form.subDepartment}` : ''}
+                    </span>
+                    . {editingTransferImpact.totalTasks} existing task(s) (
+                    {editingTransferImpact.openTasks} open, {editingTransferImpact.completedTasks}{' '}
+                    completed) stay linked to their original department. Department-scoped access
+                    updates immediately.
+                  </p>
+                </div>
+                <TextInput
+                  id="emp-transfer-reason"
+                  label="Transfer Reason (Optional)"
+                  value={form.transferReason ?? ''}
+                  onChange={(e) =>
+                    setForm((p) => ({ ...p, transferReason: e.target.value }))
+                  }
+                  placeholder="e.g. Shift reallocation or role rotation"
+                />
+              </div>
+            )}
 
             <div className="mt-6 flex justify-end gap-2">
               <Button variant="secondary" size="sm" onClick={() => setFormOpen(false)}>

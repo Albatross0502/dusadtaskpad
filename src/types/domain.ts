@@ -161,6 +161,8 @@ export interface EmployeeRecord {
   managerId: string | null;
   teamLeaderId: string | null;
   active: boolean;
+  /** Immutable chronological log of department and sub-department transfers. */
+  departmentTransferHistory?: DepartmentTransferRecord[];
   /** Account security status (server-managed; never editable by non-admins). */
   isLocked?: boolean;
   lockedAt?: string;
@@ -180,6 +182,23 @@ export interface EmployeeRecord {
   linkedDemoUserId?: string;
   sourceRef?: string;
   sourceRowNumber?: number;
+}
+
+export interface DepartmentTransferRecord {
+  id: string;
+  employeeId: string;
+  fromDepartmentId: string;
+  fromDepartmentName: string;
+  fromSubDepartment?: string;
+  toDepartmentId: string;
+  toDepartmentName: string;
+  toSubDepartment?: string;
+  reason?: string;
+  transferredById: string;
+  transferredByName: string;
+  transferredAt: string;
+  preservedOpenTasks: number;
+  preservedTotalTasks: number;
 }
 
 export type AuthLoginAuditEventType =
@@ -219,9 +238,13 @@ export interface TaskAttachmentRecord extends TaskAttachmentMeta {
   uploadedByName: string;
   uploadedAt: string;
   dataUrl?: string; // Present for small files cached safely in LocalStorage
-  storageKind?: 'localstorage' | 'indexeddb' | 'metadata' | 'supabase';
+  storageKind?: 'localstorage' | 'indexeddb' | 'metadata' | 'supabase' | 'google_drive';
   storageBucket?: string;
   storagePath?: string;
+  driveFileId?: string;
+  driveFolderId?: string;
+  driveFolderPath?: string;
+  driveWebViewLink?: string;
   previewNote?: string;
 }
 
@@ -342,7 +365,7 @@ export interface TaskTemplateRecord {
 export interface TaskCommentAttachmentRef {
   attachmentId: string;
   name: string;
-  storageKind?: 'localstorage' | 'indexeddb' | 'metadata' | 'supabase';
+  storageKind?: 'localstorage' | 'indexeddb' | 'metadata' | 'supabase' | 'google_drive';
 }
 
 export interface TaskCommentRecord {

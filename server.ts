@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createCompanyAuthRouter } from './src/server/companyAuthRoutes.ts';
+import { createDriveStorageRouter } from './src/server/driveStorageRoutes.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
@@ -14,6 +15,7 @@ async function createApp() {
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '1mb' }));
   app.use('/api', createCompanyAuthRouter());
+  app.use('/api', createDriveStorageRouter());
   app.use('/api', (_req: Request, res: Response) => {
     res.status(404).json({ ok: false, message: 'API route not found.' });
   });

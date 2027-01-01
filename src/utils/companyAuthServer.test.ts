@@ -10,6 +10,7 @@ import {
   sanitizeAuditLimit,
   sanitizeEmployeeForAuthResponse,
   sanitizeReasonText,
+  validateServerResetPasswordPayload,
 } from '../server/companyAuthHelpers';
 
 test('createSlidingWindowLimiter enforces window limits and recovers after expiry', () => {
@@ -165,4 +166,61 @@ test('checkAdminActorAllowed enforces active, unlocked, role, and permission che
     }).allowed,
     false
   );
+});
+
+test('validateServerResetPasswordPayload validates fields, confirmPassword, and safe defaults', () => {
+  const valid = validateServerResetPasswordPayload({
+    employeeId: '  emp-101  ',
+    newPassword: 'ValidResetPassword1!',
+    confirmPassword: 'ValidResetPassword1!',
+  });
+  assert.deepEqual(valid, {
+    ok: true,
+    employeeId: 'emp-101',
+    newPassword: 'ValidResetPassword1!',
+    mustChangePassword: true,
+    revokeSessions: true,
+  });
+
+  // Explicit false flags are respected
+  const explicitFlags = validateServerResetPasswordPayload({
+    employeeId: 'emp-101',
+    newPassword: 'ValidResetPassword1!',
+    mustChangePassword: false,
+    revokeSessions: false,
+  });
+  assert.equal(explicitFlags.ok, true);
+  assert.equal(explicitFlags.mustChangePassword, false);
+  assert.equal(explicitFlags.revokeSessions, false);
+
+  // Mismatched confirmPassword is rejected
+  const mismatch = validateServerResetPasswordPayload({
+    employeeId: 'emp-101',
+    newPassword: 'ValidResetPassword1!',
+    confirmPassword: 'WrongPassword1!',
+  });
+  assert.equal(mismatch.ok, false);
+  assert.match(mismatch.error ?? '', /do not match/i);
+
+  // Missing employee ID rejected
+  assert.equal(
+    validateServerResetPasswordPayload({
+      employeeId: '   ',
+      newPassword: 'ValidResetPassword1!',
+    }).ok,
+    false
+  );
+
+  // Short password rejected
+  assert.equal(
+    validateServerResetPasswordPayload({
+      employeeId: 'emp-101',
+      newPassword: 'short',
+      confirmPassword: 'short',
+    }).ok,
+    false
+  );
+
+  // Non-object body safely rejected
+  assert.equal(validateServerResetPasswordPayload(null).ok, false);
 });

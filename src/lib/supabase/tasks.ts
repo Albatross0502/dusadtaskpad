@@ -184,7 +184,10 @@ export function mergeTaskSnapshotIntoDataset(
       const liveAtts: TaskAttachmentRecord[] = liveTask.attachments ?? [];
       const liveAttIds = new Set(liveAtts.map((a) => a.id));
       const localOnlyAtts = (prev.attachments ?? []).filter(
-        (a) => a.storageKind !== 'supabase' && !liveAttIds.has(a.id)
+        (a) =>
+          a.storageKind !== 'supabase' &&
+          a.storageKind !== 'google_drive' &&
+          !liveAttIds.has(a.id)
       );
       const mergedAtts = [...liveAtts, ...localOnlyAtts];
       return {

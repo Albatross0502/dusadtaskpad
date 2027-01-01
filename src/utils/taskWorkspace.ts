@@ -84,26 +84,37 @@ export function isReviewerForTask(
   task: TaskRecord,
   role: UserRole,
   employeeId?: string,
-  permissionMatrix?: PermissionMatrix
+  permissionMatrix?: PermissionMatrix,
+  employeeDepartmentId?: string
 ): boolean {
+  if (role === 'director' || role === 'super_admin') {
+    return permissionMatrix ? Boolean(permissionMatrix[role]?.approve_tasks) : true;
+  }
+  const sameDept = !employeeDepartmentId || task.departmentId === employeeDepartmentId;
+  const isAssignedReviewer = Boolean(employeeId && task.reviewerId === employeeId);
   if (permissionMatrix) {
-    if (permissionMatrix[role]?.approve_tasks) {
+    if (permissionMatrix[role]?.approve_tasks && (sameDept || isAssignedReviewer)) {
       return true;
     }
-    return Boolean(employeeId && task.reviewerId === employeeId && role !== 'employee');
+    return isAssignedReviewer && role !== 'employee';
   }
-  if (REVIEWER_ROLES.has(role)) {
+  if (REVIEWER_ROLES.has(role) && (sameDept || isAssignedReviewer)) {
     return true;
   }
-  return Boolean(employeeId && task.reviewerId === employeeId);
+  return isAssignedReviewer;
 }
 
 export function isExecutorForTask(
   task: TaskRecord,
   role: UserRole,
-  employeeId?: string
+  employeeId?: string,
+  employeeDepartmentId?: string
 ): boolean {
-  if (role === 'director' || role === 'super_admin' || role === 'department_manager') {
+  if (role === 'director' || role === 'super_admin') {
+    return true;
+  }
+  const sameDept = !employeeDepartmentId || task.departmentId === employeeDepartmentId;
+  if (role === 'department_manager' && sameDept) {
     return true;
   }
   if (!employeeId) {
@@ -120,6 +131,7 @@ export function isExecutorForTask(
 export interface WorkflowPermissionOptions {
   permissionMatrix?: PermissionMatrix;
   allowMultiLevelApproval?: boolean;
+  employeeDepartmentId?: string;
 }
 
 export function canPerformWorkflowAction(
@@ -129,10 +141,22 @@ export function canPerformWorkflowAction(
   employeeId?: string,
   options?: WorkflowPermissionOptions
 ): boolean {
-  const canExecute = isExecutorForTask(task, role, employeeId);
-  const canReview = isReviewerForTask(task, role, employeeId, options?.permissionMatrix);
+  const canExecute = isExecutorForTask(task, role, employeeId, options?.employeeDepartmentId);
+  const canReview = isReviewerForTask(
+    task,
+    role,
+    employeeId,
+    options?.permissionMatrix,
+    options?.employeeDepartmentId
+  );
+  const sameDeptOrAdmin =
+    role === 'director' ||
+    role === 'super_admin' ||
+    !options?.employeeDepartmentId ||
+    task.departmentId === options.employeeDepartmentId ||
+    Boolean(employeeId && task.reviewerId === employeeId);
   const canCloseIncomplete = options?.permissionMatrix
-    ? Boolean(options.permissionMatrix[role]?.reject_incomplete)
+    ? Boolean(options.permissionMatrix[role]?.reject_incomplete) && sameDeptOrAdmin
     : canReview;
   const allowMultiLevel = options?.allowMultiLevelApproval ?? true;
 

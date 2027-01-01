@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
+  ArrowLeft,
   CalendarClock,
   ClipboardList,
   Clock,
   Repeat,
+  ShieldCheck,
   Users,
 } from 'lucide-react';
 import { useLanguage } from '../../contexts/LanguageContext';
@@ -29,18 +31,28 @@ interface DepartmentManagerDashboardProps {
   dataset: DemoDataset;
   activeEmployee?: EmployeeRecord;
   allowDepartmentSwitch: boolean;
+  selectedDepartmentId?: string | null;
+  isAdminManagementView?: boolean;
+  actorLabel?: string;
   todayIso: string;
   onNavigate: (routeId: string) => void;
   onViewTask: (task: TaskRecord) => void;
+  onSelectDepartment?: (departmentId: string) => void;
+  onBackToAdminPanel?: () => void;
 }
 
 export function DepartmentManagerDashboard({
   dataset,
   activeEmployee,
   allowDepartmentSwitch,
+  selectedDepartmentId,
+  isAdminManagementView = false,
+  actorLabel,
   todayIso,
   onNavigate,
   onViewTask,
+  onSelectDepartment,
+  onBackToAdminPanel,
 }: DepartmentManagerDashboardProps) {
   const { language, t } = useLanguage();
   const fallbackDeptId =
@@ -50,11 +62,17 @@ export function DepartmentManagerDashboard({
         dataset.departments[0]?.id ??
         '';
 
-  const [selectedDeptId, setSelectedDeptId] = useState(fallbackDeptId);
+  const [selectedDeptId, setSelectedDeptId] = useState(
+    selectedDepartmentId || fallbackDeptId
+  );
 
   useEffect(() => {
+    if (allowDepartmentSwitch && selectedDepartmentId) {
+      setSelectedDeptId(selectedDepartmentId);
+      return;
+    }
     setSelectedDeptId(fallbackDeptId);
-  }, [activeEmployee?.id, fallbackDeptId, allowDepartmentSwitch]);
+  }, [activeEmployee?.id, fallbackDeptId, allowDepartmentSwitch, selectedDepartmentId]);
 
   const effectiveDeptId = allowDepartmentSwitch ? selectedDeptId : fallbackDeptId;
 
@@ -125,7 +143,44 @@ export function DepartmentManagerDashboard({
   }
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-5" data-testid="department-panel-view">
+      {isAdminManagementView && (
+        <div
+          data-testid="admin-dept-access-banner"
+          className="flex flex-col gap-3 rounded-xl border border-brand-green/35 bg-dusad-green-100/75 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+        >
+          <div className="flex items-start gap-2.5">
+            <ShieldCheck
+              className="mt-0.5 h-4 w-4 shrink-0 text-dusad-green-700"
+              aria-hidden="true"
+            />
+            <div>
+              <p className="text-xs font-semibold text-sage-900">
+                {t('dashboard.deptManager.adminViewBannerTitle', {
+                  department: activeDepartment.name,
+                })}
+              </p>
+              <p className="mt-0.5 text-xs text-sage-800">
+                {t('dashboard.deptManager.adminViewBannerBody', {
+                  actor: actorLabel ?? activeEmployee?.name ?? 'Admin',
+                })}
+              </p>
+            </div>
+          </div>
+          {onBackToAdminPanel && (
+            <button
+              type="button"
+              data-testid="back-to-admin-panel-btn"
+              onClick={onBackToAdminPanel}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-brand-green/40 bg-white px-3 py-1.5 text-xs font-semibold text-dusad-green-700 shadow-xs transition-colors hover:bg-brand-green hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green/35"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{t('dashboard.deptManager.backToAdminPanel')}</span>
+            </button>
+          )}
+        </div>
+      )}
+
       <DashboardHero
         eyebrow={t('dashboard.deptManager.eyebrow')}
         title={activeDepartment.name}
@@ -140,7 +195,11 @@ export function DepartmentManagerDashboard({
                 id="dept-mgr-switch"
                 aria-label={t('dashboard.deptManager.deptSelectAria')}
                 value={activeDepartment.id}
-                onChange={(e) => setSelectedDeptId(e.target.value)}
+                onChange={(e) => {
+                  const nextId = e.target.value;
+                  setSelectedDeptId(nextId);
+                  onSelectDepartment?.(nextId);
+                }}
                 className="h-9 w-full max-w-full rounded-lg border border-sage-500 bg-white px-3 text-xs font-medium text-sage-900 shadow-xs focus:border-brand-green focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none sm:w-auto"
               >
                 {dataset.departments.map((dept) => (

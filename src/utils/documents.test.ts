@@ -196,3 +196,49 @@ test('guards attachment size totals against negative or non-finite values', () =
   assert.equal(summary.totalFiles, 3);
   assert.equal(summary.totalBytes, 512);
 });
+
+test('handles google_drive attachments in flattening, filtering, driveFileId detection, and summary', () => {
+  const dataset = createDemoDataset(FIXED_TODAY);
+  dataset.tasks[0] = {
+    ...dataset.tasks[0],
+    attachments: [
+      {
+        id: 'ATT-GD-1',
+        name: 'audit-pack.pdf',
+        sizeBytes: 120000,
+        mimeType: 'application/pdf',
+        uploadedById: 'emp-001',
+        uploadedByName: 'Rajesh Sharma (Demo)',
+        uploadedAt: '2026-12-20 15:00',
+        storageKind: 'google_drive',
+        driveFileId: '1driveFileIdAbc',
+        driveFolderPath: 'DUSAD TASKPAD/Accounts/TSK-101',
+      },
+      {
+        id: 'ATT-GD-2',
+        name: 'receipt.jpg',
+        sizeBytes: 45000,
+        mimeType: 'image/jpeg',
+        uploadedById: 'emp-001',
+        uploadedByName: 'Rajesh Sharma (Demo)',
+        uploadedAt: '2026-12-20 15:05',
+        // no explicit storageKind — should detect google_drive via driveFileId
+        driveFileId: '1driveFileIdXyz',
+      },
+    ],
+  };
+
+  const driveOnly = flattenTaskAttachments(dataset, dataset.tasks, {
+    query: '',
+    departmentId: 'All',
+    fileGroup: 'All',
+    storageKind: 'google_drive',
+  });
+  assert.equal(driveOnly.length, 2);
+  assert.equal(driveOnly[0].attachment.id, 'ATT-GD-2');
+  assert.equal(driveOnly[0].storageKind, 'google_drive');
+
+  const summary = summarizeAttachmentLibrary(driveOnly);
+  assert.equal(summary.googleDriveCount, 2);
+  assert.equal(summary.totalBytes, 165000);
+});

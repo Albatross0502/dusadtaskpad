@@ -683,6 +683,7 @@ export function mapRowToManagementNote(row: TaskManagementNoteRow): TaskManageme
 }
 
 export function mapRowToAttachment(row: TaskAttachmentDbRow): TaskAttachmentRecord {
+  const isDrive = row.storage_provider === 'google_drive' || Boolean(row.drive_file_id);
   return {
     id: row.id,
     name: row.name,
@@ -691,10 +692,16 @@ export function mapRowToAttachment(row: TaskAttachmentDbRow): TaskAttachmentReco
     uploadedById: row.uploaded_by_id,
     uploadedByName: row.uploaded_by_name,
     uploadedAt: fromPgTimestamptz(row.uploaded_at) ?? '',
-    storageKind: 'supabase',
+    storageKind: isDrive ? 'google_drive' : 'supabase',
     storageBucket: row.storage_bucket,
     storagePath: row.storage_path,
-    previewNote: 'Stored securely in Supabase private Storage (`task-attachments`).',
+    ...(row.drive_file_id ? { driveFileId: row.drive_file_id } : {}),
+    ...(row.drive_folder_id ? { driveFolderId: row.drive_folder_id } : {}),
+    ...(row.drive_folder_path ? { driveFolderPath: row.drive_folder_path } : {}),
+    ...(row.drive_web_view_link ? { driveWebViewLink: row.drive_web_view_link } : {}),
+    previewNote: isDrive
+      ? `Stored securely in Google Drive (${row.drive_folder_path ?? row.storage_path}).`
+      : 'Stored securely in Supabase private Storage (`task-attachments`).',
   };
 }
 

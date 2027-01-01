@@ -19,6 +19,12 @@ export const PASSWORD_MAX_LENGTH = 128;
 
 export const INTERNAL_AUTH_EMAIL_DOMAIN = 'auth.dusad-taskpad.internal';
 
+/**
+ * Primary administrator Company Login ID (identifier only — never store or
+ * hardcode any password in source code; configure via Supabase Auth setup).
+ */
+export const PRIMARY_ADMIN_LOGIN_ID = 'HARDIK05';
+
 export interface LoginIdValidationResult {
   valid: boolean;
   normalized: string;
@@ -117,6 +123,24 @@ export function validatePasswordPolicy(password: string): PasswordValidationResu
       valid: false,
       error: `Password must be ${PASSWORD_MAX_LENGTH} characters or fewer.`,
     };
+  }
+  return { valid: true };
+}
+
+/** Validates Admin Password Reset inputs (new password policy + confirm match). */
+export function validateAdminPasswordResetInputs(params: {
+  newPassword: string;
+  confirmPassword: string;
+}): PasswordValidationResult {
+  const pwdCheck = validatePasswordPolicy(params.newPassword);
+  if (!pwdCheck.valid) {
+    return pwdCheck;
+  }
+  if (typeof params.confirmPassword !== 'string' || params.confirmPassword.length === 0) {
+    return { valid: false, error: 'Please confirm the new password.' };
+  }
+  if (params.newPassword !== params.confirmPassword) {
+    return { valid: false, error: 'New password and confirm password do not match.' };
   }
   return { valid: true };
 }

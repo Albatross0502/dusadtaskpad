@@ -3,12 +3,14 @@ import test from 'node:test';
 import {
   DEFAULT_COMPANY_AUTH_POLICY,
   INTERNAL_AUTH_EMAIL_DOMAIN,
+  PRIMARY_ADMIN_LOGIN_ID,
   buildInternalAuthEmail,
   isAccountBlockedFromLogin,
   isAccountCurrentlyLocked,
   maskContactEmail,
   normalizeLoginId,
   sanitizeCompanyAuthPolicy,
+  validateAdminPasswordResetInputs,
   validateCompanyLoginId,
   validateCompanyLoginInputs,
   validatePasswordPolicy,
@@ -293,4 +295,52 @@ test('Employee mappers preserve optional email and company auth fields safely', 
   assert.equal(restored.mustChangePassword, true);
   assert.equal(restored.failedLoginCount, 5);
   assert.equal(restored.lastLoginAt, '2027-01-01T08:00:00Z');
+});
+
+test('PRIMARY_ADMIN_LOGIN_ID is HARDIK05 and passes Login ID validation without requiring email', () => {
+  assert.equal(PRIMARY_ADMIN_LOGIN_ID, 'HARDIK05');
+  assert.deepEqual(validateCompanyLoginId(PRIMARY_ADMIN_LOGIN_ID.toLowerCase()), {
+    valid: true,
+    normalized: 'HARDIK05',
+  });
+  assert.equal(
+    buildInternalAuthEmail(PRIMARY_ADMIN_LOGIN_ID),
+    `hardik05@${INTERNAL_AUTH_EMAIL_DOMAIN}`
+  );
+});
+
+test('validateAdminPasswordResetInputs enforces password policy and confirm match', () => {
+  assert.equal(
+    validateAdminPasswordResetInputs({
+      newPassword: 'NewStrongPassword9!',
+      confirmPassword: 'NewStrongPassword9!',
+    }).valid,
+    true
+  );
+
+  const mismatch = validateAdminPasswordResetInputs({
+    newPassword: 'NewStrongPassword9!',
+    confirmPassword: 'DifferentPassword9!',
+  });
+  assert.equal(mismatch.valid, false);
+  assert.match(mismatch.error ?? '', /do not match/i);
+
+  const missingConfirm = validateAdminPasswordResetInputs({
+    newPassword: 'NewStrongPassword9!',
+    confirmPassword: '',
+  });
+  assert.equal(missingConfirm.valid, false);
+  assert.match(missingConfirm.error ?? '', /confirm/i);
+
+  const tooShort = validateAdminPasswordResetInputs({
+    newPassword: 'short',
+    confirmPassword: 'short',
+  });
+  assert.equal(tooShort.valid, false);
+
+  const blankSpaces = validateAdminPasswordResetInputs({
+    newPassword: '        ',
+    confirmPassword: '        ',
+  });
+  assert.equal(blankSpaces.valid, false);
 });

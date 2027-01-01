@@ -35,6 +35,7 @@ import {
   sanitizeAuditLimit,
   sanitizeEmployeeForAuthResponse,
   sanitizeReasonText,
+  validateServerResetPasswordPayload,
   type RawEmployeeAuthRow,
 } from './companyAuthHelpers.ts';
 import type { AuthLoginAuditEventType, UserRole } from '../types/domain.ts';
@@ -400,6 +401,50 @@ async function insertIdentityMapping(
       internal_auth_email: entry.internalAuthEmail,
     });
   return fallback.error ?? null;
+}
+
+interface SessionRevocationResult {
+  revoked: boolean;
+  count: number;
+  note?: string;
+}
+
+/**
+ * Revokes an employee's active Supabase Auth sessions and refresh tokens via
+ * the `service_role`-only RPC installed by migration 0006. Reports honestly
+ * when the RPC has not yet been applied in the database.
+ */
+async function revokeEmployeeSessionsServer(
+  admin: SupabaseClient,
+  authUserId: string
+): Promise<SessionRevocationResult> {
+  try {
+    const { data, error } = await admin.rpc('company_auth_revoke_user_sessions', {
+      p_auth_user_id: authUserId,
+    });
+    if (error) {
+      if (isMissingRpcError(error)) {
+        return {
+          revoked: false,
+          count: 0,
+          note: 'Session revocation RPC not installed (apply migration 0006_admin_session_revocation.sql).',
+        };
+      }
+      return {
+        revoked: false,
+        count: 0,
+        note: 'Active sessions could not be revoked automatically.',
+      };
+    }
+    const count = typeof data === 'number' && Number.isFinite(data) ? data : 0;
+    return { revoked: true, count };
+  } catch {
+    return {
+      revoked: false,
+      count: 0,
+      note: 'Unable to revoke active sessions at this time.',
+    };
+  }
 }
 
 function getClientIp(req: Request): string {
@@ -1114,25 +1159,12 @@ export function createCompanyAuthRouter(): Router {
     if (!ctx) return;
     const { admin, actor } = ctx;
 
-    const body = (req.body ?? {}) as {
-      employeeId?: unknown;
-      newPassword?: unknown;
-      mustChangePassword?: unknown;
-    };
-    const employeeId = typeof body.employeeId === 'string' ? body.employeeId.trim() : '';
-    const newPassword = typeof body.newPassword === 'string' ? body.newPassword : '';
-    const mustChangePassword =
-      typeof body.mustChangePassword === 'boolean' ? body.mustChangePassword : true;
-
-    if (!employeeId) {
-      res.status(400).json({ ok: false, message: 'Employee ID is required.' });
+    const validated = validateServerResetPasswordPayload(req.body);
+    if (!validated.ok) {
+      res.status(400).json({ ok: false, message: validated.error });
       return;
     }
-    const pwdCheck = validatePasswordPolicy(newPassword);
-    if (!pwdCheck.valid) {
-      res.status(400).json({ ok: false, message: pwdCheck.error });
-      return;
-    }
+    const { employeeId, newPassword, mustChangePassword, revokeSessions } = validated;
 
     const { data: targetRow } = await admin
       .from('employees')
@@ -1166,6 +1198,14 @@ export function createCompanyAuthRouter(): Router {
       return;
     }
 
+    let sessionsRevoked = false;
+    let sessionRevocationNote: string | undefined;
+    if (revokeSessions) {
+      const revokeRes = await revokeEmployeeSessionsServer(admin, authUserId);
+      sessionsRevoked = revokeRes.revoked;
+      sessionRevocationNote = revokeRes.note;
+    }
+
     const nowIso = new Date().toISOString();
     await admin
       .from('employees')
@@ -1177,14 +1217,18 @@ export function createCompanyAuthRouter(): Router {
       })
       .eq('id', employeeId);
 
+    const reasonParts = ['Admin reset password'];
+    if (mustChangePassword) reasonParts.push('change required on next login');
+    if (revokeSessions) {
+      reasonParts.push(sessionsRevoked ? 'existing sessions revoked' : 'session revocation unavailable');
+    }
+
     await writeAuditLog(admin, {
       loginId: (targetRow.login_id as string | null) ?? (targetRow.employee_code as string),
       employeeId,
       eventType: 'password_reset_by_admin',
       success: true,
-      reason: mustChangePassword
-        ? 'Admin reset password (change required on next login)'
-        : 'Admin reset password',
+      reason: reasonParts.join(' · '),
       actorEmployeeId: actor.id,
     });
 
@@ -1193,6 +1237,8 @@ export function createCompanyAuthRouter(): Router {
       employeeId,
       mustChangePassword,
       passwordChangedAt: nowIso,
+      sessionsRevoked,
+      ...(sessionRevocationNote ? { sessionRevocationNote } : {}),
     });
   });
 
@@ -1270,12 +1316,39 @@ export function createCompanyAuthRouter(): Router {
     }
 
     const employee = updatedRow as RawEmployeeAuthRow;
+
+    let sessionsRevoked = false;
+    let sessionRevocationNote: string | undefined;
+    if (action === 'lock' || action === 'deactivate') {
+      const identity = await resolveIdentityByEmployeeId(admin, employee.id);
+      let authUserId = identity?.authUserId ?? null;
+      if (!authUserId) {
+        const { data: linkRow } = await admin
+          .from('employees')
+          .select('auth_user_id')
+          .eq('id', employee.id)
+          .maybeSingle();
+        authUserId = (linkRow?.auth_user_id as string | null) ?? null;
+      }
+      if (authUserId) {
+        const revokeRes = await revokeEmployeeSessionsServer(admin, authUserId);
+        sessionsRevoked = revokeRes.revoked;
+        sessionRevocationNote = revokeRes.note;
+      }
+    }
+
+    const baseReason = reason ?? `Action: ${action}`;
+    const auditReason =
+      action === 'lock' || action === 'deactivate'
+        ? `${baseReason} · ${sessionsRevoked ? 'sessions revoked' : 'session revocation unavailable'}`
+        : baseReason;
+
     await writeAuditLog(admin, {
       loginId: employee.login_id ?? employee.employee_code,
       employeeId: employee.id,
       eventType,
       success: true,
-      reason: reason ?? `Action: ${action}`,
+      reason: auditReason,
       actorEmployeeId: actor.id,
     });
 
@@ -1283,6 +1356,12 @@ export function createCompanyAuthRouter(): Router {
     res.status(200).json({
       ok: true,
       employee: sanitizeEmployeeForAuthResponse(employee, deptName),
+      ...(action === 'lock' || action === 'deactivate'
+        ? {
+            sessionsRevoked,
+            ...(sessionRevocationNote ? { sessionRevocationNote } : {}),
+          }
+        : {}),
     });
   });
 

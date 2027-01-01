@@ -21,6 +21,7 @@ import { Button } from '../ui/Button';
 import { Surface } from '../ui/StateDisplay';
 import { ReliabilityCenterPanel } from './ReliabilityCenterPanel';
 import { MasterDataImportPanel } from './MasterDataImportPanel';
+import { GoogleDriveStatusCard } from './GoogleDriveStatusCard';
 import { SupabaseStatusCard } from './SupabaseStatusCard';
 import { SystemSubNav } from './SystemSubNav';
 import { isSupabaseClientEnabled } from '../../lib/supabase/client';
@@ -165,6 +166,7 @@ export function SystemDataStatusView({
       <SystemSubNav activeRouteId="system-data" onNavigate={onNavigate} />
 
       <SupabaseStatusCard />
+      <GoogleDriveStatusCard />
 
       {/* KPI Strip */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">

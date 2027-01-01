@@ -5,7 +5,7 @@ import type {
   UserRole,
 } from '../types/domain';
 import { parseCsvText, type ParsedImportTable } from './taskImport';
-import { generateNextEmployeeId } from './organisation';
+import { generateNextEmployeeId, isSubDepartmentActive } from './organisation';
 
 export type EmployeeImportFieldKey =
   | 'employeeCode'
@@ -275,6 +275,10 @@ export function validateAndBuildEmployeeImportRows(params: {
       errors.push('Department is required.');
     } else if (!dept) {
       errors.push(`Department "${rawDept}" not found.`);
+    } else if (!dept.active) {
+      errors.push(`Department "${dept.name}" is restricted and cannot receive new employees.`);
+    } else if (rawSubDept && !isSubDepartmentActive(dept, rawSubDept)) {
+      errors.push(`Sub-department "${rawSubDept}" is restricted and cannot receive new employees.`);
     }
 
     const role = resolveRole(rawRole);
@@ -436,10 +440,58 @@ export function applyBulkEmployeeImport(
         actorName,
         departmentId: prepared[0].departmentId,
         action: 'Employees Imported',
-        detail: `Imported ${prepared.length} employee record(s) from CSV.`,
+        detail: `Imported ${prepared.length} employee record(s).`,
         timestamp,
       },
       ...dataset.activities,
+    ],
+  };
+}
+
+export function buildSampleEmployeeImportSheet(): {
+  name: string;
+  headers: string[];
+  rows: string[][];
+} {
+  return {
+    name: 'Employees',
+    headers: [
+      'Employee Code',
+      'Full Name',
+      'Contact Email (Optional)',
+      'Phone Number',
+      'Department',
+      'Sub-Department',
+      'Designation',
+      'Role',
+      'Reports To',
+      'Status',
+    ],
+    rows: [
+      [
+        'EMP-101',
+        'Rohan Mehta',
+        '',
+        '9829000101',
+        'ACCOUNTS',
+        'GST',
+        'GST Executive',
+        'Employee',
+        'emp-003',
+        'Active',
+      ],
+      [
+        'EMP-102',
+        'Anita Sharma',
+        '',
+        '9829000102',
+        'Packaging',
+        '',
+        'Packaging Supervisor',
+        'Team Leader',
+        'emp-004',
+        'Active',
+      ],
     ],
   };
 }

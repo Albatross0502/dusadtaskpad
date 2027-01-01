@@ -25,6 +25,7 @@ import type { DemoUser } from '../../types/domain';
 import { authenticateDemoUser } from '../../utils/auth';
 import {
   DEFAULT_COMPANY_AUTH_POLICY,
+  PRIMARY_ADMIN_LOGIN_ID,
   normalizeLoginId,
   validateCompanyLoginId,
   validateCompanyLoginInputs,
@@ -121,6 +122,13 @@ export function LoginScreen({
           loginId: !trimmedId ? t('companyAuth.loginIdRequired') : undefined,
           password: !password ? t('login.errors.passwordRequired') : undefined,
         });
+        return;
+      }
+      if (normalizeLoginId(trimmedId) === PRIMARY_ADMIN_LOGIN_ID) {
+        setFieldErrors({});
+        setAuthError(
+          `Admin Login ID ${PRIMARY_ADMIN_LOGIN_ID} requires live Supabase Auth to be configured. No password is stored in frontend code.`
+        );
         return;
       }
       setFieldErrors({});

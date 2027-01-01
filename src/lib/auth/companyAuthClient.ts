@@ -198,15 +198,28 @@ export async function signInWithCompanyId(
       body: JSON.stringify({ loginId, password }),
     });
 
-    const data = (await res.json().catch(() => ({}))) as {
-      ok?: boolean;
-      code?: string;
-      message?: string;
-      session?: { access_token?: string; refresh_token?: string };
-      employee?: SanitizedServerEmployee;
-      departmentName?: string;
-      mustChangePassword?: boolean;
-    };
+    const contentType = (res.headers.get('content-type') || '').toLowerCase();
+    const isJson = contentType.includes('application/json');
+    const data = isJson
+      ? ((await res.json().catch(() => ({}))) as {
+          ok?: boolean;
+          code?: string;
+          message?: string;
+          session?: { access_token?: string; refresh_token?: string };
+          employee?: SanitizedServerEmployee;
+          departmentName?: string;
+          mustChangePassword?: boolean;
+        })
+      : {};
+
+    if (!isJson) {
+      return {
+        ok: false,
+        code: 'server_unreachable',
+        message:
+          'Login API (/api/auth/company-login) is not responding yet. Redeploy with worker.ts enabled and verify SUPABASE_SERVICE_ROLE_KEY is set.',
+      };
+    }
 
     if (!res.ok || !data.ok || !data.session?.access_token || !data.session?.refresh_token || !data.employee) {
       return {
@@ -349,8 +362,15 @@ export async function adminCreateEmployeeAccount(payload: {
 export async function adminResetEmployeePassword(payload: {
   employeeId: string;
   newPassword: string;
+  confirmPassword: string;
   mustChangePassword: boolean;
-}): Promise<{ ok: boolean; message?: string }> {
+  revokeSessions: boolean;
+}): Promise<{
+  ok: boolean;
+  message?: string;
+  sessionsRevoked?: boolean;
+  sessionRevocationNote?: string;
+}> {
   const headers = await getBearerAuthHeaders();
   if (!headers) return { ok: false, message: 'Administrator session required.' };
   try {
@@ -360,11 +380,20 @@ export async function adminResetEmployeePassword(payload: {
       cache: 'no-store',
       body: JSON.stringify(payload),
     });
-    const data = (await res.json().catch(() => ({}))) as { ok?: boolean; message?: string };
+    const data = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      message?: string;
+      sessionsRevoked?: boolean;
+      sessionRevocationNote?: string;
+    };
     if (!res.ok || !data.ok) {
       return { ok: false, message: data.message ?? 'Could not reset password.' };
     }
-    return { ok: true };
+    return {
+      ok: true,
+      sessionsRevoked: Boolean(data.sessionsRevoked),
+      sessionRevocationNote: data.sessionRevocationNote,
+    };
   } catch {
     return { ok: false, message: 'Unable to reach the server. Please try again.' };
   }
@@ -374,7 +403,13 @@ export async function adminUpdateAccountStatus(payload: {
   employeeId: string;
   action: 'activate' | 'deactivate' | 'lock' | 'unlock';
   reason?: string;
-}): Promise<{ ok: boolean; employee?: EmployeeRecord; message?: string }> {
+}): Promise<{
+  ok: boolean;
+  employee?: EmployeeRecord;
+  message?: string;
+  sessionsRevoked?: boolean;
+  sessionRevocationNote?: string;
+}> {
   const headers = await getBearerAuthHeaders();
   if (!headers) return { ok: false, message: 'Administrator session required.' };
   try {
@@ -388,11 +423,18 @@ export async function adminUpdateAccountStatus(payload: {
       ok?: boolean;
       employee?: SanitizedServerEmployee;
       message?: string;
+      sessionsRevoked?: boolean;
+      sessionRevocationNote?: string;
     };
     if (!res.ok || !data.ok || !data.employee) {
       return { ok: false, message: data.message ?? 'Could not update account status.' };
     }
-    return { ok: true, employee: mapServerEmployeeToDomain(data.employee) };
+    return {
+      ok: true,
+      employee: mapServerEmployeeToDomain(data.employee),
+      sessionsRevoked: data.sessionsRevoked,
+      sessionRevocationNote: data.sessionRevocationNote,
+    };
   } catch {
     return { ok: false, message: 'Unable to reach the server. Please try again.' };
   }

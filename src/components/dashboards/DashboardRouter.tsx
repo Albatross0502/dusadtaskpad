@@ -12,8 +12,10 @@ interface DashboardRouterProps {
   currentUser: DemoUser;
   dataset: DemoDataset;
   todayIso: string;
+  selectedDepartmentId?: string | null;
   onNavigate: (routeId: string) => void;
   onViewTask: (task: TaskRecord) => void;
+  onOpenDepartmentPanel?: (departmentId: string, source: string, navigate?: boolean) => void;
 }
 
 export function DashboardRouter({
@@ -21,8 +23,10 @@ export function DashboardRouter({
   currentUser,
   dataset,
   todayIso,
+  selectedDepartmentId,
   onNavigate,
   onViewTask,
+  onOpenDepartmentPanel,
 }: DashboardRouterProps) {
   const activeEmployee = findEmployeeByDemoUserId(dataset, currentUser.id);
 
@@ -34,6 +38,11 @@ export function DashboardRouter({
           dataset={dataset}
           todayIso={todayIso}
           onNavigate={onNavigate}
+          onOpenDepartmentPanel={
+            onOpenDepartmentPanel
+              ? (departmentId, source) => onOpenDepartmentPanel(departmentId, source, true)
+              : undefined
+          }
         />
       );
     }
@@ -81,9 +90,18 @@ export function DashboardRouter({
         dataset={dataset}
         activeEmployee={activeEmployee}
         allowDepartmentSwitch={allowSwitch}
+        selectedDepartmentId={selectedDepartmentId}
+        isAdminManagementView={allowSwitch}
+        actorLabel={`${activeEmployee?.name ?? currentUser.name} (${currentUser.roleLabel})`}
         todayIso={todayIso}
         onNavigate={onNavigate}
         onViewTask={onViewTask}
+        onSelectDepartment={
+          onOpenDepartmentPanel
+            ? (departmentId) => onOpenDepartmentPanel(departmentId, 'Department Switcher', false)
+            : undefined
+        }
+        onBackToAdminPanel={allowSwitch ? () => onNavigate('dashboard-company') : undefined}
       />
     );
   }

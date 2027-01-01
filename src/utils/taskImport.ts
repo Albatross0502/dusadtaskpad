@@ -6,6 +6,7 @@ import type {
   TaskStatus,
 } from '../types/domain';
 import { isValidIsoDate } from './dashboard';
+import { isSubDepartmentActive } from './organisation';
 import { generateNextTaskNumber } from './tasks';
 
 export type ImportFieldKey =
@@ -180,6 +181,116 @@ export function parseCsvText(input: string): ParsedImportTable {
   return { headers, rows };
 }
 
+export type PastedDelimiter = '\t' | ',' | ';';
+
+/**
+ * Detects the most likely delimiter in pasted spreadsheet text (Excel / Google Sheets
+ * copies produce tab-separated lines; plain pasted CSV uses commas or semicolons).
+ */
+export function detectPastedDelimiter(input: string): PastedDelimiter {
+  const clean = input.replace(/^\uFEFF/, '');
+  const firstNonEmpty = clean
+    .split(/\r?\n/)
+    .find((line) => line.trim().length > 0);
+  if (!firstNonEmpty) return '\t';
+
+  const countOutsideQuotes = (line: string, delim: string): number => {
+    let count = 0;
+    let inQuotes = false;
+    for (let i = 0; i < line.length; i += 1) {
+      const ch = line[i];
+      if (ch === '"') {
+        if (inQuotes && line[i + 1] === '"') i += 1;
+        else inQuotes = !inQuotes;
+      } else if (!inQuotes && ch === delim) {
+        count += 1;
+      }
+    }
+    return count;
+  };
+
+  const tabs = countOutsideQuotes(firstNonEmpty, '\t');
+  const commas = countOutsideQuotes(firstNonEmpty, ',');
+  const semis = countOutsideQuotes(firstNonEmpty, ';');
+
+  if (tabs > 0 && tabs >= commas && tabs >= semis) return '\t';
+  if (semis > commas) return ';';
+  return ',';
+}
+
+/**
+ * Parses pasted spreadsheet data (Excel TSV, Google Sheets TSV, CSV, or semicolon-separated)
+ * while optionally preserving verbatim whitespace inside cells.
+ */
+export function parseDelimitedText(
+  input: string,
+  options?: { delimiter?: PastedDelimiter; preserveWhitespace?: boolean }
+): ParsedImportTable {
+  const clean = input.replace(/^\uFEFF/, '');
+  if (!clean.trim()) return { headers: [], rows: [] };
+  const delimiter = options?.delimiter ?? detectPastedDelimiter(clean);
+  const preserve = Boolean(options?.preserveWhitespace);
+
+  const rawRows: string[][] = [];
+  let row: string[] = [];
+  let field = '';
+  let inQuotes = false;
+
+  const pushField = () => {
+    row.push(preserve ? field : field.trim());
+    field = '';
+  };
+
+  const flushRow = () => {
+    pushField();
+    if (row.some((c) => c.trim() !== '')) {
+      rawRows.push(row);
+    }
+    row = [];
+  };
+
+  for (let i = 0; i < clean.length; i += 1) {
+    const ch = clean[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (clean[i + 1] === '"') {
+          field += '"';
+          i += 1;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        field += ch;
+      }
+      continue;
+    }
+
+    if (ch === '"' && field === '') {
+      inQuotes = true;
+    } else if (ch === delimiter) {
+      pushField();
+    } else if (ch === '\r') {
+      if (clean[i + 1] === '\n') i += 1;
+      flushRow();
+    } else if (ch === '\n') {
+      flushRow();
+    } else {
+      field += ch;
+    }
+  }
+
+  flushRow();
+  if (rawRows.length === 0) return { headers: [], rows: [] };
+
+  const headers = rawRows[0].map((h, idx) => (h.trim().length > 0 ? h : `Column ${idx + 1}`));
+  const rows = rawRows.slice(1).map((r) =>
+    r.length < headers.length
+      ? [...r, ...Array<string>(headers.length - r.length).fill('')]
+      : r
+  );
+  return { headers, rows };
+}
+
 function readUint16LE(bytes: Uint8Array, offset: number): number {
   return bytes[offset] | (bytes[offset + 1] << 8);
 }
@@ -315,7 +426,11 @@ function parseSharedStringsXml(xml: string): string[] {
   return result;
 }
 
-function parseWorksheetXml(xml: string, sharedStrings: string[]): string[][] {
+function parseWorksheetXml(
+  xml: string,
+  sharedStrings: string[],
+  preserveWhitespace = false
+): string[][] {
   const rows: string[][] = [];
   const rowMatches = xml.match(/<row\b[^>]*>[\s\S]*?<\/row>/g) ?? [];
 
@@ -351,9 +466,9 @@ function parseWorksheetXml(xml: string, sharedStrings: string[]): string[][] {
       }
 
       while (cells.length < colIdx) cells.push('');
-      cells[colIdx] = value.trim();
+      cells[colIdx] = preserveWhitespace ? value : value.trim();
     }
-    if (cells.some((c) => c !== '')) {
+    if (cells.some((c) => c.trim() !== '')) {
       rows.push(cells);
     }
   }
@@ -364,7 +479,10 @@ function parseWorksheetXml(xml: string, sharedStrings: string[]): string[][] {
  * Parses the first non-empty data worksheet of an .xlsx file purely on the client side
  * without extra npm dependencies. Supports both stored (method 0) and deflate (method 8) ZIP entries.
  */
-export async function parseXlsxBuffer(buffer: ArrayBuffer): Promise<ParsedImportTable> {
+export async function parseXlsxBuffer(
+  buffer: ArrayBuffer,
+  options?: { preserveWhitespace?: boolean }
+): Promise<ParsedImportTable> {
   const entries = await readZipEntries(buffer);
   const decoder = new TextDecoder('utf-8');
   const sharedBytes = entries.get('xl/sharedStrings.xml');
@@ -378,12 +496,14 @@ export async function parseXlsxBuffer(buffer: ArrayBuffer): Promise<ParsedImport
     throw new Error('No worksheets found inside this .xlsx workbook.');
   }
 
+  const preserveWhitespace = Boolean(options?.preserveWhitespace);
+
   // Pick the first sheet that has header + at least 1 data row, or fallback to sheet1
   let chosenRows: string[][] = [];
   for (const sheetName of sheetNames) {
     const raw = entries.get(sheetName);
     if (!raw) continue;
-    const parsed = parseWorksheetXml(decoder.decode(raw), sharedStrings);
+    const parsed = parseWorksheetXml(decoder.decode(raw), sharedStrings, preserveWhitespace);
     if (parsed.length > 0 && chosenRows.length === 0) {
       chosenRows = parsed;
     }
@@ -530,8 +650,13 @@ export function validateAndBuildImportRows(params: {
         d.id.toLowerCase() === rawDept.toLowerCase() ||
         d.name.toLowerCase() === rawDept.toLowerCase()
     );
+    const rawSubDept = getVal(raw, 'subDepartment');
     if (rawDept && !matchedDept) {
       errors.push(`Department "${rawDept}" not found.`);
+    } else if (matchedDept && !matchedDept.active) {
+      errors.push(`Department "${matchedDept.name}" is restricted and cannot receive new tasks.`);
+    } else if (matchedDept && rawSubDept && !isSubDepartmentActive(matchedDept, rawSubDept)) {
+      errors.push(`Sub-department "${rawSubDept}" is restricted and cannot receive new tasks.`);
     }
 
     const rawAssignee = getVal(raw, 'assignee');
@@ -691,4 +816,58 @@ export function buildSampleImportCsv(dataset: DemoDataset, todayIso: string): st
     /[",\n\r]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
 
   return `\uFEFF${lines.map((row) => row.map(escape).join(',')).join('\r\n')}`;
+}
+
+export function buildSampleTaskImportSheet(dataset: DemoDataset, todayIso: string): {
+  name: string;
+  headers: string[];
+  rows: string[][];
+} {
+  const deptA = dataset.departments.find((d) => d.active && !d.isLegacyDemo)?.name ?? 'Production';
+  const deptB =
+    dataset.departments.find((d) => d.active && !d.isLegacyDemo && d.name !== deptA)?.name ?? deptA;
+  const empA = dataset.employees.find((e) => e.active)?.name ?? 'EMP-101';
+  const empB = dataset.employees.filter((e) => e.active)[1]?.name ?? empA;
+
+  return {
+    name: 'Tasks',
+    headers: [
+      'Title',
+      'Instructions',
+      'Department',
+      'Sub Department',
+      'Assignee',
+      'Category',
+      'Priority',
+      'Due Date',
+      'Due Time',
+      'Status',
+    ],
+    rows: [
+      [
+        'Verify Cold Storage Temperature Log',
+        'Check morning and afternoon compressor readings and sign sheet.',
+        deptA,
+        '',
+        empA,
+        'Daily',
+        'High',
+        todayIso,
+        '16:00',
+        'Assigned',
+      ],
+      [
+        'Monthly Dispatch Reconciliation',
+        'Match dispatched crate count against GST e-way bills.',
+        deptB,
+        '',
+        empB,
+        'Monthly',
+        'Medium',
+        todayIso,
+        '17:30',
+        'Not Started',
+      ],
+    ],
+  };
 }

@@ -21,6 +21,163 @@ import { getActiveSupabaseAuthUser } from './service';
 export const TASK_ATTACHMENTS_BUCKET = 'task-attachments';
 export const MAX_SUPABASE_ATTACHMENT_BYTES = 25 * 1024 * 1024; // 25 MiB
 
+export interface StorageStatusResponse {
+  ok: boolean;
+  supabaseConfigured: boolean;
+  driveConfigured: boolean;
+  rootFolderConfigured: boolean;
+  activeProvider: 'google_drive' | 'supabase' | 'local_preview';
+  missingDriveConfig: string[];
+  maxFileSizeBytes: number;
+  folderPattern: string;
+}
+
+export interface DriveHealthResponse {
+  ok: boolean;
+  reachable?: boolean;
+  rootFolderName?: string;
+  message?: string;
+}
+
+async function getSupabaseBearerToken(): Promise<string | null> {
+  const client = getSupabaseClient();
+  if (!client) return null;
+  try {
+    const { data } = await client.auth.getSession();
+    return data.session?.access_token ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Fetches honest live storage provider status from the server (never exposes secrets). */
+export async function fetchStorageStatus(): Promise<StorageStatusResponse> {
+  try {
+    const res = await fetch('/api/storage/status', { method: 'GET', cache: 'no-store' });
+    if (!res.ok) {
+      return {
+        ok: false,
+        supabaseConfigured: false,
+        driveConfigured: false,
+        rootFolderConfigured: false,
+        activeProvider: 'local_preview',
+        missingDriveConfig: [
+          'GOOGLE_DRIVE_SERVICE_ACCOUNT_EMAIL',
+          'GOOGLE_DRIVE_PRIVATE_KEY',
+          'GOOGLE_DRIVE_ROOT_FOLDER_ID',
+        ],
+        maxFileSizeBytes: MAX_SUPABASE_ATTACHMENT_BYTES,
+        folderPattern: 'DUSAD TASKPAD/<Department>/<Task ID>',
+      };
+    }
+    const data = (await res.json()) as Partial<StorageStatusResponse>;
+    return {
+      ok: Boolean(data.ok),
+      supabaseConfigured: Boolean(data.supabaseConfigured),
+      driveConfigured: Boolean(data.driveConfigured),
+      rootFolderConfigured: Boolean(data.rootFolderConfigured),
+      activeProvider:
+        data.activeProvider === 'google_drive' || data.activeProvider === 'supabase'
+          ? data.activeProvider
+          : 'local_preview',
+      missingDriveConfig: Array.isArray(data.missingDriveConfig) ? data.missingDriveConfig : [],
+      maxFileSizeBytes:
+        typeof data.maxFileSizeBytes === 'number'
+          ? data.maxFileSizeBytes
+          : MAX_SUPABASE_ATTACHMENT_BYTES,
+      folderPattern:
+        typeof data.folderPattern === 'string'
+          ? data.folderPattern
+          : 'DUSAD TASKPAD/<Department>/<Task ID>',
+    };
+  } catch {
+    return {
+      ok: false,
+      supabaseConfigured: false,
+      driveConfigured: false,
+      rootFolderConfigured: false,
+      activeProvider: 'local_preview',
+      missingDriveConfig: [
+        'GOOGLE_DRIVE_SERVICE_ACCOUNT_EMAIL',
+        'GOOGLE_DRIVE_PRIVATE_KEY',
+        'GOOGLE_DRIVE_ROOT_FOLDER_ID',
+      ],
+      maxFileSizeBytes: MAX_SUPABASE_ATTACHMENT_BYTES,
+      folderPattern: 'DUSAD TASKPAD/<Department>/<Task ID>',
+    };
+  }
+}
+
+/** Admin-only live connectivity check against Google Drive root folder. */
+export async function checkDriveConnectionHealth(): Promise<DriveHealthResponse> {
+  const token = await getSupabaseBearerToken();
+  if (!token) {
+    return { ok: false, message: 'Sign in with an administrator account to test Google Drive.' };
+  }
+  try {
+    const res = await fetch('/api/storage/drive/health', {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${token}` },
+      cache: 'no-store',
+    });
+    const data = (await res.json().catch(() => ({}))) as DriveHealthResponse;
+    return {
+      ok: Boolean(res.ok && data.ok),
+      reachable: data.reachable,
+      rootFolderName: data.rootFolderName,
+      message: data.message,
+    };
+  } catch {
+    return { ok: false, message: 'Unable to reach storage health endpoint.' };
+  }
+}
+
+/** Fetches a Google Drive attachment through the authenticated server proxy as a Blob URL. */
+export async function fetchDriveFileObjectUrl(
+  driveFileId: string
+): Promise<{ url?: string; error?: string }> {
+  const token = await getSupabaseBearerToken();
+  if (!token) {
+    return { error: 'Sign in required to access Google Drive files.' };
+  }
+  try {
+    const res = await fetch(`/api/storage/drive/files/${encodeURIComponent(driveFileId)}`, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${token}` },
+      cache: 'no-store',
+    });
+    if (!res.ok) {
+      const errBody = (await res.json().catch(() => ({}))) as { message?: string };
+      return { error: errBody.message ?? 'Could not load file from Google Drive.' };
+    }
+    const blob = await res.blob();
+    return { url: URL.createObjectURL(blob) };
+  } catch {
+    return { error: 'Unable to reach Google Drive file proxy.' };
+  }
+}
+
+/** Soft-deletes a Google Drive attachment reference in Supabase (preserves Drive copy). */
+export async function softDeleteDriveAttachment(
+  driveFileId: string
+): Promise<{ ok: boolean; message?: string }> {
+  const token = await getSupabaseBearerToken();
+  if (!token) {
+    return { ok: false, message: 'Sign in required to remove cloud attachments.' };
+  }
+  try {
+    const res = await fetch(`/api/storage/drive/files/${encodeURIComponent(driveFileId)}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+      cache: 'no-store',
+    });
+    const data = (await res.json().catch(() => ({}))) as { ok?: boolean; message?: string };
+    return { ok: Boolean(res.ok && data.ok), message: data.message };
+  } catch {
+    return { ok: false, message: 'Unable to remove attachment metadata.' };
+  }
+}
+
 export const ALLOWED_ATTACHMENT_MIME_TYPES: readonly string[] = [
   'application/pdf',
   'image/png',
@@ -279,6 +436,47 @@ export async function uploadTaskAttachmentFile(params: {
     }
   }
 
+  const storageStatus = await fetchStorageStatus();
+  if (storageStatus.driveConfigured) {
+    const bearerToken = await getSupabaseBearerToken();
+    if (bearerToken) {
+      try {
+        const resp = await fetch('/api/storage/drive/upload', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${bearerToken}`,
+            'Content-Type': validation.mimeType,
+            'x-task-id': encodeURIComponent(taskId),
+            'x-file-name': encodeURIComponent(file.name),
+            'x-file-mime': encodeURIComponent(validation.mimeType),
+          },
+          body: file,
+        });
+        const data = (await resp.json().catch(() => ({}))) as {
+          ok?: boolean;
+          attachment?: TaskAttachmentRecord;
+          message?: string;
+        };
+        if (!resp.ok || !data.ok || !data.attachment) {
+          return {
+            uploadedToCloud: false,
+            error: data.message ?? 'Google Drive upload failed.',
+          };
+        }
+        return {
+          uploadedToCloud: true,
+          attachment: data.attachment,
+          notice: `Uploaded securely to Google Drive (${data.attachment.driveFolderPath ?? 'DUSAD TASKPAD'}).`,
+        };
+      } catch {
+        return {
+          uploadedToCloud: false,
+          error: 'Unable to reach Google Drive upload service. Please retry.',
+        };
+      }
+    }
+  }
+
   const storagePath = buildTaskAttachmentStoragePath(taskId, attId, file.name);
   const { error: uploadErr } = await client.storage
     .from(TASK_ATTACHMENTS_BUCKET)
@@ -307,9 +505,11 @@ export async function uploadTaskAttachmentFile(params: {
   });
 
   if (metaErr) {
+    // Best-effort cleanup to avoid leaving orphaned objects in private Storage
+    await client.storage.from(TASK_ATTACHMENTS_BUCKET).remove([storagePath]).catch(() => undefined);
     return {
       uploadedToCloud: false,
-      error: `File uploaded to storage, but saving attachment details failed: ${metaErr.message}`,
+      error: `File upload was rolled back because saving attachment details failed: ${metaErr.message}`,
     };
   }
 
@@ -353,6 +553,21 @@ export async function getTaskAttachmentSignedUrl(
 export async function downloadTaskAttachment(
   attachment: TaskAttachmentRecord
 ): Promise<{ ok: boolean; error?: string }> {
+  if (attachment.storageKind === 'google_drive' && attachment.driveFileId) {
+    const proxied = await fetchDriveFileObjectUrl(attachment.driveFileId);
+    if (!proxied.url) {
+      return { ok: false, error: proxied.error ?? 'Could not download file from Google Drive.' };
+    }
+    const link = document.createElement('a');
+    link.href = proxied.url;
+    link.download = attachment.name;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(proxied.url!), 1000);
+    return { ok: true };
+  }
+
   if (attachment.storageKind === 'supabase' && attachment.storagePath) {
     const signed = await getTaskAttachmentSignedUrl(attachment.storagePath, 120);
     if (!signed.url) {

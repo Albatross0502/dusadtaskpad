@@ -11,6 +11,7 @@ interface MobileBottomNavProps {
   role: UserRole;
   activeRouteId: string;
   approvalBadgeCount: number;
+  canCreateTask?: boolean;
   onNavigate: (routeId: string) => void;
   onOpenMenu: () => void;
 }
@@ -19,6 +20,7 @@ export function MobileBottomNav({
   role,
   activeRouteId,
   approvalBadgeCount,
+  canCreateTask = true,
   onNavigate,
   onOpenMenu,
 }: MobileBottomNavProps) {
@@ -68,17 +70,19 @@ export function MobileBottomNav({
           <span className="truncate">{t('mobileNav.tasks')}</span>
         </button>
 
-        <button
-          type="button"
-          onClick={() => onNavigate('tasks-create')}
-          aria-current={isCreateActive ? 'page' : undefined}
-          aria-label={t('mobileNav.newTask')}
-          data-testid="mobile-nav-create"
-          className="flex min-h-[52px] min-w-[60px] flex-col items-center justify-center gap-0.5 rounded-2xl bg-brand-green px-3 py-1.5 text-[10px] font-bold text-white shadow-md transition-transform active:scale-95"
-        >
-          <Plus className="h-5 w-5" aria-hidden="true" />
-          <span className="truncate">{t('mobileNav.new')}</span>
-        </button>
+        {canCreateTask && (
+          <button
+            type="button"
+            onClick={() => onNavigate('tasks-create')}
+            aria-current={isCreateActive ? 'page' : undefined}
+            aria-label={t('mobileNav.newTask')}
+            data-testid="mobile-nav-create"
+            className="flex min-h-[52px] min-w-[60px] flex-col items-center justify-center gap-0.5 rounded-2xl bg-brand-green px-3 py-1.5 text-[10px] font-bold text-white shadow-md transition-transform active:scale-95"
+          >
+            <Plus className="h-5 w-5" aria-hidden="true" />
+            <span className="truncate">{t('mobileNav.new')}</span>
+          </button>
+        )}
 
         <button
           type="button"

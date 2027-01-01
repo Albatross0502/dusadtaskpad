@@ -288,6 +288,12 @@ export interface TaskAttachmentDbRow {
   mime_type: string;
   storage_bucket: string;
   storage_path: string;
+  storage_provider?: 'supabase' | 'google_drive' | null;
+  drive_file_id?: string | null;
+  drive_folder_id?: string | null;
+  drive_folder_path?: string | null;
+  drive_web_view_link?: string | null;
+  deleted_at?: string | null;
   uploaded_by_id: string;
   uploaded_by_name: string;
   uploaded_at?: string;
@@ -304,7 +310,7 @@ export interface TaskCommentRow {
   attachment_refs: Array<{
     attachmentId: string;
     name: string;
-    storageKind?: 'localstorage' | 'indexeddb' | 'metadata' | 'supabase';
+    storageKind?: 'localstorage' | 'indexeddb' | 'metadata' | 'supabase' | 'google_drive';
   }>;
   created_at?: string;
 }

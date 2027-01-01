@@ -1,6 +1,7 @@
 import type {
   DemoDataset,
   DepartmentRecord,
+  DepartmentTransferRecord,
   EmployeeRecord,
   SubDepartmentRecord,
   TaskRecord,
@@ -27,6 +28,7 @@ export interface EmployeeFormInput {
   managerId: string;
   teamLeaderId: string;
   active: boolean;
+  transferReason?: string;
 }
 
 export type EmployeeFormErrors = Partial<Record<keyof EmployeeFormInput, string>>;
@@ -90,6 +92,58 @@ export function canManageOrganisation(role: UserRole, matrix?: PermissionMatrix)
  */
 export function canManageEmployeeAccounts(role: UserRole, matrix?: PermissionMatrix): boolean {
   return canManageOrganisation(role, matrix);
+}
+
+/**
+ * Mirrors RLS department scope: only Director & Super Admin may open or manage
+ * every department panel. All other roles remain scoped to their own department.
+ */
+export function canUserAccessDepartment(
+  role: UserRole,
+  userDepartmentId: string | undefined,
+  targetDepartmentId: string
+): boolean {
+  if (role === 'director' || role === 'super_admin') {
+    return true;
+  }
+  return Boolean(userDepartmentId && userDepartmentId === targetDepartmentId);
+}
+
+/** Counts historical tasks and direct reports preserved when transferring an employee. */
+export function getEmployeeTransferImpact(
+  dataset: DemoDataset,
+  employeeId: string
+): {
+  totalTasks: number;
+  openTasks: number;
+  completedTasks: number;
+  overdueTasks: number;
+  directReports: number;
+} {
+  let totalTasks = 0;
+  let openTasks = 0;
+  let completedTasks = 0;
+  let overdueTasks = 0;
+  const todayIso = new Date().toISOString().slice(0, 10);
+
+  for (const task of dataset.tasks) {
+    const involved =
+      task.assigneeId === employeeId ||
+      task.additionalAssigneeIds.includes(employeeId);
+    if (!involved) continue;
+    totalTasks += 1;
+    if (task.status === 'Completed') {
+      completedTasks += 1;
+    } else {
+      openTasks += 1;
+      if (isTaskOverdue(task, todayIso)) {
+        overdueTasks += 1;
+      }
+    }
+  }
+
+  const directReports = dataset.employees.filter((e) => e.managerId === employeeId).length;
+  return { totalTasks, openTasks, completedTasks, overdueTasks, directReports };
 }
 
 export function getSubDepartmentRecords(dept: DepartmentRecord): SubDepartmentRecord[] {
@@ -349,8 +403,27 @@ export function validateEmployeeForm(
     errors.phone = 'Enter a valid phone number (7–16 digits).';
   }
 
-  if (!input.departmentId || !departments.some((d) => d.id === input.departmentId)) {
+  const targetDept = departments.find((d) => d.id === input.departmentId);
+  const existingEmp = editingId ? employees.find((e) => e.id === editingId) : undefined;
+  const deptChanged = Boolean(existingEmp && existingEmp.departmentId !== input.departmentId);
+  const trimmedSub = input.subDepartment.trim();
+  const subChanged = Boolean(
+    existingEmp &&
+      (deptChanged || (existingEmp.subDepartment ?? '').trim() !== trimmedSub)
+  );
+
+  if (!input.departmentId || !targetDept) {
     errors.departmentId = 'Select a valid department.';
+  } else if (!targetDept.active && (!existingEmp || deptChanged)) {
+    errors.departmentId =
+      'Restricted departments cannot receive new or transferred employees. Reactivate the department first.';
+  } else if (
+    trimmedSub &&
+    (!existingEmp || subChanged) &&
+    !isSubDepartmentActive(targetDept, trimmedSub)
+  ) {
+    errors.subDepartment =
+      'Selected sub-department is restricted and cannot receive new or transferred employees.';
   }
 
   if (!designation) {
@@ -622,6 +695,80 @@ export function applyEmployeeSave(
     if (!existing) {
       return { ok: false, error: 'Employee record not found.', dataset };
     }
+    const prevDept = dataset.departments.find((d) => d.id === existing.departmentId);
+    const deptChanged = existing.departmentId !== input.departmentId;
+    const prevSub = existing.subDepartment?.trim() || undefined;
+    const nextSub = validSub || undefined;
+    const subChanged = prevSub !== nextSub;
+    const isTransfer = deptChanged || subChanged;
+
+    let nextTransferHistory = existing.departmentTransferHistory;
+    let nextActivities = dataset.activities;
+    let nextNotifications = dataset.notifications;
+
+    if (isTransfer) {
+      const impact = getEmployeeTransferImpact(dataset, existing.id);
+      const cleanReason = input.transferReason?.trim() || undefined;
+      const transferEntry: DepartmentTransferRecord = {
+        id: `TRN-${existing.id}-${Date.now()}`,
+        employeeId: existing.id,
+        fromDepartmentId: existing.departmentId,
+        fromDepartmentName: prevDept?.name ?? existing.departmentId,
+        fromSubDepartment: prevSub,
+        toDepartmentId: input.departmentId,
+        toDepartmentName: department?.name ?? input.departmentId,
+        toSubDepartment: nextSub,
+        reason: cleanReason,
+        transferredById: actorId,
+        transferredByName: actorName,
+        transferredAt: timestamp,
+        preservedOpenTasks: impact.openTasks,
+        preservedTotalTasks: impact.totalTasks,
+      };
+      nextTransferHistory = [transferEntry, ...(existing.departmentTransferHistory ?? [])];
+
+      const fromLabel = `${transferEntry.fromDepartmentName}${prevSub ? ` / ${prevSub}` : ''}`;
+      const toLabel = `${transferEntry.toDepartmentName}${nextSub ? ` / ${nextSub}` : ''}`;
+      nextActivities = [
+        {
+          id: `ACT-${Date.now()}`,
+          actorId,
+          actorName,
+          departmentId: input.departmentId,
+          action: 'Employee Transferred',
+          detail: `Transferred ${input.name.trim()} (${input.employeeCode.trim()}) from ${fromLabel} to ${toLabel}. ${impact.totalTasks} historical task(s) (${impact.openTasks} open) preserved in original department.${
+            cleanReason ? ` Reason: ${cleanReason}` : ''
+          }`,
+          timestamp,
+        },
+        ...dataset.activities,
+      ];
+      nextNotifications = [
+        {
+          id: `NOTIF-TRN-${Date.now()}-${existing.id}`,
+          userId: existing.id,
+          category: 'Department transfer',
+          message: `Department assignment updated: moved from ${fromLabel} to ${toLabel}. Your existing tasks and history remain preserved.`,
+          createdAt: timestamp,
+          read: false,
+        },
+        ...dataset.notifications,
+      ];
+    } else {
+      nextActivities = [
+        {
+          id: `ACT-${Date.now()}`,
+          actorId,
+          actorName,
+          departmentId: input.departmentId,
+          action: 'Employee Updated',
+          detail: `Updated profile for ${input.name.trim()} (${input.employeeCode.trim()}).`,
+          timestamp,
+        },
+        ...dataset.activities,
+      ];
+    }
+
     const updated: EmployeeRecord = {
       ...existing,
       employeeCode: input.employeeCode.trim(),
@@ -629,12 +776,13 @@ export function applyEmployeeSave(
       email: input.email.trim(),
       phone: input.phone.trim(),
       departmentId: input.departmentId,
-      subDepartment: validSub,
+      subDepartment: nextSub,
       designation: input.designation.trim(),
       role: input.role,
       managerId: input.managerId || null,
       teamLeaderId: input.teamLeaderId || null,
       active: input.active,
+      departmentTransferHistory: nextTransferHistory,
     };
 
     return {
@@ -643,18 +791,8 @@ export function applyEmployeeSave(
       dataset: {
         ...dataset,
         employees: dataset.employees.map((e) => (e.id === existing.id ? updated : e)),
-        activities: [
-          {
-            id: `ACT-${Date.now()}`,
-            actorId,
-            actorName,
-            departmentId: updated.departmentId,
-            action: 'Employee Updated',
-            detail: `Updated profile for ${updated.name} (${updated.employeeCode}).`,
-            timestamp,
-          },
-          ...dataset.activities,
-        ],
+        activities: nextActivities,
+        notifications: nextNotifications,
       },
     };
   }
@@ -1196,7 +1334,8 @@ export function applyAssignEmployeesToDepartment(
   subDepartment: string | undefined,
   actorId: string,
   actorName: string,
-  timestamp: string
+  timestamp: string,
+  reason?: string
 ): { ok: boolean; error?: string; dataset: DemoDataset; assignedCount?: number } {
   const targetDept = dataset.departments.find((d) => d.id === departmentId);
   if (!targetDept) {
@@ -1233,31 +1372,91 @@ export function applyAssignEmployeesToDepartment(
       dataset,
     };
   }
-  const namesList = matched.map((e) => e.name).join(', ');
+
+  const deptById = new Map(dataset.departments.map((d) => [d.id, d]));
+  const cleanReason = reason?.trim() || undefined;
+  const nowMs = Date.now();
+  const movedNames: string[] = [];
+  const newNotifications = [...dataset.notifications];
+  let preservedTotalSum = 0;
+
+  const nextEmployees = dataset.employees.map((e, idx) => {
+    if (!idSet.has(e.id)) {
+      return e;
+    }
+    const prevSub = e.subDepartment?.trim() || undefined;
+    const isChanged = e.departmentId !== targetDept.id || prevSub !== cleanSub;
+    if (!isChanged) {
+      return e;
+    }
+    const prevDeptName = deptById.get(e.departmentId)?.name ?? e.departmentId;
+    const impact = getEmployeeTransferImpact(dataset, e.id);
+    preservedTotalSum += impact.totalTasks;
+    movedNames.push(e.name);
+
+    const transferEntry: DepartmentTransferRecord = {
+      id: `TRN-${e.id}-${nowMs + idx}`,
+      employeeId: e.id,
+      fromDepartmentId: e.departmentId,
+      fromDepartmentName: prevDeptName,
+      fromSubDepartment: prevSub,
+      toDepartmentId: targetDept.id,
+      toDepartmentName: targetDept.name,
+      toSubDepartment: cleanSub,
+      reason: cleanReason,
+      transferredById: actorId,
+      transferredByName: actorName,
+      transferredAt: timestamp,
+      preservedOpenTasks: impact.openTasks,
+      preservedTotalTasks: impact.totalTasks,
+    };
+
+    const fromLabel = `${prevDeptName}${prevSub ? ` / ${prevSub}` : ''}`;
+    const toLabel = `${targetDept.name}${cleanSub ? ` / ${cleanSub}` : ''}`;
+    newNotifications.unshift({
+      id: `NOTIF-TRN-${nowMs + idx}-${e.id}`,
+      userId: e.id,
+      category: 'Department transfer',
+      message: `Department assignment updated: moved from ${fromLabel} to ${toLabel}. Your existing tasks and history remain preserved.`,
+      createdAt: timestamp,
+      read: false,
+    });
+
+    return {
+      ...e,
+      departmentId: targetDept.id,
+      subDepartment: cleanSub,
+      departmentTransferHistory: [transferEntry, ...(e.departmentTransferHistory ?? [])],
+    };
+  });
+
+  if (movedNames.length === 0) {
+    return {
+      ok: true,
+      assignedCount: 0,
+      dataset,
+    };
+  }
+
   return {
     ok: true,
-    assignedCount: matched.length,
+    assignedCount: movedNames.length,
     dataset: {
       ...dataset,
-      employees: dataset.employees.map((e) =>
-        idSet.has(e.id)
-          ? {
-              ...e,
-              departmentId: targetDept.id,
-              subDepartment: cleanSub,
-            }
-          : e
-      ),
+      employees: nextEmployees,
+      notifications: newNotifications,
       activities: [
         {
-          id: `ACT-${Date.now()}`,
+          id: `ACT-${nowMs}`,
           actorId,
           actorName,
           departmentId: targetDept.id,
-          action: 'Employees Assigned to Department',
-          detail: `Assigned ${matched.length} employee(s) (${namesList}) to ${targetDept.name}${
+          action: 'Employee Transferred',
+          detail: `Transferred ${movedNames.length} employee(s) (${movedNames.join(', ')}) to ${targetDept.name}${
             cleanSub ? ` / ${cleanSub}` : ''
-          }. Historical task records preserved.`,
+          }. ${preservedTotalSum} historical task record(s) preserved.${
+            cleanReason ? ` Reason: ${cleanReason}` : ''
+          }`,
           timestamp,
         },
         ...dataset.activities,

@@ -26,6 +26,7 @@ import type {
 import { isValidIsoDate } from './dashboard';
 import { generateNextDepartmentId, generateNextEmployeeId } from './organisation';
 import { generateNextTaskNumber } from './tasks';
+import { parseDelimitedText } from './taskImport';
 
 export interface VerbatimParsedTable {
   headers: string[];
@@ -121,6 +122,14 @@ export function parseCsvVerbatim(input: string): VerbatimParsedTable {
       : r
   );
   return { headers, rows };
+}
+
+/**
+ * Parses pasted Excel / Google Sheets (TSV), CSV, or semicolon-delimited text
+ * while preserving original raw cell values verbatim.
+ */
+export function parsePastedTableVerbatim(input: string): VerbatimParsedTable {
+  return parseDelimitedText(input, { preserveWhitespace: true });
 }
 
 function normKey(value: string): string {
@@ -1026,21 +1035,82 @@ function csvSafeCell(value: string): string {
   return `"${safe.replace(/"/g, '""')}"`;
 }
 
+export function buildMasterTemplateSheet(entityType: ImportEntityType): {
+  name: string;
+  headers: string[];
+  rows: string[][];
+} {
+  if (entityType === 'departments') {
+    return {
+      name: 'Departments',
+      headers: ['Department Name', 'Sub Departments', 'Status', 'Department Head'],
+      rows: [['Logistics & Dispatch', 'Inward;Outward', 'Active', '']],
+    };
+  }
+  if (entityType === 'employees') {
+    return {
+      name: 'Employees',
+      headers: [
+        'Employee Code',
+        'Full Name',
+        'Contact Email (Optional)',
+        'Phone Number',
+        'Department',
+        'Sub Department',
+        'Designation',
+        'Role',
+        'Reports To',
+        'Status',
+      ],
+      rows: [
+        [
+          'EMP-201',
+          'Sample Employee Name',
+          '',
+          '9800000201',
+          'ACCOUNTS',
+          'GST',
+          'Accounts Officer',
+          'Employee',
+          'emp-003',
+          'Active',
+        ],
+      ],
+    };
+  }
+  return {
+    name: 'Tasks',
+    headers: [
+      'Title',
+      'Instructions',
+      'Department',
+      'Sub Department',
+      'Assignee',
+      'Category',
+      'Priority',
+      'Due Date',
+      'Due Time',
+      'Status',
+    ],
+    rows: [
+      [
+        'Verify monthly stock register',
+        'Reconcile raw material register with physical count.',
+        'Production',
+        '',
+        'emp-004',
+        'Monthly',
+        'Medium',
+        '2026-12-31',
+        '17:00',
+        'Assigned',
+      ],
+    ],
+  };
+}
+
 export function buildMasterTemplateCsv(entityType: ImportEntityType): string {
-  const rows: string[][] =
-    entityType === 'departments'
-      ? [
-          ['Department Name', 'Sub Departments', 'Status', 'Department Head'],
-          ['Logistics & Dispatch', 'Inward;Outward', 'Active', ''],
-        ]
-      : entityType === 'employees'
-        ? [
-            ['Employee Code', 'Full Name', 'Work Email', 'Phone Number', 'Department', 'Sub Department', 'Designation', 'Role', 'Reports To', 'Status'],
-            ['EMP-201', 'Sample Employee Name', 'sample.user@company.local', '9800000201', 'ACCOUNTS', 'GST', 'Accounts Officer', 'Employee', 'emp-003', 'Active'],
-          ]
-        : [
-            ['Title', 'Instructions', 'Department', 'Sub Department', 'Assignee', 'Category', 'Priority', 'Due Date', 'Due Time', 'Status'],
-            ['Verify monthly stock register', 'Reconcile raw material register with physical count.', 'Production', '', 'emp-004', 'Monthly', 'Medium', '2026-12-31', '17:00', 'Assigned'],
-          ];
+  const sheet = buildMasterTemplateSheet(entityType);
+  const rows: string[][] = [sheet.headers, ...sheet.rows];
   return `\uFEFF${rows.map((r) => r.map(csvSafeCell).join(',')).join('\r\n')}`;
 }

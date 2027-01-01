@@ -20,7 +20,7 @@ import { isSupabaseClientEnabled } from '../../lib/supabase/client';
 import type { DemoDataset, DemoUser, EmployeeRecord, UserRole } from '../../types/domain';
 import { ROLE_DISPLAY_LABELS, type ActivityRouteId } from '../../utils/activity';
 import type { AdminRouteId } from '../../utils/admin';
-import { isAccountCurrentlyLocked } from '../../utils/companyAuth';
+import { PRIMARY_ADMIN_LOGIN_ID, isAccountCurrentlyLocked } from '../../utils/companyAuth';
 import { Button } from '../ui/Button';
 import { EmptyState, Surface } from '../ui/StateDisplay';
 import {
@@ -225,6 +225,13 @@ export function AdminUsersView({
           <span className="font-semibold">Company-controlled accounts:</span> Employees sign in
           strictly with their assigned unique Company Login ID and password. Contact email is
           optional and used only for notifications.
+          {!supabaseEnabled && (
+            <>
+              {' '}
+              Primary Admin Login ID <span className="font-mono font-semibold">{PRIMARY_ADMIN_LOGIN_ID}</span>{' '}
+              and live password resets activate once Supabase Auth is configured on the server.
+            </>
+          )}
         </p>
       </div>
 
@@ -434,16 +441,18 @@ export function AdminUsersView({
                         </td>
                         <td className="whitespace-nowrap px-4 py-3 text-right">
                           <div className="inline-flex items-center gap-3 text-xs font-semibold">
-                            {supabaseEnabled && canManageAccounts && (
+                            {canManageAccounts && (
                               <>
-                                <button
-                                  type="button"
-                                  onClick={() => setAccessTarget(emp)}
-                                  className="inline-flex items-center gap-1 text-sage-800 hover:text-dusad-green-700 hover:underline"
-                                >
-                                  <Shield className="h-3.5 w-3.5" aria-hidden="true" />
-                                  <span>Access</span>
-                                </button>
+                                {supabaseEnabled && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setAccessTarget(emp)}
+                                    className="inline-flex items-center gap-1 text-sage-800 hover:text-dusad-green-700 hover:underline"
+                                  >
+                                    <Shield className="h-3.5 w-3.5" aria-hidden="true" />
+                                    <span>Access</span>
+                                  </button>
+                                )}
                                 <button
                                   type="button"
                                   onClick={() => setResetTarget(emp)}
@@ -452,7 +461,7 @@ export function AdminUsersView({
                                   <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
                                   <span>Reset</span>
                                 </button>
-                                {!isSelf && (
+                                {supabaseEnabled && !isSelf && (
                                   <button
                                     type="button"
                                     onClick={() => setLockTarget(emp)}
@@ -508,15 +517,17 @@ export function AdminUsersView({
                       {ROLE_DISPLAY_LABELS[emp.role]} · {deptById.get(emp.departmentId) ?? emp.departmentId}
                     </p>
                     <div className="mt-1 flex flex-wrap items-center gap-3 text-xs font-semibold">
-                      {supabaseEnabled && canManageAccounts && (
+                      {canManageAccounts && (
                         <>
-                          <button
-                            type="button"
-                            onClick={() => setAccessTarget(emp)}
-                            className="text-sage-800 hover:text-dusad-green-700 hover:underline"
-                          >
-                            Access
-                          </button>
+                          {supabaseEnabled && (
+                            <button
+                              type="button"
+                              onClick={() => setAccessTarget(emp)}
+                              className="text-sage-800 hover:text-dusad-green-700 hover:underline"
+                            >
+                              Access
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => setResetTarget(emp)}
@@ -524,7 +535,7 @@ export function AdminUsersView({
                           >
                             Reset Password
                           </button>
-                          {!isSelf && (
+                          {supabaseEnabled && !isSelf && (
                             <button
                               type="button"
                               onClick={() => setLockTarget(emp)}
@@ -568,9 +579,14 @@ export function AdminUsersView({
       <AdminResetPasswordModal
         employee={resetTarget}
         onClose={() => setResetTarget(null)}
-        onResetComplete={(empId, mustChange) => {
+        onResetComplete={(empId, mustChange, sessionsRevoked, sessionRevocationNote) => {
           const target = dataset.employees.find((e) => e.id === empId);
-          const msg = `Password reset for ${target?.name ?? empId}${mustChange ? ' (change required on next login)' : ''}.`;
+          const details: string[] = [];
+          if (mustChange) details.push('change required on next login');
+          if (sessionsRevoked) details.push('existing sessions revoked');
+          else if (sessionRevocationNote) details.push(sessionRevocationNote);
+          const suffix = details.length > 0 ? ` (${details.join(' · ')})` : '';
+          const msg = `Password reset for ${target?.name ?? empId}${suffix}.`;
           setActionNotice({ type: 'success', message: msg });
           if (target) {
             onEmployeeAccountUpdated?.({ ...target, mustChangePassword: mustChange, isLocked: false }, msg);
