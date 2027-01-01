@@ -1,11 +1,24 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
-import { ArrowLeft, AlertTriangle, Paperclip, Save, ShieldCheck, UserPlus, X } from 'lucide-react';
+import {
+  ArrowLeft,
+  AlertTriangle,
+  CheckSquare,
+  Paperclip,
+  Pencil,
+  Plus,
+  Save,
+  ShieldCheck,
+  Trash2,
+  UserPlus,
+  X,
+} from 'lucide-react';
 import type {
   AssignmentModel,
   DemoDataset,
   EmployeeRecord,
   RecurrenceFrequency,
   TaskCategory,
+  TaskChecklistDraftItem,
   TaskDraftRecord,
   TaskFieldChange,
   TaskPriority,
@@ -105,6 +118,7 @@ function buildInitialInput(
     attachmentMeta: null,
     notes: '',
     dependsOnTaskIds: [],
+    checklistItems: [],
   };
 }
 
@@ -143,6 +157,12 @@ export function TaskForm({
     return getLatestDraftForUser(loadTaskDrafts(), currentUserId, mode, editingTask?.id);
   });
   const [depError, setDepError] = useState('');
+  const [checklistTitleDraft, setChecklistTitleDraft] = useState('');
+  const [checklistDescDraft, setChecklistDescDraft] = useState('');
+  const [checklistError, setChecklistError] = useState('');
+  const [editingChecklistId, setEditingChecklistId] = useState<string | null>(null);
+  const [editChecklistTitle, setEditChecklistTitle] = useState('');
+  const [editChecklistDesc, setEditChecklistDesc] = useState('');
 
   const isDirty = useMemo(() => isTaskFormDirty(initialRef.current, form), [form]);
   const draftStorageId = editingTask
@@ -197,6 +217,7 @@ export function TaskForm({
         requiredEvidence: form.requiredEvidence,
         notes: form.notes,
         dependsOnTaskIds: form.dependsOnTaskIds ?? [],
+        checklistDraftItems: form.checklistItems ?? [],
         updatedAt: now,
       };
       saveTaskDraft(draft);
@@ -229,6 +250,7 @@ export function TaskForm({
       requiredEvidence: availableDraft.requiredEvidence ?? prev.requiredEvidence,
       notes: availableDraft.notes ?? '',
       dependsOnTaskIds: availableDraft.dependsOnTaskIds ?? [],
+      checklistItems: availableDraft.checklistDraftItems ?? prev.checklistItems ?? [],
     }));
     setAvailableDraft(null);
   }
@@ -242,6 +264,70 @@ export function TaskForm({
     deleteTaskDraft(draftStorageId);
     setDraftSavedAt(null);
     onDraftsChange?.();
+  }
+
+  function handleAddChecklistItem() {
+    const cleanTitle = checklistTitleDraft.trim();
+    if (!cleanTitle) {
+      setChecklistError(t('tasks.form.checklistTitleRequired'));
+      return;
+    }
+    setChecklistError('');
+    setNoChangesNotice(false);
+    const nextItem: TaskChecklistDraftItem = {
+      id: `chk-draft-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      title: cleanTitle,
+      description: checklistDescDraft.trim() || undefined,
+    };
+    updateField('checklistItems', [...(form.checklistItems ?? []), nextItem]);
+    setChecklistTitleDraft('');
+    setChecklistDescDraft('');
+  }
+
+  function startEditChecklistItem(item: TaskChecklistDraftItem) {
+    setEditingChecklistId(item.id);
+    setEditChecklistTitle(item.title);
+    setEditChecklistDesc(item.description ?? '');
+    setChecklistError('');
+  }
+
+  function handleSaveChecklistItemEdit() {
+    if (!editingChecklistId) return;
+    const cleanTitle = editChecklistTitle.trim();
+    if (!cleanTitle) {
+      setChecklistError(t('tasks.form.checklistTitleRequired'));
+      return;
+    }
+    setChecklistError('');
+    setNoChangesNotice(false);
+    updateField(
+      'checklistItems',
+      (form.checklistItems ?? []).map((item) =>
+        item.id === editingChecklistId
+          ? {
+              ...item,
+              title: cleanTitle,
+              description: editChecklistDesc.trim() || undefined,
+            }
+          : item
+      )
+    );
+    setEditingChecklistId(null);
+    setEditChecklistTitle('');
+    setEditChecklistDesc('');
+  }
+
+  function handleRemoveChecklistItem(itemId: string) {
+    setNoChangesNotice(false);
+    updateField(
+      'checklistItems',
+      (form.checklistItems ?? []).filter((item) => item.id !== itemId)
+    );
+    if (editingChecklistId === itemId) {
+      setEditingChecklistId(null);
+      setEditChecklistTitle('');
+      setEditChecklistDesc('');
+    }
   }
 
   function toggleDependency(candidateId: string) {
@@ -295,7 +381,21 @@ export function TaskForm({
       )
     : [];
   const subDepartments = subDepartmentOptions.map((s) => s.name);
-  const deptEmployees = dataset.employees.filter((e) => e.departmentId === form.departmentId);
+  const existingAssigneeSet = useMemo(
+    () =>
+      new Set(
+        editingTask ? [editingTask.assigneeId, ...editingTask.additionalAssigneeIds] : []
+      ),
+    [editingTask]
+  );
+  const selectableEmployees = useMemo(
+    () =>
+      dataset.employees.filter(
+        (e) => !e.archived || (Boolean(editingTask) && existingAssigneeSet.has(e.id))
+      ),
+    [dataset.employees, editingTask, existingAssigneeSet]
+  );
+  const deptEmployees = selectableEmployees.filter((e) => e.departmentId === form.departmentId);
 
   function updateField<K extends keyof TaskFormInput>(key: K, value: TaskFormInput[K]) {
     setNoChangesNotice(false);
@@ -411,7 +511,12 @@ export function TaskForm({
     if (submittingRef.current) {
       return;
     }
-    const validationErrors = validateTaskForm(form);
+    const validationErrors = validateTaskForm(form, dataset.employees, {
+      isEditing: Boolean(editingTask),
+      existingAssigneeIds: editingTask
+        ? [editingTask.assigneeId, ...editingTask.additionalAssigneeIds]
+        : [],
+    });
     setErrors(validationErrors);
     if (Object.keys(validationErrors).length > 0) {
       return;
@@ -713,9 +818,9 @@ export function TaskForm({
               value={form.assigneeId}
               error={errors.assigneeId}
               onChange={(e) => updateField('assigneeId', e.target.value)}
-              options={dataset.employees.map((e) => ({
+              options={selectableEmployees.map((e) => ({
                 value: e.id,
-                label: `${e.name} (${e.designation})`,
+                label: `${e.name} (${e.designation})${e.archived ? ' [Archived — historical]' : ''}`,
               }))}
             />
 
@@ -726,10 +831,12 @@ export function TaskForm({
               value={form.reviewerId}
               error={errors.reviewerId}
               onChange={(e) => updateField('reviewerId', e.target.value)}
-              options={dataset.employees.map((e) => ({
-                value: e.id,
-                label: `${e.name} (${e.designation})`,
-              }))}
+              options={dataset.employees
+                .filter((e) => !e.archived || e.id === editingTask?.reviewerId)
+                .map((e) => ({
+                  value: e.id,
+                  label: `${e.name} (${e.designation})${e.archived ? ' [Archived — historical]' : ''}`,
+                }))}
             />
           </div>
 
@@ -796,7 +903,7 @@ export function TaskForm({
                   )}
                 </div>
                 <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                  {dataset.employees
+                  {selectableEmployees
                     .filter((e) => e.id !== form.assigneeId)
                     .map((emp) => {
                       const checked = form.additionalAssigneeIds.includes(emp.id);
@@ -947,6 +1054,238 @@ export function TaskForm({
               )}
             </div>
           </div>
+        </Surface>
+
+        {/* Dedicated CHECKLIST Section (Prod Phase 4) */}
+        <Surface className="p-6" data-testid="task-checklist-section">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h3 className="flex items-center gap-2 text-base font-semibold text-sage-900">
+                <CheckSquare className="h-4 w-4 text-dusad-green-700" aria-hidden="true" />
+                <span className="uppercase tracking-wide">{t('tasks.form.checklistSection')}</span>
+              </h3>
+              <p className="mt-1 text-xs leading-relaxed text-sage-700">
+                {editingTask
+                  ? t('tasks.form.checklistEditNote')
+                  : t('tasks.form.checklistHelper')}
+              </p>
+            </div>
+            <span
+              data-testid="task-checklist-count"
+              className="rounded-md border border-sage-400 bg-sage-100 px-2.5 py-1 text-xs font-medium text-sage-800"
+            >
+              {t('tasks.form.checklistCount', {
+                count: editingTask
+                  ? (editingTask.subtasks ?? []).length
+                  : (form.checklistItems ?? []).length,
+              })}
+            </span>
+          </div>
+
+          {editingTask ? (
+            (editingTask.subtasks ?? []).length === 0 ? (
+              <p className="mt-4 rounded-lg border border-dashed border-sage-400 bg-sage-100/45 px-4 py-3 text-xs text-sage-700">
+                {t('p13.subtasks.empty')}
+              </p>
+            ) : (
+              <ul className="mt-4 divide-y divide-sage-300 rounded-lg border border-sage-400/70 bg-white">
+                {(editingTask.subtasks ?? []).map((item) => (
+                  <li key={item.id} className="flex items-start justify-between gap-3 px-3.5 py-2.5 text-xs">
+                    <div className="min-w-0 flex-1">
+                      <p className={`font-medium ${item.completed ? 'line-through text-sage-600' : 'text-sage-900'}`}>
+                        {item.title}
+                      </p>
+                      {item.description && (
+                        <p className="mt-0.5 text-[11px] text-sage-700">{item.description}</p>
+                      )}
+                      {item.completed && item.completedByName && (
+                        <p className="mt-0.5 text-[11px] text-dusad-green-700">
+                          {t('p13.subtasks.completedBy', {
+                            name: item.completedByName,
+                            timestamp: item.completedAt ?? '',
+                          })}
+                        </p>
+                      )}
+                    </div>
+                    <span
+                      className={`shrink-0 rounded px-2 py-0.5 text-[11px] font-medium ${
+                        item.completed
+                          ? 'bg-dusad-green-100 text-dusad-green-700'
+                          : 'bg-sage-100 text-sage-700'
+                      }`}
+                    >
+                      {item.completed ? 'Done' : 'Pending'}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )
+          ) : (
+            <>
+              {/* Add New Checklist Item Row */}
+              <div className="mt-4 rounded-lg border border-sage-400/80 bg-sage-100/50 p-3.5">
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor="task-checklist-title-input"
+                      className="mb-1 block text-xs font-medium text-sage-900"
+                    >
+                      {t('tasks.form.checklistItemTitleLabel')}
+                    </label>
+                    <input
+                      id="task-checklist-title-input"
+                      data-testid="task-checklist-title-input"
+                      type="text"
+                      value={checklistTitleDraft}
+                      onChange={(e) => {
+                        setChecklistTitleDraft(e.target.value);
+                        if (checklistError) setChecklistError('');
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleAddChecklistItem();
+                        }
+                      }}
+                      placeholder={t('tasks.form.checklistItemTitlePlaceholder')}
+                      className="min-h-10 w-full rounded-lg border border-sage-500 bg-white px-3 text-sm text-sage-900 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="task-checklist-desc-input"
+                      className="mb-1 block text-xs font-medium text-sage-900"
+                    >
+                      {t('tasks.form.checklistItemDescLabel')}
+                    </label>
+                    <input
+                      id="task-checklist-desc-input"
+                      data-testid="task-checklist-desc-input"
+                      type="text"
+                      value={checklistDescDraft}
+                      onChange={(e) => setChecklistDescDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleAddChecklistItem();
+                        }
+                      }}
+                      placeholder={t('tasks.form.checklistItemDescPlaceholder')}
+                      className="min-h-10 w-full rounded-lg border border-sage-500 bg-white px-3 text-sm text-sage-900 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
+                    />
+                  </div>
+                </div>
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    {checklistError && (
+                      <p role="alert" className="text-xs font-medium text-status-danger">
+                        {checklistError}
+                      </p>
+                    )}
+                  </div>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    data-testid="task-checklist-add-btn"
+                    icon={<Plus className="h-3.5 w-3.5" aria-hidden="true" />}
+                    onClick={handleAddChecklistItem}
+                  >
+                    {t('tasks.form.checklistAddBtn')}
+                  </Button>
+                </div>
+              </div>
+
+              {/* Pre-Creation Checklist Items List */}
+              {(form.checklistItems ?? []).length === 0 ? (
+                <p className="mt-3 rounded-lg border border-dashed border-sage-400 bg-white px-4 py-3 text-xs text-sage-700">
+                  {t('tasks.form.checklistEmpty')}
+                </p>
+              ) : (
+                <ul className="mt-3 divide-y divide-sage-300 rounded-lg border border-sage-400/80 bg-white">
+                  {(form.checklistItems ?? []).map((item, idx) => {
+                    const isEditing = editingChecklistId === item.id;
+                    return (
+                      <li key={item.id} className="px-3.5 py-3">
+                        {isEditing ? (
+                          <div className="flex flex-col gap-2">
+                            <input
+                              type="text"
+                              data-testid={`task-checklist-edit-title-${idx}`}
+                              value={editChecklistTitle}
+                              onChange={(e) => setEditChecklistTitle(e.target.value)}
+                              className="min-h-9 w-full rounded-md border border-sage-500 bg-white px-2.5 text-sm text-sage-900 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
+                            />
+                            <input
+                              type="text"
+                              data-testid={`task-checklist-edit-desc-${idx}`}
+                              value={editChecklistDesc}
+                              onChange={(e) => setEditChecklistDesc(e.target.value)}
+                              placeholder={t('tasks.form.checklistItemDescPlaceholder')}
+                              className="min-h-9 w-full rounded-md border border-sage-400 bg-white px-2.5 text-xs text-sage-800 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
+                            />
+                            <div className="flex justify-end gap-2">
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                onClick={() => {
+                                  setEditingChecklistId(null);
+                                  setChecklistError('');
+                                }}
+                              >
+                                {t('tasks.form.checklistCancelBtn')}
+                              </Button>
+                              <Button
+                                variant="primary"
+                                size="sm"
+                                data-testid={`task-checklist-save-edit-${idx}`}
+                                onClick={handleSaveChecklistItemEdit}
+                              >
+                                {t('tasks.form.checklistSaveBtn')}
+                              </Button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                              <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded border border-sage-400 bg-sage-100 font-mono text-[11px] font-semibold text-sage-800">
+                                {idx + 1}
+                              </span>
+                              <div className="min-w-0">
+                                <p className="text-sm font-medium text-sage-900">{item.title}</p>
+                                {item.description && (
+                                  <p className="mt-0.5 text-xs text-sage-700">{item.description}</p>
+                                )}
+                              </div>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-1">
+                              <button
+                                type="button"
+                                data-testid={`task-checklist-edit-btn-${idx}`}
+                                aria-label={`${t('tasks.form.checklistEditBtn')} ${item.title}`}
+                                onClick={() => startEditChecklistItem(item)}
+                                className="rounded-md p-1.5 text-sage-600 transition-colors hover:bg-sage-100 hover:text-dusad-green-700"
+                              >
+                                <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                              </button>
+                              <button
+                                type="button"
+                                data-testid={`task-checklist-remove-btn-${idx}`}
+                                aria-label={`${t('tasks.form.checklistRemoveBtn')} ${item.title}`}
+                                onClick={() => handleRemoveChecklistItem(item.id)}
+                                className="rounded-md p-1.5 text-sage-600 transition-colors hover:bg-status-danger/10 hover:text-status-danger"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </>
+          )}
         </Surface>
 
         {/* Section 5: Edit Audit Reason (Edit Mode Only) */}

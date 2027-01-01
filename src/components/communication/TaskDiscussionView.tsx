@@ -30,16 +30,12 @@ import {
   type ThreadFilterMode,
 } from '../../utils/communication';
 import {
-  MAX_INLINE_ATTACHMENT_BYTES,
   formatFileSize,
   getTaskAttachments,
   getTaskComments,
   type AddTaskCommentOptions,
 } from '../../utils/taskWorkspace';
-import {
-  MAX_INDEXEDDB_ATTACHMENT_BYTES,
-  saveFileBlob,
-} from '../../utils/fileStore';
+import { uploadTaskAttachmentFile } from '../../lib/supabase/storage';
 import { Button } from '../ui/Button';
 import { EmptyState, Surface } from '../ui/StateDisplay';
 import { AttachmentPreviewModal } from './AttachmentPreviewModal';
@@ -313,62 +309,22 @@ export function TaskDiscussionView({
 
     setFormError(null);
     setUploadBusy(true);
-    const attId = `ATT-${Date.now()}`;
-    const baseAttachment: TaskAttachmentRecord = {
-      id: attId,
-      name: file.name,
-      sizeBytes: file.size,
-      mimeType: file.type || 'application/octet-stream',
-      uploadedById: actorId,
-      uploadedByName: actorName,
-      uploadedAt: timestamp,
-    };
-
     try {
-      if (file.size <= MAX_INLINE_ATTACHMENT_BYTES) {
-        const dataUrl = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () =>
-            typeof reader.result === 'string'
-              ? resolve(reader.result)
-              : reject(new Error(t('comm.discussion.uploadError')));
-          reader.onerror = () => reject(new Error(t('comm.discussion.uploadError')));
-          reader.readAsDataURL(file);
-        });
-        onAddAttachment(activeThread.task.id, {
-          ...baseAttachment,
-          dataUrl,
-          storageKind: 'localstorage',
-        });
-        setLinkedAttachmentIds((prev) => (prev.includes(attId) ? prev : [...prev, attId]));
-        return;
-      }
-
-      if (file.size <= MAX_INDEXEDDB_ATTACHMENT_BYTES) {
-        const stored = await saveFileBlob(attId, file, {
-          name: file.name,
-          mimeType: baseAttachment.mimeType,
-          sizeBytes: file.size,
-        });
-        onAddAttachment(activeThread.task.id, {
-          ...baseAttachment,
-          storageKind: stored.ok ? 'indexeddb' : 'metadata',
-          previewNote: stored.ok
-            ? 'Stored locally in browser IndexedDB on this device.'
-            : `Stored as metadata only (${stored.error ?? 'IndexedDB unavailable'}).`,
-        });
-        setLinkedAttachmentIds((prev) => (prev.includes(attId) ? prev : [...prev, attId]));
-        return;
-      }
-
-      onAddAttachment(activeThread.task.id, {
-        ...baseAttachment,
-        storageKind: 'metadata',
-        previewNote: `Stored as metadata only (exceeds ${formatFileSize(
-          MAX_INDEXEDDB_ATTACHMENT_BYTES
-        )} browser demo cap).`,
+      const res = await uploadTaskAttachmentFile({
+        file,
+        taskId: activeThread.task.id,
+        actorId,
+        actorName,
+        timestamp,
       });
-      setLinkedAttachmentIds((prev) => (prev.includes(attId) ? prev : [...prev, attId]));
+      if (res.error || !res.attachment) {
+        setFormError(res.error ?? t('comm.discussion.uploadError'));
+        return;
+      }
+      onAddAttachment(activeThread.task.id, res.attachment);
+      setLinkedAttachmentIds((prev) =>
+        prev.includes(res.attachment!.id) ? prev : [...prev, res.attachment!.id]
+      );
     } catch {
       setFormError(t('comm.discussion.uploadError'));
     } finally {

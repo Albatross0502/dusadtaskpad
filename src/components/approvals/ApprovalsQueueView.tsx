@@ -6,8 +6,10 @@ import {
   ChevronDown,
   ChevronUp,
   Clock,
+  Download,
   Eye,
   History,
+  PanelRightOpen,
   RotateCcw,
   Search,
   Undo2,
@@ -33,9 +35,13 @@ import {
   getApprovalTasksForRoute,
   getPendingWaitInfo,
   getStageProgressSummary,
+  getTaskBulkEligibility,
   type ApprovalRouteId,
   type ApprovalSortKey,
+  type BulkApprovalAction,
+  type BulkApprovalDecisionResult,
 } from '../../utils/approvals';
+import { buildTasksCsv, buildTasksCsvFilename, downloadUtf8Csv } from '../../utils/reports';
 import { isTaskOverdue } from '../../utils/dashboard';
 import {
   NOT_AVAILABLE_LABEL,
@@ -59,6 +65,7 @@ import { TextArea } from '../ui/FormField';
 import { Modal, useEscapeKey } from '../ui/Modal';
 import { EmptyState, Surface } from '../ui/StateDisplay';
 import { ApprovalsSubNav } from './ApprovalsSubNav';
+import { ApprovalPreviewDrawer } from './ApprovalPreviewDrawer';
 
 interface ApprovalsQueueViewProps {
   routeId: Exclude<ApprovalRouteId, 'approvals-history'>;
@@ -72,6 +79,11 @@ interface ApprovalsQueueViewProps {
   onNavigate: (routeId: ApprovalRouteId) => void;
   onViewTask: (task: TaskRecord) => void;
   onWorkflowAction: (taskId: string, action: TaskWorkflowAction, note: string) => void;
+  onBulkDecision?: (
+    taskIds: string[],
+    action: BulkApprovalAction,
+    note: string
+  ) => BulkApprovalDecisionResult;
   onRejectTask: (taskId: string, reason: string) => boolean;
   onReopenRejectedTask: (taskId: string, note: string) => boolean;
 }
@@ -112,6 +124,7 @@ export function ApprovalsQueueView({
   onNavigate,
   onViewTask,
   onWorkflowAction,
+  onBulkDecision,
   onRejectTask,
   onReopenRejectedTask,
 }: ApprovalsQueueViewProps) {
@@ -125,10 +138,17 @@ export function ApprovalsQueueView({
   );
   const [metricsOpen, setMetricsOpen] = useState(false);
 
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [bulkModal, setBulkModal] = useState<{ action: BulkApprovalAction } | null>(null);
+  const [bulkNote, setBulkNote] = useState('');
+  const [bulkError, setBulkError] = useState<string | null>(null);
+  const [previewTaskId, setPreviewTaskId] = useState<string | null>(null);
+
   const [modal, setModal] = useState<ModalAction | null>(null);
   const [historyTaskId, setHistoryTaskId] = useState<string | null>(null);
 
   useEscapeKey(Boolean(modal), () => setModal(null));
+  useEscapeKey(Boolean(bulkModal), () => setBulkModal(null));
   const [note, setNote] = useState('');
   const [noteError, setNoteError] = useState<string | null>(null);
 
@@ -196,6 +216,11 @@ export function ApprovalsQueueView({
     [historyTaskId, dataset.tasks]
   );
 
+  const previewTask = useMemo(
+    () => (previewTaskId ? dataset.tasks.find((item) => item.id === previewTaskId) ?? null : null),
+    [previewTaskId, dataset.tasks]
+  );
+
   const prefix = QUEUE_KEY_PREFIX[routeId];
   const queueTitle = t(`approvals.queues.${prefix}Title`);
   const queueSubtitle = t(`approvals.queues.${prefix}Subtitle`);
@@ -206,6 +231,121 @@ export function ApprovalsQueueView({
     () => ({ permissionMatrix, allowMultiLevelApproval }),
     [permissionMatrix, allowMultiLevelApproval]
   );
+
+  const bulkEnabled =
+    Boolean(onBulkDecision) &&
+    (routeId === 'approvals-my-reviews' ||
+      routeId === 'approvals-pending' ||
+      routeId === 'approvals-returned');
+
+  const visibleIdSet = useMemo(
+    () => new Set(visibleTasks.map((task) => task.id)),
+    [visibleTasks]
+  );
+
+  const activeSelectedIds = useMemo(
+    () => selectedIds.filter((id) => visibleIdSet.has(id)),
+    [selectedIds, visibleIdSet]
+  );
+
+  const activeSelectedSet = useMemo(() => new Set(activeSelectedIds), [activeSelectedIds]);
+  const allVisibleSelected =
+    visibleTasks.length > 0 && activeSelectedIds.length === visibleTasks.length;
+
+  const bulkApproveAnalysis = useMemo(() => {
+    const eligible: TaskRecord[] = [];
+    const skipped: Array<{ id: string; reason: string }> = [];
+    for (const id of activeSelectedIds) {
+      const task = visibleTasks.find((item) => item.id === id);
+      if (!task) continue;
+      const res = getTaskBulkEligibility(
+        task,
+        dataset.tasks,
+        'approve',
+        currentRole,
+        actorId,
+        workflowOptions
+      );
+      if (res.eligible) {
+        eligible.push(task);
+      } else {
+        skipped.push({ id: task.id, reason: res.detail ?? '' });
+      }
+    }
+    return { eligible, skipped };
+  }, [activeSelectedIds, visibleTasks, dataset.tasks, currentRole, actorId, workflowOptions]);
+
+  const bulkReturnAnalysis = useMemo(() => {
+    const eligible: TaskRecord[] = [];
+    const skipped: Array<{ id: string; reason: string }> = [];
+    for (const id of activeSelectedIds) {
+      const task = visibleTasks.find((item) => item.id === id);
+      if (!task) continue;
+      const res = getTaskBulkEligibility(
+        task,
+        dataset.tasks,
+        'return',
+        currentRole,
+        actorId,
+        workflowOptions
+      );
+      if (res.eligible) {
+        eligible.push(task);
+      } else {
+        skipped.push({ id: task.id, reason: res.detail ?? '' });
+      }
+    }
+    return { eligible, skipped };
+  }, [activeSelectedIds, visibleTasks, dataset.tasks, currentRole, actorId, workflowOptions]);
+
+  function toggleSelectTask(taskId: string) {
+    setSelectedIds((prev) =>
+      prev.includes(taskId) ? prev.filter((id) => id !== taskId) : [...prev, taskId]
+    );
+  }
+
+  function toggleSelectAllVisible() {
+    if (allVisibleSelected) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds(visibleTasks.map((task) => task.id));
+    }
+  }
+
+  function openBulkModal(action: BulkApprovalAction) {
+    setBulkModal({ action });
+    setBulkNote('');
+    setBulkError(null);
+  }
+
+  function handleConfirmBulkModal(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!bulkModal || !onBulkDecision) {
+      return;
+    }
+    if (bulkModal.action === 'return' && requireReturnReason && !bulkNote.trim()) {
+      setBulkError(t('approvals.bulk.returnError'));
+      return;
+    }
+    const result = onBulkDecision(activeSelectedIds, bulkModal.action, bulkNote.trim());
+    if (!result.ok) {
+      setBulkError(result.error ?? t('approvals.bulk.returnError'));
+      return;
+    }
+    setBulkModal(null);
+    setBulkNote('');
+    setBulkError(null);
+    setSelectedIds([]);
+  }
+
+  function handleExportCsv() {
+    if (visibleTasks.length === 0) {
+      return;
+    }
+    const csv = buildTasksCsv(dataset, visibleTasks);
+    const filename = buildTasksCsvFilename(`Approvals ${prefix}`, todayIso, hasFilters);
+    downloadUtf8Csv(filename, csv);
+  }
 
   function formatNotAvailable(val: string | null | undefined): string {
     if (!val || val === NOT_AVAILABLE_LABEL) {
@@ -313,8 +453,8 @@ export function ApprovalsQueueView({
           <Button
             variant="secondary"
             size="sm"
-            icon={<Eye className="h-3.5 w-3.5" aria-hidden="true" />}
-            onClick={() => onViewTask(task)}
+            icon={<PanelRightOpen className="h-3.5 w-3.5" aria-hidden="true" />}
+            onClick={() => setPreviewTaskId(task.id)}
           >
             {t('approvals.actions.view')}
           </Button>
@@ -383,6 +523,16 @@ export function ApprovalsQueueView({
 
     return (
       <div className="inline-flex items-center justify-end gap-0.5">
+        <button
+          type="button"
+          title={t('approvals.preview.openAria', { id: task.id })}
+          aria-label={t('approvals.preview.openAria', { id: task.id })}
+          data-testid={`approval-preview-btn-${task.id}`}
+          onClick={() => setPreviewTaskId(task.id)}
+          className="inline-flex h-7 w-7 items-center justify-center rounded-md text-dusad-green-700 transition-colors hover:bg-dusad-green-100"
+        >
+          <PanelRightOpen className="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
         <button
           type="button"
           title={t('approvals.actions.view')}
@@ -489,22 +639,40 @@ export function ApprovalsQueueView({
           </p>
         </div>
 
-        <Button
-          variant="secondary"
-          size="sm"
-          icon={
-            metricsOpen ? (
-              <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
-            ) : (
-              <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-            )
-          }
-          onClick={() => setMetricsOpen((prev) => !prev)}
-        >
-          {metricsOpen
-            ? t('approvals.metrics.toggleHide')
-            : t('approvals.metrics.toggleShow', { count: reviewerMetrics.rows.length })}
-        </Button>
+        <div className="flex shrink-0 flex-wrap items-center gap-2 self-start">
+          <Button
+            variant="secondary"
+            size="sm"
+            data-testid="approvals-export-csv-btn"
+            disabled={visibleTasks.length === 0}
+            aria-label={t('tasks.list.exportCsvAria', { count: visibleTasks.length })}
+            title={
+              visibleTasks.length === 0
+                ? t('tasks.list.exportCsvEmpty')
+                : t('tasks.list.exportCsvAria', { count: visibleTasks.length })
+            }
+            icon={<Download className="h-4 w-4" aria-hidden="true" />}
+            onClick={handleExportCsv}
+          >
+            {t('tasks.list.exportCsv')}
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={
+              metricsOpen ? (
+                <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+              ) : (
+                <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+              )
+            }
+            onClick={() => setMetricsOpen((prev) => !prev)}
+          >
+            {metricsOpen
+              ? t('approvals.metrics.toggleHide')
+              : t('approvals.metrics.toggleShow', { count: reviewerMetrics.rows.length })}
+          </Button>
+        </div>
       </div>
 
       {/* KPI Summary Strip (6 compact cards) */}
@@ -659,7 +827,7 @@ export function ApprovalsQueueView({
             aria-label={t('approvals.filters.deptAria')}
             value={effectiveDepartmentId}
             onChange={(e) => setDepartmentId(e.target.value)}
-            className="min-h-10 w-full rounded-lg border border-sage-500 bg-white px-3 text-sm text-sage-900 transition-colors focus:border-brand-green focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none"
+            className="hidden min-h-10 w-full rounded-lg border border-sage-500 bg-white px-3 text-sm text-sage-900 transition-colors focus:border-brand-green focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none md:block"
           >
             <option value="all">{t('approvals.filters.allDepts')}</option>
             {dataset.departments.map((d) => (
@@ -673,7 +841,7 @@ export function ApprovalsQueueView({
             aria-label={t('approvals.filters.priorityAria')}
             value={priority}
             onChange={(e) => setPriority(e.target.value as 'All' | TaskPriority)}
-            className="min-h-10 w-full rounded-lg border border-sage-500 bg-white px-3 text-sm text-sage-900 transition-colors focus:border-brand-green focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none"
+            className="hidden min-h-10 w-full rounded-lg border border-sage-500 bg-white px-3 text-sm text-sage-900 transition-colors focus:border-brand-green focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none md:block"
           >
             <option value="All">{t('approvals.filters.allPriorities')}</option>
             <option value="High">{t('approvals.filters.highPriority')}</option>
@@ -702,7 +870,7 @@ export function ApprovalsQueueView({
             onReset={() => setCustomDates(createEmptyCustomDateSelection())}
           />
           {hasFilters && (
-            <div className="flex items-center gap-3 text-xs text-sage-700">
+            <div className="hidden items-center gap-3 text-xs text-sage-700 md:flex">
               <span>{t('approvals.filters.activeSummary', { count: visibleTasks.length })}</span>
               <button
                 type="button"
@@ -715,6 +883,104 @@ export function ApprovalsQueueView({
           )}
         </div>
       </Surface>
+
+      {/* Mobile Quick-Filter Bar matching Status Board (< 768px) */}
+      <div className="flex flex-col gap-2 md:hidden" data-testid="approvals-mobile-quick-filters">
+        <div className="grid grid-cols-2 gap-2">
+          <select
+            aria-label={t('approvals.filters.deptAria')}
+            data-testid="approvals-mobile-dept-filter"
+            value={effectiveDepartmentId}
+            onChange={(e) => setDepartmentId(e.target.value)}
+            className={`h-10 w-full min-w-0 rounded-lg border px-2.5 text-xs font-medium transition-colors focus:border-brand-green focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none ${
+              effectiveDepartmentId !== 'all'
+                ? 'border-brand-green bg-brand-green-soft/45 text-dusad-green-700'
+                : 'border-sage-500 bg-white text-sage-900'
+            }`}
+          >
+            <option value="all">{t('approvals.filters.allDepts')}</option>
+            {dataset.departments.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t('approvals.filters.priorityAria')}
+            data-testid="approvals-mobile-priority-filter"
+            value={priority}
+            onChange={(e) => setPriority(e.target.value as 'All' | TaskPriority)}
+            className={`h-10 w-full min-w-0 rounded-lg border px-2.5 text-xs font-medium transition-colors focus:border-brand-green focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none ${
+              priority !== 'All'
+                ? 'border-brand-green bg-brand-green-soft/45 text-dusad-green-700'
+                : 'border-sage-500 bg-white text-sage-900'
+            }`}
+          >
+            <option value="All">{t('approvals.filters.allPriorities')}</option>
+            <option value="High">{t('approvals.filters.highPriority')}</option>
+            <option value="Medium">{t('approvals.filters.mediumPriority')}</option>
+            <option value="Low">{t('approvals.filters.lowPriority')}</option>
+          </select>
+        </div>
+        {hasFilters && (
+          <div className="flex items-center justify-between gap-2 px-0.5 text-xs text-sage-700">
+            <span>{t('approvals.filters.activeSummary', { count: visibleTasks.length })}</span>
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="inline-flex items-center gap-1 font-medium text-dusad-green-700 hover:underline"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{t('approvals.filters.reset')}</span>
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Bulk Action Bar */}
+      {bulkEnabled && activeSelectedIds.length > 0 && (
+        <div
+          role="region"
+          aria-label="Bulk approval actions"
+          data-testid="approvals-bulk-bar"
+          className="anim-banner-enter flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-green/45 bg-dusad-green-100/75 px-4 py-2.5 text-xs shadow-xs"
+        >
+          <span className="font-semibold text-dusad-green-800">
+            {activeSelectedIds.length === 1
+              ? t('approvals.bulk.selectedCountOne')
+              : t('approvals.bulk.selectedCount', { count: activeSelectedIds.length })}
+          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="primary"
+              size="sm"
+              data-testid="approvals-bulk-approve-btn"
+              disabled={bulkApproveAnalysis.eligible.length === 0}
+              icon={<CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />}
+              onClick={() => openBulkModal('approve')}
+            >
+              {t('approvals.bulk.approveBtn', { count: bulkApproveAnalysis.eligible.length })}
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              data-testid="approvals-bulk-return-btn"
+              disabled={bulkReturnAnalysis.eligible.length === 0}
+              icon={<Undo2 className="h-3.5 w-3.5" aria-hidden="true" />}
+              onClick={() => openBulkModal('return')}
+            >
+              {t('approvals.bulk.returnBtn', { count: bulkReturnAnalysis.eligible.length })}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setSelectedIds([])}
+            >
+              {t('approvals.bulk.clearBtn')}
+            </Button>
+          </div>
+        </div>
+      )}
 
       {/* Queue Table / Mobile Cards */}
       <Surface className="overflow-hidden">
@@ -732,6 +998,18 @@ export function ApprovalsQueueView({
               <table className="w-full border-collapse text-left text-xs">
                 <thead>
                   <tr className="border-b border-sage-300 bg-sage-100/80 text-[11px] font-semibold text-sage-800">
+                    {bulkEnabled && (
+                      <th className="w-9 pl-3 pr-1 py-2.5">
+                        <input
+                          type="checkbox"
+                          checked={allVisibleSelected}
+                          onChange={toggleSelectAllVisible}
+                          aria-label={t('approvals.bulk.selectAllAria', { count: visibleTasks.length })}
+                          data-testid="approvals-select-all"
+                          className="h-4 w-4 rounded border-sage-500 text-brand-green focus:ring-brand-green/30"
+                        />
+                      </th>
+                    )}
                     <th className="whitespace-nowrap pl-3 pr-2 py-2.5">{t('approvals.table.colId')}</th>
                     <th className="px-2 py-2.5">{t('approvals.table.colTask')}</th>
                     <th className="px-2 py-2.5">{t('approvals.table.colPeople')}</th>
@@ -758,14 +1036,31 @@ export function ApprovalsQueueView({
                       : getTaskStatusLabel(language, task.status);
 
                     return (
-                      <tr key={task.id} className="transition-colors hover:bg-sage-100/60">
+                      <tr
+                        key={task.id}
+                        className={`transition-colors hover:bg-sage-100/60 ${
+                          activeSelectedSet.has(task.id) ? 'bg-brand-green-soft/35' : ''
+                        }`}
+                      >
+                        {bulkEnabled && (
+                          <td className="w-9 pl-3 pr-1 py-2.5 align-top">
+                            <input
+                              type="checkbox"
+                              checked={activeSelectedSet.has(task.id)}
+                              onChange={() => toggleSelectTask(task.id)}
+                              aria-label={t('approvals.bulk.selectTaskAria', { id: task.id })}
+                              data-testid={`approvals-select-${task.id}`}
+                              className="mt-0.5 h-4 w-4 rounded border-sage-500 text-brand-green focus:ring-brand-green/30"
+                            />
+                          </td>
+                        )}
                         <td className="whitespace-nowrap pl-3 pr-2 py-2.5 align-top font-mono text-[11px] tabular-nums text-dusad-green-700">
                           {task.id}
                         </td>
                         <td className="max-w-[230px] px-2 py-2.5 align-top">
                           <button
                             type="button"
-                            onClick={() => onViewTask(task)}
+                            onClick={() => setPreviewTaskId(task.id)}
                             className="text-left font-medium leading-snug text-sage-900 hover:text-dusad-green-700 hover:underline"
                           >
                             {task.title}
@@ -907,11 +1202,25 @@ export function ApprovalsQueueView({
                   : getTaskStatusLabel(language, task.status);
 
                 return (
-                  <li key={task.id} className="p-4">
+                  <li
+                    key={task.id}
+                    className={`p-4 ${activeSelectedSet.has(task.id) ? 'bg-brand-green-soft/30' : ''}`}
+                  >
                     <div className="flex items-start justify-between gap-2">
-                      <p className="font-mono text-[11px] tabular-nums text-dusad-green-700">
-                        {task.id} · {getTaskPriorityLabel(language, task.priority)} · {task.dueDate}
-                      </p>
+                      <div className="flex min-w-0 items-start gap-2.5">
+                        {bulkEnabled && (
+                          <input
+                            type="checkbox"
+                            checked={activeSelectedSet.has(task.id)}
+                            onChange={() => toggleSelectTask(task.id)}
+                            aria-label={t('approvals.bulk.selectTaskAria', { id: task.id })}
+                            className="mt-0.5 h-4 w-4 shrink-0 rounded border-sage-500 text-brand-green focus:ring-brand-green/30"
+                          />
+                        )}
+                        <p className="font-mono text-[11px] tabular-nums text-dusad-green-700">
+                          {task.id} · {getTaskPriorityLabel(language, task.priority)} · {task.dueDate}
+                        </p>
+                      </div>
                       <span
                         className={`shrink-0 text-right text-[11px] font-semibold ${
                           isClosedIncomplete
@@ -926,7 +1235,7 @@ export function ApprovalsQueueView({
                     </div>
                     <button
                       type="button"
-                      onClick={() => onViewTask(task)}
+                      onClick={() => setPreviewTaskId(task.id)}
                       className="mt-1 text-left text-sm font-semibold leading-snug text-sage-900 hover:text-dusad-green-700"
                     >
                       {task.title}
@@ -1272,6 +1581,188 @@ export function ApprovalsQueueView({
           );
         })()}
       </Modal>
+
+      {/* Bulk Approve / Return Confirmation Modal */}
+      {bulkModal && (() => {
+        const analysis =
+          bulkModal.action === 'approve' ? bulkApproveAnalysis : bulkReturnAnalysis;
+        const requireReason = bulkModal.action === 'return' && requireReturnReason;
+        return (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="bulk-approval-modal-title"
+            className="anim-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-dusad-green-900/55 p-4 backdrop-blur-[1px]"
+          >
+            <form
+              onSubmit={handleConfirmBulkModal}
+              noValidate
+              data-testid="approvals-bulk-modal"
+              className="anim-modal-enter w-full max-w-md rounded-xl border border-sage-500 bg-white p-6 shadow-xl"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <h3
+                  id="bulk-approval-modal-title"
+                  className="font-display text-lg font-semibold text-sage-900"
+                >
+                  {bulkModal.action === 'approve'
+                    ? t('approvals.bulk.approveTitle', { count: analysis.eligible.length })
+                    : t('approvals.bulk.returnTitle', { count: analysis.eligible.length })}
+                </h3>
+                <button
+                  type="button"
+                  aria-label={t('approvals.modal.closeModalAria')}
+                  onClick={() => setBulkModal(null)}
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-md text-sage-700 hover:bg-sage-200 hover:text-sage-900"
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+
+              <p className="mt-2 text-xs text-dusad-green-700">
+                {t('approvals.bulk.eligibleNote', { count: analysis.eligible.length })}
+              </p>
+
+              {analysis.skipped.length > 0 && (
+                <div className="mt-3 rounded-lg border border-dusad-warm-200 bg-brand-orange-soft/75 px-3 py-2 text-xs text-[#7A3B08]">
+                  <p className="font-semibold">
+                    {t('approvals.bulk.skippedNote', { count: analysis.skipped.length })}
+                  </p>
+                  <ul className="mt-1 list-disc space-y-0.5 pl-4 text-[11px]">
+                    {analysis.skipped.map((item) => (
+                      <li key={item.id}>{item.reason || item.id}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              <div className="mt-4">
+                <TextArea
+                  id="bulk-approval-note"
+                  rows={3}
+                  label={
+                    bulkModal.action === 'return'
+                      ? requireReason
+                        ? t('approvals.modal.returnReasonRequired')
+                        : t('approvals.modal.returnReasonOptional')
+                      : t('approvals.modal.remarksOptional')
+                  }
+                  required={requireReason}
+                  value={bulkNote}
+                  error={bulkError}
+                  onChange={(e) => {
+                    setBulkNote(e.target.value);
+                    setBulkError(null);
+                  }}
+                  placeholder={
+                    bulkModal.action === 'return'
+                      ? t('approvals.modal.placeholderReturn')
+                      : t('approvals.modal.placeholderOptional')
+                  }
+                />
+              </div>
+
+              <div className="mt-6 flex justify-end gap-2">
+                <Button variant="secondary" size="sm" onClick={() => setBulkModal(null)}>
+                  {t('approvals.modal.cancel')}
+                </Button>
+                <Button
+                  type="submit"
+                  size="sm"
+                  data-testid="approvals-bulk-confirm-btn"
+                  variant={bulkModal.action === 'return' ? 'danger' : 'primary'}
+                >
+                  {bulkModal.action === 'approve'
+                    ? t('approvals.bulk.confirmApprove', { count: analysis.eligible.length })
+                    : t('approvals.bulk.confirmReturn', { count: analysis.eligible.length })}
+                </Button>
+              </div>
+            </form>
+          </div>
+        );
+      })()}
+
+      {/* Slide-Over Quick Preview Drawer */}
+      <ApprovalPreviewDrawer
+        task={previewTask}
+        todayIso={todayIso}
+        departmentName={
+          previewTask
+            ? deptName.get(previewTask.departmentId) ?? t('tasks.common.department')
+            : ''
+        }
+        assigneeName={
+          previewTask
+            ? empName.get(previewTask.assigneeId) ?? t('tasks.common.unassigned')
+            : ''
+        }
+        reviewerName={
+          previewTask ? empName.get(previewTask.reviewerId) ?? '—' : ''
+        }
+        canAdvance={
+          previewTask
+            ? !isClosedIncompleteTask(previewTask) &&
+              canPerformWorkflowAction(
+                previewTask,
+                'advance_stage',
+                currentRole,
+                actorId,
+                workflowOptions
+              )
+            : false
+        }
+        canApprove={
+          previewTask
+            ? !isClosedIncompleteTask(previewTask) &&
+              canPerformWorkflowAction(
+                previewTask,
+                'approve',
+                currentRole,
+                actorId,
+                workflowOptions
+              )
+            : false
+        }
+        canReturn={
+          previewTask
+            ? !isClosedIncompleteTask(previewTask) &&
+              canPerformWorkflowAction(
+                previewTask,
+                'return',
+                currentRole,
+                actorId,
+                workflowOptions
+              )
+            : false
+        }
+        canReject={
+          previewTask
+            ? canRejectOrCloseIncomplete(
+                previewTask,
+                currentRole,
+                actorId,
+                permissionMatrix
+              )
+            : false
+        }
+        canReopen={
+          previewTask
+            ? isClosedIncompleteTask(previewTask) &&
+              (permissionMatrix
+                ? Boolean(
+                    permissionMatrix[currentRole]?.approve_tasks ||
+                      permissionMatrix[currentRole]?.reject_incomplete
+                  )
+                : isReviewerForTask(previewTask, currentRole, actorId))
+            : false
+        }
+        onClose={() => setPreviewTaskId(null)}
+        onOpenFullWorkspace={onViewTask}
+        onAction={(actionType, targetTask) => {
+          setPreviewTaskId(null);
+          openAction(actionType, targetTask);
+        }}
+      />
     </div>
   );
 }

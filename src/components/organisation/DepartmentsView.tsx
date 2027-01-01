@@ -9,6 +9,8 @@ import {
   RotateCcw,
   Search,
   ShieldBan,
+  ShieldCheck,
+  UserPlus,
   Users,
   X,
 } from 'lucide-react';
@@ -18,6 +20,11 @@ import type {
   SubDepartmentRecord,
   UserRole,
 } from '../../types/domain';
+import {
+  PERMISSION_DEFINITIONS,
+  type PermissionKey,
+  type PermissionMatrix,
+} from '../../utils/admin';
 import {
   canManageOrganisation,
   getDepartmentHistoricalRefCount,
@@ -32,17 +39,31 @@ import { useLanguage } from '../../contexts/LanguageContext';
 import { Button } from '../ui/Button';
 import { SelectInput, TextInput } from '../ui/FormField';
 import { useEscapeKey } from '../ui/Modal';
+import { RowActionsMenu, type RowActionItem } from '../ui/RowActionsMenu';
 import { Surface } from '../ui/StateDisplay';
 
 interface DepartmentsViewProps {
   dataset: DemoDataset;
   currentRole: UserRole;
+  permissionMatrix?: PermissionMatrix;
   canManage?: boolean;
   todayIso: string;
   onSaveDepartment: (input: DepartmentFormInput, editingId?: string | null) => boolean;
   onToggleDepartmentActive: (departmentId: string) => void;
   onAddSubDepartment: (departmentId: string, name: string) => boolean;
+  onRenameSubDepartment?: (departmentId: string, subDepartmentId: string, newName: string) => boolean;
   onToggleSubDepartmentActive: (departmentId: string, subDepartmentId: string) => void;
+  onAssignEmployeesToDepartment?: (
+    departmentId: string,
+    employeeIds: string[],
+    subDepartment?: string
+  ) => boolean;
+  onSetDepartmentPermission?: (
+    departmentId: string,
+    role: UserRole,
+    permissionKey: PermissionKey,
+    allowed: boolean | null
+  ) => void;
   onViewDepartmentEmployees: (departmentId: string) => void;
 }
 
@@ -71,12 +92,16 @@ function makeInitialForm(
 export function DepartmentsView({
   dataset,
   currentRole,
+  permissionMatrix,
   canManage,
   todayIso,
   onSaveDepartment,
   onToggleDepartmentActive,
   onAddSubDepartment,
+  onRenameSubDepartment,
   onToggleSubDepartmentActive,
+  onAssignEmployeesToDepartment,
+  onSetDepartmentPermission,
   onViewDepartmentEmployees,
 }: DepartmentsViewProps) {
   const { t } = useLanguage();
@@ -92,17 +117,46 @@ export function DepartmentsView({
   const [subDeptError, setSubDeptError] = useState('');
   const [errors, setErrors] = useState<DepartmentFormErrors>({});
 
+  // Inline sub-department rename state
+  const [editingSubId, setEditingSubId] = useState<string | null>(null);
+  const [editingSubName, setEditingSubName] = useState('');
+  const [editingSubError, setEditingSubError] = useState('');
+
+  // Assign employees modal state
+  const [assignDept, setAssignDept] = useState<DepartmentRecord | null>(null);
+  const [assignSearch, setAssignSearch] = useState('');
+  const [assignSelectedIds, setAssignSelectedIds] = useState<string[]>([]);
+  const [assignSubDept, setAssignSubDept] = useState('');
+
+  // Department-level permissions modal state
+  const [permDeptId, setPermDeptId] = useState<string | null>(null);
+  const [permRole, setPermRole] = useState<UserRole>('department_manager');
+
   const [pendingDeptToggle, setPendingDeptToggle] = useState<DepartmentRecord | null>(null);
   const [pendingSubToggle, setPendingSubToggle] = useState<{
     dept: DepartmentRecord;
     sub: SubDepartmentRecord;
   } | null>(null);
 
-  useEscapeKey(modalOpen || Boolean(pendingDeptToggle) || Boolean(pendingSubToggle), () => {
-    setModalOpen(false);
-    setPendingDeptToggle(null);
-    setPendingSubToggle(null);
-  });
+  const permDept = permDeptId
+    ? dataset.departments.find((d) => d.id === permDeptId) ?? null
+    : null;
+
+  useEscapeKey(
+    modalOpen ||
+      Boolean(pendingDeptToggle) ||
+      Boolean(pendingSubToggle) ||
+      Boolean(assignDept) ||
+      Boolean(permDept),
+    () => {
+      setModalOpen(false);
+      setPendingDeptToggle(null);
+      setPendingSubToggle(null);
+      setAssignDept(null);
+      setPermDeptId(null);
+      setEditingSubId(null);
+    }
+  );
 
   useEffect(() => {
     if (!canEdit) {
@@ -110,6 +164,9 @@ export function DepartmentsView({
       setEditing(null);
       setPendingDeptToggle(null);
       setPendingSubToggle(null);
+      setAssignDept(null);
+      setPermDeptId(null);
+      setEditingSubId(null);
     }
   }, [canEdit]);
 
@@ -180,8 +237,40 @@ export function DepartmentsView({
     setForm(makeInitialForm(dataset, dept));
     setNewSubDept('');
     setSubDeptError('');
+    setEditingSubId(null);
+    setEditingSubName('');
+    setEditingSubError('');
     setErrors({});
     setModalOpen(true);
+  }
+
+  function openAssignModal(dept: DepartmentRecord) {
+    setAssignDept(dept);
+    setAssignSearch('');
+    setAssignSelectedIds([]);
+    setAssignSubDept('');
+  }
+
+  function handleSaveSubRename(dept: DepartmentRecord, sub: SubDepartmentRecord) {
+    if (!onRenameSubDepartment) return;
+    const clean = editingSubName.trim();
+    if (clean.length < 2) {
+      setEditingSubError(t('org.departments.subDeptMinError'));
+      return;
+    }
+    const duplicate = getSubDepartmentRecords(dept).some(
+      (r) => r.id !== sub.id && r.name.trim().toLowerCase() === clean.toLowerCase()
+    );
+    if (duplicate) {
+      setEditingSubError(t('org.departments.subDeptDuplicateError'));
+      return;
+    }
+    const ok = onRenameSubDepartment(dept.id, sub.id, clean);
+    if (ok) {
+      setEditingSubId(null);
+      setEditingSubName('');
+      setEditingSubError('');
+    }
   }
 
   function handleAddSubDepartment() {
@@ -505,44 +594,65 @@ export function DepartmentsView({
                       {t('org.departments.viewEmployees')} ({metrics.totalEmployees})
                     </span>
                   </button>
-                  {canEdit && (
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        aria-label={`${t('org.departments.manageAction')} ${dept.name}`}
-                        title={`${t('org.departments.manageAction')} ${dept.name}`}
-                        onClick={() => openEdit(dept)}
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-md text-sage-700 hover:bg-sage-300/70 hover:text-sage-900"
-                      >
-                        <Pencil className="h-4 w-4" aria-hidden="true" />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={
-                          dept.active
-                            ? `${t('org.departments.restrictAction')} ${dept.name}`
-                            : `${t('org.departments.reactivateAction')} ${dept.name}`
-                        }
-                        title={
-                          dept.active
-                            ? t('org.departments.restrictAction')
-                            : t('org.departments.reactivateAction')
-                        }
-                        onClick={() => setPendingDeptToggle(dept)}
-                        className={`inline-flex h-8 w-8 items-center justify-center rounded-md ${
-                          dept.active
-                            ? 'text-sage-700 hover:bg-brand-orange-soft hover:text-[#9E470A]'
-                            : 'text-[#9E470A] hover:bg-dusad-green-100/80 hover:text-dusad-green-700'
-                        }`}
-                      >
-                        {dept.active ? (
-                          <ShieldBan className="h-4 w-4" aria-hidden="true" />
-                        ) : (
-                          <RotateCcw className="h-4 w-4" aria-hidden="true" />
-                        )}
-                      </button>
-                    </div>
-                  )}
+                  {canEdit && (() => {
+                    const hasOverrides = Boolean(
+                      dept.rolePermissionOverrides &&
+                        Object.keys(dept.rolePermissionOverrides).length > 0
+                    );
+                    const items: RowActionItem[] = [
+                      {
+                        key: 'edit',
+                        label: t('org.departments.manageAction'),
+                        icon: <Pencil className="h-3.5 w-3.5" aria-hidden="true" />,
+                        testId: `dept-edit-btn-${dept.id}`,
+                        onSelect: () => openEdit(dept),
+                      },
+                    ];
+                    if (onAssignEmployeesToDepartment) {
+                      items.push({
+                        key: 'assign',
+                        label: t('org.departments.assignEmployeesAction'),
+                        icon: <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />,
+                        testId: `dept-assign-btn-${dept.id}`,
+                        onSelect: () => openAssignModal(dept),
+                      });
+                    }
+                    if (onSetDepartmentPermission) {
+                      items.push({
+                        key: 'perms',
+                        label: t('org.departments.permissionsAction'),
+                        icon: <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />,
+                        dotIndicator: hasOverrides,
+                        testId: `dept-perms-btn-${dept.id}`,
+                        onSelect: () => {
+                          setPermDeptId(dept.id);
+                          setPermRole('department_manager');
+                        },
+                      });
+                    }
+                    items.push({
+                      key: 'toggle',
+                      label: dept.active
+                        ? t('org.departments.restrictAction')
+                        : t('org.departments.reactivateAction'),
+                      icon: dept.active ? (
+                        <ShieldBan className="h-3.5 w-3.5" aria-hidden="true" />
+                      ) : (
+                        <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                      ),
+                      tone: dept.active ? 'warning' : 'success',
+                      dividerBefore: true,
+                      onSelect: () => setPendingDeptToggle(dept),
+                    });
+                    return (
+                      <RowActionsMenu
+                        ariaLabel={`${t('org.departments.manageAction')} ${dept.name}`}
+                        triggerLabel="Manage"
+                        triggerTestId={`dept-actions-menu-${dept.id}`}
+                        items={items}
+                      />
+                    );
+                  })()}
                 </div>
               </Surface>
             );
@@ -654,51 +764,116 @@ export function DepartmentsView({
                           activeEditingDept.id,
                           sub.name
                         );
+                        const isRenaming = editingSubId === sub.id;
                         return (
                           <li
                             key={sub.id}
-                            className="flex items-center justify-between gap-2 px-3 py-2 text-sm"
+                            className="flex flex-col gap-2 px-3 py-2 text-sm"
                           >
-                            <div className="min-w-0">
-                              <p
-                                className={`truncate font-medium ${
-                                  sub.active
-                                    ? 'text-sage-900'
-                                    : 'text-[#9E470A] line-through decoration-[#9E470A]/60'
-                                }`}
-                              >
-                                {sub.name}
-                              </p>
-                              <p className="text-[11px] text-sage-700">
-                                {sub.active
-                                  ? t('org.departments.statusActive')
-                                  : `${t('org.departments.statusRestricted')}${
-                                      sub.restrictedAt ? ` · ${sub.restrictedAt}` : ''
+                            {isRenaming ? (
+                              <div className="flex flex-col gap-1.5">
+                                <div className="flex items-center gap-2">
+                                  <input
+                                    type="text"
+                                    value={editingSubName}
+                                    data-testid={`rename-subdept-input-${sub.id}`}
+                                    onChange={(e) => {
+                                      setEditingSubName(e.target.value);
+                                      if (editingSubError) setEditingSubError('');
+                                    }}
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter') {
+                                        e.preventDefault();
+                                        handleSaveSubRename(activeEditingDept, sub);
+                                      }
+                                    }}
+                                    className="min-h-8 flex-1 rounded-md border border-sage-500 bg-white px-2.5 text-xs text-sage-900 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
+                                  />
+                                  <Button
+                                    variant="primary"
+                                    size="sm"
+                                    onClick={() => handleSaveSubRename(activeEditingDept, sub)}
+                                  >
+                                    {t('org.departments.saveSubDept')}
+                                  </Button>
+                                  <Button
+                                    variant="secondary"
+                                    size="sm"
+                                    onClick={() => {
+                                      setEditingSubId(null);
+                                      setEditingSubError('');
+                                    }}
+                                  >
+                                    {t('tasks.common.cancel')}
+                                  </Button>
+                                </div>
+                                {editingSubError && (
+                                  <p role="alert" className="text-[11px] font-medium text-status-danger">
+                                    {editingSubError}
+                                  </p>
+                                )}
+                              </div>
+                            ) : (
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="min-w-0">
+                                  <p
+                                    className={`truncate font-medium ${
+                                      sub.active
+                                        ? 'text-sage-900'
+                                        : 'text-[#9E470A] line-through decoration-[#9E470A]/60'
                                     }`}
-                                {` · ${t('org.departments.subDeptRefs', {
-                                  tasks: subRefs.tasks,
-                                  employees: subRefs.employees,
-                                })}`}
-                              </p>
-                            </div>
-                            <Button
-                              variant={sub.active ? 'secondary' : 'primary'}
-                              size="sm"
-                              icon={
-                                sub.active ? (
-                                  <ShieldBan className="h-3.5 w-3.5" aria-hidden="true" />
-                                ) : (
-                                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                                )
-                              }
-                              onClick={() =>
-                                setPendingSubToggle({ dept: activeEditingDept, sub })
-                              }
-                            >
-                              {sub.active
-                                ? t('org.departments.restrictButton')
-                                : t('org.departments.reactivateButton')}
-                            </Button>
+                                  >
+                                    {sub.name}
+                                  </p>
+                                  <p className="text-[11px] text-sage-700">
+                                    {sub.active
+                                      ? t('org.departments.statusActive')
+                                      : `${t('org.departments.statusRestricted')}${
+                                          sub.restrictedAt ? ` · ${sub.restrictedAt}` : ''
+                                        }`}
+                                    {` · ${t('org.departments.subDeptRefs', {
+                                      tasks: subRefs.tasks,
+                                      employees: subRefs.employees,
+                                    })}`}
+                                  </p>
+                                </div>
+                                <div className="flex shrink-0 items-center gap-1.5">
+                                  {onRenameSubDepartment && (
+                                    <Button
+                                      variant="secondary"
+                                      size="sm"
+                                      data-testid={`edit-subdept-${sub.id}`}
+                                      icon={<Pencil className="h-3 w-3" aria-hidden="true" />}
+                                      onClick={() => {
+                                        setEditingSubId(sub.id);
+                                        setEditingSubName(sub.name);
+                                        setEditingSubError('');
+                                      }}
+                                    >
+                                      {t('org.departments.editSubDept')}
+                                    </Button>
+                                  )}
+                                  <Button
+                                    variant={sub.active ? 'secondary' : 'primary'}
+                                    size="sm"
+                                    icon={
+                                      sub.active ? (
+                                        <ShieldBan className="h-3.5 w-3.5" aria-hidden="true" />
+                                      ) : (
+                                        <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                                      )
+                                    }
+                                    onClick={() =>
+                                      setPendingSubToggle({ dept: activeEditingDept, sub })
+                                    }
+                                  >
+                                    {sub.active
+                                      ? t('org.departments.restrictButton')
+                                      : t('org.departments.reactivateButton')}
+                                  </Button>
+                                </div>
+                              </div>
+                            )}
                           </li>
                         );
                       })}
@@ -812,6 +987,270 @@ export function DepartmentsView({
                 {pendingSubToggle.sub.active
                   ? t('org.departments.confirmRestrict')
                   : t('org.departments.confirmReactivate')}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Assign Employees to Department Modal */}
+      {assignDept && onAssignEmployeesToDepartment && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="dept-assign-title"
+          data-testid="dept-assign-modal"
+          className="anim-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-dusad-green-900/55 p-4 backdrop-blur-[1px]"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setAssignDept(null);
+          }}
+        >
+          <div className="anim-modal-enter max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl border border-sage-500 bg-white p-6 shadow-xl">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h3 id="dept-assign-title" className="font-display text-lg font-semibold text-sage-900">
+                  {t('org.departments.assignEmployeesTitle', { name: assignDept.name })}
+                </h3>
+                <p className="mt-0.5 text-xs text-sage-700">
+                  {t('org.departments.assignEmployeesDesc')}
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close modal"
+                onClick={() => setAssignDept(null)}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-md text-sage-700 hover:bg-sage-300/70"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            {!assignDept.active && (
+              <div className="mt-4 rounded-lg border border-dusad-warm-200 bg-brand-orange-soft/70 px-3 py-2 text-xs font-medium text-[#7A3B08]">
+                {t('org.departments.assignEmployeesRestrictedWarning')}
+              </div>
+            )}
+
+            <div className="mt-4 flex flex-col gap-3">
+              {getSubDepartmentRecords(assignDept).filter((s) => s.active).length > 0 && (
+                <SelectInput
+                  id="assign-subdept"
+                  label={t('org.departments.assignSubDeptLabel')}
+                  value={assignSubDept}
+                  onChange={(e) => setAssignSubDept(e.target.value)}
+                  options={[
+                    { value: '', label: t('org.departments.assignSubDeptNone') },
+                    ...getSubDepartmentRecords(assignDept)
+                      .filter((s) => s.active)
+                      .map((s) => ({ value: s.name, label: s.name })),
+                  ]}
+                />
+              )}
+
+              <div className="relative">
+                <Search
+                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-sage-700"
+                  aria-hidden="true"
+                />
+                <input
+                  type="search"
+                  value={assignSearch}
+                  onChange={(e) => setAssignSearch(e.target.value)}
+                  placeholder={t('org.departments.assignEmployeesSearch')}
+                  className="h-9 w-full rounded-lg border border-sage-500 bg-white pl-9 pr-3 text-sm text-sage-900 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
+                />
+              </div>
+
+              <ul className="max-h-60 divide-y divide-sage-500/50 overflow-y-auto rounded-lg border border-sage-500/70">
+                {(() => {
+                  const needle = assignSearch.trim().toLowerCase();
+                  const rows = dataset.employees.filter((emp) => {
+                    if (!needle) return true;
+                    return (
+                      emp.name.toLowerCase().includes(needle) ||
+                      emp.employeeCode.toLowerCase().includes(needle) ||
+                      emp.role.toLowerCase().includes(needle)
+                    );
+                  });
+                  if (rows.length === 0) {
+                    return (
+                      <li className="px-3 py-4 text-center text-xs text-sage-700">
+                        {t('org.departments.assignEmployeesEmpty')}
+                      </li>
+                    );
+                  }
+                  return rows.map((emp) => {
+                    const checked = assignSelectedIds.includes(emp.id);
+                    const currentDeptName =
+                      dataset.departments.find((d) => d.id === emp.departmentId)?.name ??
+                      emp.departmentId;
+                    return (
+                      <li key={emp.id}>
+                        <label className="flex cursor-pointer items-center justify-between gap-3 px-3 py-2 text-sm hover:bg-sage-100">
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              disabled={!assignDept.active || Boolean(emp.archived)}
+                              onChange={(e) =>
+                                setAssignSelectedIds((prev) =>
+                                  e.target.checked
+                                    ? [...prev, emp.id]
+                                    : prev.filter((id) => id !== emp.id)
+                                )
+                              }
+                              className="h-4 w-4 rounded border-sage-500 text-brand-green focus:ring-brand-green disabled:opacity-50"
+                            />
+                            <div className="min-w-0">
+                              <p className="truncate font-medium text-sage-900">
+                                {emp.name}
+                                {emp.archived && (
+                                  <span className="ml-1.5 rounded bg-dusad-warm-100 px-1.5 py-0.5 text-[10px] font-medium text-[#9E470A]">
+                                    Archived
+                                  </span>
+                                )}
+                              </p>
+                              <p className="truncate text-[11px] text-sage-700">
+                                {emp.employeeCode} · {currentDeptName}
+                                {emp.subDepartment ? ` / ${emp.subDepartment}` : ''}
+                              </p>
+                            </div>
+                          </div>
+                          {emp.departmentId === assignDept.id && (
+                            <span className="shrink-0 rounded bg-dusad-green-100/80 px-1.5 py-0.5 text-[10px] font-medium text-dusad-green-700">
+                              Current
+                            </span>
+                          )}
+                        </label>
+                      </li>
+                    );
+                  });
+                })()}
+              </ul>
+            </div>
+
+            <div className="mt-5 flex justify-end gap-2">
+              <Button variant="secondary" size="sm" onClick={() => setAssignDept(null)}>
+                {t('tasks.common.cancel')}
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                disabled={!assignDept.active || assignSelectedIds.length === 0}
+                onClick={() => {
+                  const ok = onAssignEmployeesToDepartment(
+                    assignDept.id,
+                    assignSelectedIds,
+                    assignSubDept || undefined
+                  );
+                  if (ok) {
+                    setAssignDept(null);
+                  }
+                }}
+              >
+                {t('org.departments.assignEmployeesSubmit', { count: assignSelectedIds.length })}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Department-Level Permissions Modal */}
+      {permDept && onSetDepartmentPermission && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="dept-perms-title"
+          data-testid="dept-permissions-modal"
+          className="anim-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-dusad-green-900/55 p-4 backdrop-blur-[1px]"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setPermDeptId(null);
+          }}
+        >
+          <div className="anim-modal-enter flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-sage-500 bg-white shadow-xl">
+            <div className="flex items-start justify-between gap-2 px-6 pt-6">
+              <div>
+                <h3 id="dept-perms-title" className="font-display text-lg font-semibold text-sage-900">
+                  {t('org.departments.permissionsTitle', { name: permDept.name })}
+                </h3>
+                <p className="mt-0.5 text-xs text-sage-700">
+                  {t('org.departments.permissionsDesc')}
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close modal"
+                onClick={() => setPermDeptId(null)}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-md text-sage-700 hover:bg-sage-300/70"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="mt-4 flex flex-col gap-3 px-6 sm:flex-row sm:items-end sm:justify-between">
+              <div className="w-full sm:w-64">
+                <SelectInput
+                  id="dept-perm-role"
+                  label={t('org.departments.permissionsRoleLabel')}
+                  value={permRole}
+                  onChange={(e) => setPermRole(e.target.value as UserRole)}
+                  options={[
+                    { value: 'department_manager', label: 'Department Manager' },
+                    { value: 'team_leader', label: 'Team Leader' },
+                    { value: 'employee', label: 'Employee' },
+                    { value: 'reviewer', label: 'Authorised Reviewer' },
+                  ]}
+                />
+              </div>
+              <p className="text-[11px] text-sage-700">
+                {t('org.departments.permissionsAdminLockNote')}
+              </p>
+            </div>
+
+            <div className="mt-4 flex-1 overflow-y-auto px-6">
+              <ul className="divide-y divide-sage-500/60 rounded-lg border border-sage-500/70">
+                {PERMISSION_DEFINITIONS.filter(
+                  (def) => def.key !== 'manage_admin_settings' && def.key !== 'manage_organisation'
+                ).map((def) => {
+                  const overrideVal = permDept.rolePermissionOverrides?.[permRole]?.[def.key];
+                  const currentState =
+                    overrideVal === true ? 'allow' : overrideVal === false ? 'deny' : 'inherit';
+                  const globalAllowed = Boolean(permissionMatrix?.[permRole]?.[def.key]);
+
+                  return (
+                    <li
+                      key={def.key}
+                      className="flex flex-col gap-2 px-3.5 py-2.5 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-sage-900">{def.label}</p>
+                        <p className="text-[11px] text-sage-700">
+                          {def.description} (Global: {globalAllowed ? 'Allow' : 'Deny'})
+                        </p>
+                      </div>
+                      <select
+                        aria-label={`${def.label} override`}
+                        value={currentState}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          const nextAllowed = v === 'allow' ? true : v === 'deny' ? false : null;
+                          onSetDepartmentPermission(permDept.id, permRole, def.key, nextAllowed);
+                        }}
+                        className="h-8 shrink-0 rounded-md border border-sage-500 bg-white px-2.5 text-xs font-medium text-sage-900 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
+                      >
+                        <option value="inherit">{t('org.departments.permissionsInherit')}</option>
+                        <option value="allow">{t('org.departments.permissionsAllow')}</option>
+                        <option value="deny">{t('org.departments.permissionsDeny')}</option>
+                      </select>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+
+            <div className="mt-4 flex flex-col gap-2 border-t border-sage-500/50 bg-sage-50/60 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-[11px] text-sage-700">{t('org.departments.permissionsSavedHint')}</p>
+              <Button variant="primary" size="sm" onClick={() => setPermDeptId(null)}>
+                Done
               </Button>
             </div>
           </div>

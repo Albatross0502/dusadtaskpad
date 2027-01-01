@@ -20,13 +20,23 @@ import {
 import { Button } from '../ui/Button';
 import { Surface } from '../ui/StateDisplay';
 import { ReliabilityCenterPanel } from './ReliabilityCenterPanel';
+import { MasterDataImportPanel } from './MasterDataImportPanel';
+import { SupabaseStatusCard } from './SupabaseStatusCard';
 import { SystemSubNav } from './SystemSubNav';
+import { isSupabaseClientEnabled } from '../../lib/supabase/client';
+import type { MasterImportPreviewResult } from '../../utils/masterDataImport';
 
 interface SystemDataStatusViewProps {
   dataset: DemoDataset;
   operationsState?: OperationsStateRecord;
   escalationRules?: EscalationRuleRecord[];
   todayIso?: string;
+  canImportMasterData?: boolean;
+  onCommitMasterImport?: (
+    preview: MasterImportPreviewResult,
+    approvedRowNumbers: number[],
+    notes: string
+  ) => void;
   onNavigate: (routeId: SystemRouteId) => void;
   onResetAllDemoData: (clearIndexedDb: boolean) => Promise<void>;
 }
@@ -36,6 +46,8 @@ export function SystemDataStatusView({
   operationsState,
   escalationRules,
   todayIso,
+  canImportMasterData = false,
+  onCommitMasterImport,
   onNavigate,
   onResetAllDemoData,
 }: SystemDataStatusViewProps) {
@@ -132,12 +144,27 @@ export function SystemDataStatusView({
       <div className="flex items-start gap-2.5 rounded-lg border border-dusad-warm-200 bg-brand-orange-soft/75 px-3.5 py-2.5 text-xs text-[#7A3B08]">
         <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-dusad-warm-700" aria-hidden="true" />
         <p>
-          <span className="font-semibold">{t('systemData.noticeTitle')}</span>{' '}
-          {t('systemData.noticeBody')}
+          {isSupabaseClientEnabled() ? (
+            <>
+              <span className="font-semibold">Live Supabase connected:</span>{' '}
+              Sign-in, Organisation master data, Tasks, Checklists, Comments, Approvals, Activity
+              Logs, Templates, Linked Documents (new links), Notification read-status &amp;
+              preferences, Permission Matrix, Settings, Master Data Import, and private task file
+              uploads sync to Supabase under RLS. External Gmail/WhatsApp dispatch, server-side
+              alert generation, and local JSON backup exports still run in this browser.
+            </>
+          ) : (
+            <>
+              <span className="font-semibold">{t('systemData.noticeTitle')}</span>{' '}
+              {t('systemData.noticeBody')}
+            </>
+          )}
         </p>
       </div>
 
       <SystemSubNav activeRouteId="system-data" onNavigate={onNavigate} />
+
+      <SupabaseStatusCard />
 
       {/* KPI Strip */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -353,9 +380,19 @@ export function SystemDataStatusView({
         <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-dusad-green-700" aria-hidden="true" />
         <div>
           <p className="font-semibold text-sage-900">
-            {t('p15.reliability.attachmentNoticeTitle')}
+            {t(
+              isSupabaseClientEnabled()
+                ? 'p15.reliability.attachmentNoticeLiveTitle'
+                : 'p15.reliability.attachmentNoticeTitle'
+            )}
           </p>
-          <p className="mt-0.5 leading-relaxed">{t('p15.reliability.attachmentNoticeBody')}</p>
+          <p className="mt-0.5 leading-relaxed">
+            {t(
+              isSupabaseClientEnabled()
+                ? 'p15.reliability.attachmentNoticeLiveBody'
+                : 'p15.reliability.attachmentNoticeBody'
+            )}
+          </p>
         </div>
       </div>
 
@@ -371,65 +408,92 @@ export function SystemDataStatusView({
         />
       )}
 
-      {/* Reset Demo Data Section */}
-      <Surface className="relative overflow-hidden border-status-danger/35 p-5">
-        <span aria-hidden="true" className="absolute inset-x-0 top-0 h-[3px] bg-status-danger" />
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <div>
-            <h3 className="flex items-center gap-2 font-display text-base font-semibold text-sage-900">
-              <AlertTriangle className="h-4 w-4 text-status-danger" aria-hidden="true" />
-              {t('systemData.resetTitle')}
-            </h3>
-            <p className="mt-1 text-xs text-sage-800">{t('systemData.resetBody')}</p>
-          </div>
-          {!confirmOpen && (
-            <Button
-              variant="secondary"
-              size="sm"
-              icon={<RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />}
-              onClick={() => setConfirmOpen(true)}
-            >
-              {t('systemData.resetBtn')}
-            </Button>
-          )}
-        </div>
+      {/* Prod Phase 5 Master Data Import & Preservation */}
+      {onCommitMasterImport && (
+        <MasterDataImportPanel
+          dataset={dataset}
+          todayIso={todayIso ?? toIsoDate(new Date())}
+          canCommit={canImportMasterData}
+          onCommitBatch={onCommitMasterImport}
+        />
+      )}
 
-        {confirmOpen && (
-          <div className="mt-4 rounded-lg border border-status-danger/30 bg-status-danger/8 p-4">
-            <p className="text-xs font-semibold text-status-danger">
-              {t('systemData.confirmTitle')}
-            </p>
-            <p className="mt-1 text-xs text-sage-800">{t('systemData.confirmBody')}</p>
-            <label className="mt-3 flex cursor-pointer items-center gap-2 text-xs text-sage-900">
-              <input
-                type="checkbox"
-                checked={clearFilesToo}
-                onChange={(e) => setClearFilesToo(e.target.checked)}
-                className="h-4 w-4 rounded border-status-danger/45 accent-brand-green focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-green/30"
-              />
-              {t('systemData.confirmIdb')}
-            </label>
-            <div className="mt-4 flex flex-wrap items-center gap-2">
-              <Button
-                variant="danger"
-                size="sm"
-                disabled={resetting}
-                onClick={() => void handleConfirmReset()}
-              >
-                {resetting ? t('systemData.resettingBtn') : t('systemData.confirmBtn')}
-              </Button>
+      {/* Reset Demo Data Section */}
+      {isSupabaseClientEnabled() ? (
+        <Surface className="relative overflow-hidden border-dusad-green-600/35 p-5">
+          <span aria-hidden="true" className="absolute inset-x-0 top-0 h-[3px] bg-dusad-green-600" />
+          <div className="flex items-start gap-2.5">
+            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-dusad-green-700" aria-hidden="true" />
+            <div>
+              <h3 className="font-display text-base font-semibold text-sage-900">
+                {t('systemData.resetDisabledTitle')}
+              </h3>
+              <p className="mt-1 text-xs leading-relaxed text-sage-800">
+                {t('systemData.resetDisabledBody')}
+              </p>
+            </div>
+          </div>
+        </Surface>
+      ) : (
+        <Surface className="relative overflow-hidden border-status-danger/35 p-5">
+          <span aria-hidden="true" className="absolute inset-x-0 top-0 h-[3px] bg-status-danger" />
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div>
+              <h3 className="flex items-center gap-2 font-display text-base font-semibold text-sage-900">
+                <AlertTriangle className="h-4 w-4 text-status-danger" aria-hidden="true" />
+                {t('systemData.resetTitle')}
+              </h3>
+              <p className="mt-1 text-xs text-sage-800">{t('systemData.resetBody')}</p>
+            </div>
+            {!confirmOpen && (
               <Button
                 variant="secondary"
                 size="sm"
-                disabled={resetting}
-                onClick={() => setConfirmOpen(false)}
+                icon={<RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />}
+                onClick={() => setConfirmOpen(true)}
               >
-                {t('systemData.cancelBtn')}
+                {t('systemData.resetBtn')}
               </Button>
-            </div>
+            )}
           </div>
-        )}
-      </Surface>
+
+          {confirmOpen && (
+            <div className="mt-4 rounded-lg border border-status-danger/30 bg-status-danger/8 p-4">
+              <p className="text-xs font-semibold text-status-danger">
+                {t('systemData.confirmTitle')}
+              </p>
+              <p className="mt-1 text-xs text-sage-800">{t('systemData.confirmBody')}</p>
+              <label className="mt-3 flex cursor-pointer items-center gap-2 text-xs text-sage-900">
+                <input
+                  type="checkbox"
+                  checked={clearFilesToo}
+                  onChange={(e) => setClearFilesToo(e.target.checked)}
+                  className="h-4 w-4 rounded border-status-danger/45 accent-brand-green focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-green/30"
+                />
+                {t('systemData.confirmIdb')}
+              </label>
+              <div className="mt-4 flex flex-wrap items-center gap-2">
+                <Button
+                  variant="danger"
+                  size="sm"
+                  disabled={resetting}
+                  onClick={() => void handleConfirmReset()}
+                >
+                  {resetting ? t('systemData.resettingBtn') : t('systemData.confirmBtn')}
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={resetting}
+                  onClick={() => setConfirmOpen(false)}
+                >
+                  {t('systemData.cancelBtn')}
+                </Button>
+              </div>
+            </div>
+          )}
+        </Surface>
+      )}
     </div>
   );
 }

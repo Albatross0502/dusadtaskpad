@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createDemoDataset } from '../data/demoDataset';
 import {
   APPROVAL_ACTION_LABELS,
+  applyBulkApprovalDecision,
   applyRejectIncompleteTransition,
   applyReopenRejectedTransition,
   canRejectOrCloseIncomplete,
@@ -14,6 +15,7 @@ import {
   getApprovalTasksForRoute,
   getPendingWaitInfo,
   getStageProgressSummary,
+  getTaskBulkEligibility,
   isAwaitingApproval,
   parseApprovalTimestampMs,
 } from './approvals';
@@ -329,4 +331,98 @@ test('applyReopenRejectedTransition clears archived metadata and completedAt whi
   assert.equal(updated.archiveReason, undefined);
   assert.equal(updated.closureHistory?.length, 1);
 });
+
+test('applyBulkApprovalDecision approves eligible tasks, skips ineligible ones, and requires return reason', () => {
+  const ds = createDemoDataset(new Date(TODAY));
+  const pending = getApprovalTasksForRoute(ds.tasks, 'approvals-pending', 'director', 'emp-001');
+  assert.ok(pending.length >= 2);
+  const firstId = pending[0].id;
+  const secondId = pending[1].id;
+  const assignedTask = ds.tasks.find((t) => t.status === 'Assigned')!;
+
+  // Mark one task with an open subtask so it is skipped during bulk approve
+  const preparedDs = {
+    ...ds,
+    tasks: ds.tasks.map((t) =>
+      t.id === secondId
+        ? {
+            ...t,
+            subtasks: [{ id: 'sub-1', title: 'Verify backup copy', completed: false }],
+          }
+        : t
+    ),
+  };
+
+  const eligibilityBad = getTaskBulkEligibility(
+    assignedTask,
+    preparedDs.tasks,
+    'approve',
+    'director',
+    'emp-001'
+  );
+  assert.equal(eligibilityBad.eligible, false);
+  assert.equal(eligibilityBad.reason, 'permission_denied');
+
+  const eligibilitySub = getTaskBulkEligibility(
+    preparedDs.tasks.find((t) => t.id === secondId)!,
+    preparedDs.tasks,
+    'approve',
+    'director',
+    'emp-001'
+  );
+  assert.equal(eligibilitySub.eligible, false);
+  assert.equal(eligibilitySub.reason, 'open_subtasks');
+
+  // Bulk approve approves eligible task and skips blocked/ineligible ones
+  const bulkApprove = applyBulkApprovalDecision(preparedDs, {
+    taskIds: [firstId, secondId, assignedTask.id],
+    action: 'approve',
+    note: 'Verified in batch review',
+    actorId: 'emp-001',
+    actorName: 'Rajesh Sharma (Demo)',
+    actorRole: 'director',
+    todayIso: TODAY,
+    timestamp: `${TODAY} 12:00`,
+    allowMultiLevelApproval: false,
+  });
+  assert.equal(bulkApprove.ok, true);
+  assert.deepEqual(bulkApprove.succeededIds, [firstId]);
+  assert.equal(bulkApprove.skipped.length, 2);
+  assert.equal(bulkApprove.dataset.tasks.find((t) => t.id === firstId)?.verifiedApproved, true);
+  assert.equal(bulkApprove.dataset.tasks.find((t) => t.id === secondId)?.verifiedApproved, false);
+
+  // Bulk return enforces reason when requireReturnReason is true
+  const missingReason = applyBulkApprovalDecision(ds, {
+    taskIds: [firstId],
+    action: 'return',
+    note: '   ',
+    actorId: 'emp-001',
+    actorName: 'Rajesh Sharma (Demo)',
+    actorRole: 'director',
+    todayIso: TODAY,
+    timestamp: `${TODAY} 12:05`,
+    requireReturnReason: true,
+  });
+  assert.equal(missingReason.ok, false);
+
+  const bulkReturn = applyBulkApprovalDecision(ds, {
+    taskIds: [firstId, secondId],
+    action: 'return',
+    note: 'Please attach signed copy',
+    actorId: 'emp-001',
+    actorName: 'Rajesh Sharma (Demo)',
+    actorRole: 'director',
+    todayIso: TODAY,
+    timestamp: `${TODAY} 12:10`,
+    requireReturnReason: true,
+  });
+  assert.equal(bulkReturn.ok, true);
+  assert.equal(bulkReturn.succeededIds.length, 2);
+  assert.ok(
+    bulkReturn.succeededIds.every(
+      (id) => bulkReturn.dataset.tasks.find((t) => t.id === id)?.status === 'Changes Requested'
+    )
+  );
+});
+
 

@@ -47,7 +47,7 @@ export function QuickCreateModal({
     [dataset.departments]
   );
   const activeEmployees = useMemo(
-    () => dataset.employees.filter((e) => e.active),
+    () => dataset.employees.filter((e) => e.active && !e.archived),
     [dataset.employees]
   );
 

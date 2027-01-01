@@ -3,6 +3,7 @@ import express, { type Request, type Response } from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createCompanyAuthRouter } from './src/server/companyAuthRoutes.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
@@ -10,7 +11,12 @@ const HOST = '0.0.0.0';
 
 async function createApp() {
   const app = express();
+  app.set('trust proxy', 1);
   app.use(express.json({ limit: '1mb' }));
+  app.use('/api', createCompanyAuthRouter());
+  app.use('/api', (_req: Request, res: Response) => {
+    res.status(404).json({ ok: false, message: 'API route not found.' });
+  });
 
   if (process.env.NODE_ENV === 'production') {
     const distDir = path.resolve(__dirname, 'dist');

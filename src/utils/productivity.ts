@@ -22,6 +22,8 @@ import type {
   NavSubItemConfig,
   NotificationRecord,
   SavedTaskViewRecord,
+  TaskChecklistHistoryAction,
+  TaskChecklistHistoryEvent,
   TaskDraftRecord,
   TaskExtensionRequest,
   TaskHandoverRecord,
@@ -29,7 +31,9 @@ import type {
   TaskRecord,
   TaskStatus,
   TaskSubtaskRecord,
+  UserRole,
 } from '../types/domain';
+import type { PermissionMatrix } from './admin';
 import { isTaskOverdue, isValidIsoDate } from './dashboard';
 import { isClosedIncompleteTask } from './foundationSchema';
 import { searchNavigation } from './navigation';
@@ -245,21 +249,142 @@ export function canCompleteTaskWithSubtasks(task: Pick<TaskRecord, 'subtasks'>):
   };
 }
 
+export function canModifyTaskChecklist(
+  task: Pick<
+    TaskRecord,
+    'status' | 'verifiedApproved' | 'closedIncomplete' | 'closureStatus' | 'creatorId' | 'assigneeId' | 'additionalAssigneeIds' | 'reviewerId'
+  >,
+  role: UserRole,
+  actorId: string | undefined,
+  permissionMatrix?: PermissionMatrix
+): boolean {
+  const isLocked =
+    (task.status === 'Completed' && task.verifiedApproved) || isClosedIncompleteTask(task as TaskRecord);
+  if (isLocked) return false;
+  if (role === 'director' || role === 'super_admin') return true;
+  if (permissionMatrix?.[role]?.edit_any_task) return true;
+  if (!actorId) return false;
+  if (
+    task.assigneeId === actorId ||
+    task.additionalAssigneeIds.includes(actorId) ||
+    task.creatorId === actorId ||
+    task.reviewerId === actorId
+  ) {
+    return true;
+  }
+  return role === 'department_manager' || role === 'team_leader';
+}
+
+function makeChecklistHistoryEvent(
+  itemId: string,
+  itemTitle: string,
+  action: TaskChecklistHistoryAction,
+  actor: { id: string; name: string },
+  timestamp: string,
+  detail?: string
+): TaskChecklistHistoryEvent {
+  return {
+    id: `CHK-${Date.now()}-${Math.floor(Math.random() * 10000)}`,
+    itemId,
+    itemTitle,
+    action,
+    detail,
+    actorId: actor.id,
+    actorName: actor.name,
+    timestamp,
+  };
+}
+
 export function addSubtask(
   task: TaskRecord,
   title: string,
-  nowIso: string
+  nowIso: string,
+  options?: { description?: string; actor?: { id: string; name: string } }
 ): TaskRecord {
   const trimmed = title.trim();
   if (!trimmed) return task;
+  const cleanDescription = options?.description?.trim() || undefined;
+  const actor = options?.actor;
+  const nextId = `sub-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
   const nextItem: TaskSubtaskRecord = {
-    id: `sub-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+    id: nextId,
     title: trimmed,
+    description: cleanDescription,
     completed: false,
+    createdAt: nowIso,
+    createdById: actor?.id,
+    createdByName: actor?.name,
   };
+  const nextHistory = actor
+    ? [
+        makeChecklistHistoryEvent(
+          nextId,
+          trimmed,
+          'created',
+          actor,
+          nowIso,
+          cleanDescription ? `Added with note: ${cleanDescription}` : undefined
+        ),
+        ...(task.checklistHistory ?? []),
+      ]
+    : task.checklistHistory;
   return {
     ...task,
     subtasks: [...(task.subtasks ?? []), nextItem],
+    checklistHistory: nextHistory,
+    updatedAt: nowIso,
+  };
+}
+
+export function updateSubtask(
+  task: TaskRecord,
+  subtaskId: string,
+  title: string,
+  description: string | undefined,
+  actor: { id: string; name: string },
+  nowIso: string
+): TaskRecord {
+  const cleanTitle = title.trim();
+  if (!cleanTitle) return task;
+  const cleanDescription = description?.trim() || undefined;
+  const existing = (task.subtasks ?? []).find((s) => s.id === subtaskId);
+  if (!existing) return task;
+  const titleChanged = existing.title !== cleanTitle;
+  const descChanged = (existing.description ?? undefined) !== cleanDescription;
+  if (!titleChanged && !descChanged) return task;
+
+  const detailParts: string[] = [];
+  if (titleChanged) detailParts.push(`"${existing.title}" → "${cleanTitle}"`);
+  if (descChanged) {
+    detailParts.push(
+      cleanDescription ? `Description updated` : `Description cleared`
+    );
+  }
+
+  return {
+    ...task,
+    subtasks: (task.subtasks ?? []).map((item) =>
+      item.id === subtaskId
+        ? {
+            ...item,
+            title: cleanTitle,
+            description: cleanDescription,
+            updatedAt: nowIso,
+            updatedByName: actor.name,
+          }
+        : item
+    ),
+    checklistHistory: [
+      makeChecklistHistoryEvent(
+        subtaskId,
+        cleanTitle,
+        'updated',
+        actor,
+        nowIso,
+        detailParts.join(' · ')
+      ),
+      ...(task.checklistHistory ?? []),
+    ],
     updatedAt: nowIso,
   };
 }
@@ -270,9 +395,11 @@ export function toggleSubtask(
   actor: { id: string; name: string },
   nowIso: string
 ): TaskRecord {
+  const target = (task.subtasks ?? []).find((item) => item.id === subtaskId);
+  if (!target) return task;
+  const nextDone = !target.completed;
   const subtasks = (task.subtasks ?? []).map((item) => {
     if (item.id !== subtaskId) return item;
-    const nextDone = !item.completed;
     return {
       ...item,
       completed: nextDone,
@@ -281,17 +408,51 @@ export function toggleSubtask(
       completedByName: nextDone ? actor.name : undefined,
     };
   });
-  return { ...task, subtasks, updatedAt: nowIso };
+  return {
+    ...task,
+    subtasks,
+    checklistHistory: [
+      makeChecklistHistoryEvent(
+        subtaskId,
+        target.title,
+        nextDone ? 'completed' : 'reopened',
+        actor,
+        nowIso,
+        nextDone
+          ? `Marked complete by ${actor.name}`
+          : `Reopened by ${actor.name}`
+      ),
+      ...(task.checklistHistory ?? []),
+    ],
+    updatedAt: nowIso,
+  };
 }
 
 export function removeSubtask(
   task: TaskRecord,
   subtaskId: string,
-  nowIso: string
+  nowIso: string,
+  actor?: { id: string; name: string }
 ): TaskRecord {
+  const target = (task.subtasks ?? []).find((item) => item.id === subtaskId);
+  if (!target) return task;
+  const nextHistory = actor
+    ? [
+        makeChecklistHistoryEvent(
+          subtaskId,
+          target.title,
+          'removed',
+          actor,
+          nowIso,
+          target.completed ? 'Removed after completion' : 'Removed while pending'
+        ),
+        ...(task.checklistHistory ?? []),
+      ]
+    : task.checklistHistory;
   return {
     ...task,
     subtasks: (task.subtasks ?? []).filter((item) => item.id !== subtaskId),
+    checklistHistory: nextHistory,
     updatedAt: nowIso,
   };
 }

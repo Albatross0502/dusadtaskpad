@@ -65,11 +65,12 @@ test('sample CSV parses, maps, validates, and imports cleanly', () => {
   assert.equal(updated.activities[0].action, 'Employees Imported');
 });
 
-test('validates duplicates, missing fields, and normalizes legacy Packaing department', () => {
+test('validates duplicates, missing fields, and refuses silent rewrite of Packaing department', () => {
   const ds = createDemoDataset(new Date(TODAY));
   const csv = [
     'Name,Email,Phone,Department,Role,Code',
-    'Valid Person,valid.person@dusad.com,9829000999,Packaing,Employee,',
+    'Valid Person,valid.person@dusad.com,9829000999,Packaging,Employee,',
+    'Legacy Spelling,legacy.person@dusad.com,9829000995,Packaing,Employee,EMP-905',
     'Duplicate Email,valid.person@dusad.com,9829000998,Quality,Employee,EMP-902',
     ',missing.name@dusad.com,9829000997,Quality,Employee,EMP-903',
     'Bad Dept,bad.dept@dusad.com,9829000996,NoSuchDept,Employee,EMP-904',
@@ -84,8 +85,48 @@ test('validates duplicates, missing fields, and normalizes legacy Packaing depar
   });
 
   assert.equal(result.validEmployees.length, 1);
-  assert.equal(result.errorCount, 3);
+  assert.equal(result.errorCount, 4);
   assert.ok(result.validEmployees[0].employeeCode.startsWith('EMP-'));
   const dept = ds.departments.find((d) => d.id === result.validEmployees[0].departmentId);
   assert.equal(dept?.name, 'Packaging');
+});
+
+test('bulk employee import allows missing or blank optional contact emails without collisions', () => {
+  const ds = createDemoDataset(new Date(TODAY));
+  const csvNoEmailCol = [
+    'Employee Code,Full Name,Phone Number,Department,Role',
+    'DUSAD-501,No Email One,9829000501,Packaging,Employee',
+    'DUSAD-502,No Email Two,9829000502,Quality,Employee',
+  ].join('\n');
+
+  const parsedNoCol = parseEmployeeCsvText(csvNoEmailCol);
+  const mapNoCol = autoMapEmployeeColumns(parsedNoCol.headers);
+  assert.equal(mapNoCol.email, null);
+  const resNoCol = validateAndBuildEmployeeImportRows({
+    rows: parsedNoCol.rows,
+    mapping: mapNoCol,
+    dataset: ds,
+  });
+  assert.equal(resNoCol.errorCount, 0);
+  assert.equal(resNoCol.validEmployees.length, 2);
+  assert.equal(resNoCol.validEmployees[0].email, '');
+  assert.equal(resNoCol.validEmployees[1].email, '');
+
+  const csvMixedEmails = [
+    'Code,Full Name,Contact Email (Optional),Phone Number,Department,Role',
+    'DUSAD-503,Blank Row A,,9829000503,Packaging,Employee',
+    'DUSAD-504,Blank Row B,,9829000504,Packaging,Employee',
+    'DUSAD-505,Bad Email,not-an-email,9829000505,Packaging,Employee',
+  ].join('\n');
+
+  const parsedMixed = parseEmployeeCsvText(csvMixedEmails);
+  const mapMixed = autoMapEmployeeColumns(parsedMixed.headers);
+  const resMixed = validateAndBuildEmployeeImportRows({
+    rows: parsedMixed.rows,
+    mapping: mapMixed,
+    dataset: { ...ds, employees: [...ds.employees, ...resNoCol.validEmployees] },
+  });
+  assert.equal(resMixed.validEmployees.length, 2);
+  assert.equal(resMixed.errorCount, 1);
+  assert.match(resMixed.rows[2].errors.join(' '), /Invalid email/i);
 });

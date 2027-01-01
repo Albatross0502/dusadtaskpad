@@ -7,11 +7,14 @@ import type {
   RecurrenceFrequency,
   TaskAttachmentMeta,
   TaskCategory,
+  TaskChecklistDraftItem,
+  TaskChecklistHistoryEvent,
   TaskFieldChange,
   TaskFieldChangeEvent,
   TaskPriority,
   TaskRecord,
   TaskStatus,
+  TaskSubtaskRecord,
   UserRole,
 } from '../types/domain';
 import type { PermissionMatrix } from './admin';
@@ -42,6 +45,7 @@ export interface TaskFormInput {
   attachmentMeta: TaskAttachmentMeta | null;
   notes: string;
   dependsOnTaskIds?: string[];
+  checklistItems?: TaskChecklistDraftItem[];
 }
 
 export interface TaskFormErrors {
@@ -82,7 +86,11 @@ export const APPROVAL_CHAIN_OPTIONS = [
   'Director',
 ];
 
-export function validateTaskForm(input: TaskFormInput): TaskFormErrors {
+export function validateTaskForm(
+  input: TaskFormInput,
+  employees?: EmployeeRecord[],
+  options?: { isEditing?: boolean; existingAssigneeIds?: string[] }
+): TaskFormErrors {
   const errors: TaskFormErrors = {};
   const title = input.title.trim();
 
@@ -125,6 +133,18 @@ export function validateTaskForm(input: TaskFormInput): TaskFormErrors {
 
   if (!input.assigneeId) {
     errors.assigneeId = 'Select a primary assignee.';
+  } else if (employees && employees.length > 0) {
+    const existingSet = new Set(options?.existingAssigneeIds ?? []);
+    const primary = employees.find((e) => e.id === input.assigneeId);
+    if (primary?.archived && !(options?.isEditing && existingSet.has(primary.id))) {
+      errors.assigneeId = `${primary.name} is archived and cannot receive new task assignments. Restore the employee first.`;
+    }
+    const archivedExtra = input.additionalAssigneeIds
+      .map((id) => employees.find((e) => e.id === id))
+      .find((e) => e?.archived && !(options?.isEditing && existingSet.has(e.id)));
+    if (archivedExtra && !errors.assigneeId) {
+      errors.assigneeId = `${archivedExtra.name} is archived and cannot receive new task assignments. Restore the employee first.`;
+    }
   }
 
   if (!input.reviewerId) {
@@ -158,12 +178,47 @@ export const DEFAULT_MULTI_ASSIGNEE_MODEL: AssignmentModel = 'shared';
 export function createTasksFromForm(
   input: TaskFormInput,
   creatorId: string,
-  existingTasks: TaskRecord[]
+  existingTasks: TaskRecord[],
+  options?: { actorName?: string; createdAt?: string }
 ): TaskRecord[] {
   const nextStart = generateNextTaskNumber(existingTasks);
   const cleanedAdditional = Array.from(
     new Set(input.additionalAssigneeIds.filter((id) => id && id !== input.assigneeId))
   );
+  const cleanChecklistDrafts = (input.checklistItems ?? [])
+    .map((item) => ({
+      title: item.title.trim(),
+      description: item.description?.trim() || undefined,
+    }))
+    .filter((item) => item.title.length > 0);
+
+  const buildChecklistForTask = (
+    taskId: string
+  ): { subtasks?: TaskSubtaskRecord[]; checklistHistory?: TaskChecklistHistoryEvent[] } => {
+    if (cleanChecklistDrafts.length === 0) return {};
+    const stamp = options?.createdAt ?? new Date().toISOString().slice(0, 16).replace('T', ' ');
+    const actorName = options?.actorName ?? 'Task Creator';
+    const subtasks: TaskSubtaskRecord[] = cleanChecklistDrafts.map((item, idx) => ({
+      id: `sub-${taskId}-${idx + 1}-${Date.now()}`,
+      title: item.title,
+      description: item.description,
+      completed: false,
+      createdAt: stamp,
+      createdById: creatorId,
+      createdByName: actorName,
+    }));
+    const checklistHistory: TaskChecklistHistoryEvent[] = subtasks.map((sub, idx) => ({
+      id: `CHK-${taskId}-${idx + 1}-${Date.now()}`,
+      itemId: sub.id,
+      itemTitle: sub.title,
+      action: 'created',
+      detail: sub.description ? `Created with task: ${sub.description}` : 'Created with task',
+      actorId: creatorId,
+      actorName,
+      timestamp: stamp,
+    }));
+    return { subtasks, checklistHistory };
+  };
 
   const sharedBase = {
     title: input.title.trim(),
@@ -193,19 +248,25 @@ export function createTasksFromForm(
 
   if (input.assignmentModel === 'individual' && cleanedAdditional.length > 0) {
     const allTargets = [input.assigneeId, ...cleanedAdditional];
-    return allTargets.map((targetId, index) => ({
-      ...sharedBase,
-      id: `TSK-${nextStart + index}`,
-      assignmentModel: 'individual',
-      assigneeId: targetId,
-      additionalAssigneeIds: [],
-    }));
+    return allTargets.map((targetId, index) => {
+      const taskId = `TSK-${nextStart + index}`;
+      return {
+        ...sharedBase,
+        ...buildChecklistForTask(taskId),
+        id: taskId,
+        assignmentModel: 'individual',
+        assigneeId: targetId,
+        additionalAssigneeIds: [],
+      };
+    });
   }
 
+  const taskId = `TSK-${nextStart}`;
   return [
     {
       ...sharedBase,
-      id: `TSK-${nextStart}`,
+      ...buildChecklistForTask(taskId),
+      id: taskId,
       assignmentModel:
         input.assignmentModel === 'shared' && cleanedAdditional.length > 0
           ? 'shared'
@@ -255,6 +316,9 @@ export function applyTaskUpdate(
       input.dependsOnTaskIds !== undefined
         ? Array.from(new Set(input.dependsOnTaskIds.filter((id) => id !== existing.id)))
         : existing.dependsOnTaskIds,
+    // Keep existing completion flags, timestamps, actor metadata & history untouched
+    subtasks: existing.subtasks,
+    checklistHistory: existing.checklistHistory,
   };
 }
 
@@ -309,6 +373,11 @@ export function buildTaskFormInput(task: TaskRecord): TaskFormInput {
     attachmentMeta: task.attachmentMeta ? { ...task.attachmentMeta } : null,
     notes: task.notes ?? '',
     dependsOnTaskIds: task.dependsOnTaskIds ? [...task.dependsOnTaskIds] : [],
+    checklistItems: (task.subtasks ?? []).map((sub) => ({
+      id: sub.id,
+      title: sub.title,
+      description: sub.description,
+    })),
   };
 }
 
@@ -332,6 +401,19 @@ function sameAttachmentMeta(
     return false;
   }
   return a.name === b.name && a.sizeBytes === b.sizeBytes && a.mimeType === b.mimeType;
+}
+
+function sameChecklistDrafts(
+  a: TaskChecklistDraftItem[],
+  b: TaskChecklistDraftItem[]
+): boolean {
+  if (a.length !== b.length) return false;
+  return a.every(
+    (item, idx) =>
+      item.id === b[idx].id &&
+      item.title.trim() === b[idx].title.trim() &&
+      (item.description ?? '').trim() === (b[idx].description ?? '').trim()
+  );
 }
 
 export function isTaskFormDirty(
@@ -358,7 +440,8 @@ export function isTaskFormDirty(
     initial.requiredEvidence !== current.requiredEvidence ||
     !sameAttachmentMeta(initial.attachmentMeta, current.attachmentMeta) ||
     initial.notes.trim() !== current.notes.trim() ||
-    !sameStringList(initial.dependsOnTaskIds ?? [], current.dependsOnTaskIds ?? [])
+    !sameStringList(initial.dependsOnTaskIds ?? [], current.dependsOnTaskIds ?? []) ||
+    !sameChecklistDrafts(initial.checklistItems ?? [], current.checklistItems ?? [])
   );
 }
 
@@ -818,6 +901,9 @@ export function normalizeDataset(raw: unknown): DemoDataset | null {
       : [],
     linkedDocuments: Array.isArray(parsed.linkedDocuments)
       ? (parsed.linkedDocuments.filter(isPlainRecord) as unknown as DemoDataset['linkedDocuments'])
+      : undefined,
+    importAuditHistory: Array.isArray(parsed.importAuditHistory)
+      ? (parsed.importAuditHistory.filter(isPlainRecord) as unknown as DemoDataset['importAuditHistory'])
       : undefined,
   };
 }

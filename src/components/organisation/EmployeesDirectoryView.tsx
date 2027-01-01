@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
+  Archive,
+  ArchiveRestore,
   Eye,
   Mail,
   Pencil,
@@ -31,6 +33,7 @@ import {
 import { Button } from '../ui/Button';
 import { SelectInput, TextInput } from '../ui/FormField';
 import { useEscapeKey } from '../ui/Modal';
+import { RowActionsMenu, type RowActionItem } from '../ui/RowActionsMenu';
 import { EmptyState, Surface } from '../ui/StateDisplay';
 import { EmployeeImportModal } from './EmployeeImportModal';
 
@@ -44,6 +47,8 @@ interface EmployeesDirectoryViewProps {
   onSaveEmployee: (input: EmployeeFormInput, editingId?: string | null) => boolean;
   onImportEmployees?: (employees: EmployeeRecord[]) => void;
   onToggleEmployeeActive: (employeeId: string) => void;
+  onArchiveEmployee?: (employeeId: string, reason?: string) => boolean;
+  onRestoreEmployee?: (employeeId: string) => boolean;
   onNavigateHierarchy: () => void;
 }
 
@@ -109,6 +114,8 @@ export function EmployeesDirectoryView({
   onSaveEmployee,
   onImportEmployees,
   onToggleEmployeeActive,
+  onArchiveEmployee,
+  onRestoreEmployee,
   onNavigateHierarchy,
 }: EmployeesDirectoryViewProps) {
   const canEdit = canManage ?? canManageOrganisation(currentRole);
@@ -116,7 +123,7 @@ export function EmployeesDirectoryView({
   const [query, setQuery] = useState('');
   const [departmentFilter, setDepartmentFilter] = useState(initialDepartmentFilter);
   const [roleFilter, setRoleFilter] = useState<'All' | UserRole>('All');
-  const [statusFilter, setStatusFilter] = useState<'All' | 'Active' | 'Inactive'>('All');
+  const [statusFilter, setStatusFilter] = useState<'All' | 'Active' | 'Inactive' | 'Archived'>('All');
 
   const [selectedProfile, setSelectedProfile] = useState<EmployeeRecord | null>(null);
   const [formOpen, setFormOpen] = useState(false);
@@ -125,12 +132,24 @@ export function EmployeesDirectoryView({
   const [form, setForm] = useState<EmployeeFormInput>(() => makeInitialForm(dataset));
   const [errors, setErrors] = useState<EmployeeFormErrors>({});
   const [pendingToggle, setPendingToggle] = useState<EmployeeRecord | null>(null);
+  const [pendingArchive, setPendingArchive] = useState<EmployeeRecord | null>(null);
+  const [archiveReason, setArchiveReason] = useState('');
+  const [pendingRestore, setPendingRestore] = useState<EmployeeRecord | null>(null);
 
-  useEscapeKey(Boolean(selectedProfile) || formOpen || Boolean(pendingToggle), () => {
-    setSelectedProfile(null);
-    setFormOpen(false);
-    setPendingToggle(null);
-  });
+  useEscapeKey(
+    Boolean(selectedProfile) ||
+      formOpen ||
+      Boolean(pendingToggle) ||
+      Boolean(pendingArchive) ||
+      Boolean(pendingRestore),
+    () => {
+      setSelectedProfile(null);
+      setFormOpen(false);
+      setPendingToggle(null);
+      setPendingArchive(null);
+      setPendingRestore(null);
+    }
+  );
 
   useEffect(() => {
     setDepartmentFilter(initialDepartmentFilter);
@@ -141,6 +160,8 @@ export function EmployeesDirectoryView({
       setFormOpen(false);
       setEditing(null);
       setPendingToggle(null);
+      setPendingArchive(null);
+      setPendingRestore(null);
     }
   }, [canEdit]);
 
@@ -154,17 +175,19 @@ export function EmployeesDirectoryView({
   );
 
   const summary = useMemo(() => {
-    const active = dataset.employees.filter((e) => e.active).length;
-    const inactive = dataset.employees.length - active;
+    const archived = dataset.employees.filter((e) => e.archived).length;
+    const active = dataset.employees.filter((e) => e.active && !e.archived).length;
+    const inactive = dataset.employees.filter((e) => !e.active && !e.archived).length;
     const leads = dataset.employees.filter(
       (e) =>
         e.active &&
+        !e.archived &&
         (e.role === 'director' ||
           e.role === 'department_manager' ||
           e.role === 'team_leader' ||
           e.role === 'reviewer')
     ).length;
-    return { total: dataset.employees.length, active, inactive, leads };
+    return { total: dataset.employees.length, active, inactive, archived, leads };
   }, [dataset.employees]);
 
   const effectiveDepartmentFilter =
@@ -181,10 +204,13 @@ export function EmployeesDirectoryView({
       if (roleFilter !== 'All' && emp.role !== roleFilter) {
         return false;
       }
-      if (statusFilter === 'Active' && !emp.active) {
+      if (statusFilter === 'Active' && (!emp.active || emp.archived)) {
         return false;
       }
-      if (statusFilter === 'Inactive' && emp.active) {
+      if (statusFilter === 'Inactive' && (emp.active || emp.archived)) {
+        return false;
+      }
+      if (statusFilter === 'Archived' && !emp.archived) {
         return false;
       }
       if (!needle) {
@@ -310,7 +336,7 @@ export function EmployeesDirectoryView({
       </div>
 
       {/* Compact Metrics Strip */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         <Surface className="relative overflow-hidden p-4">
           <span aria-hidden="true" className="absolute inset-x-0 top-0 h-[3px] bg-sage-500" />
           <p className="text-xs font-medium text-sage-700">Total Employees</p>
@@ -330,6 +356,16 @@ export function EmployeesDirectoryView({
           <p className="text-xs font-medium text-sage-700">Inactive</p>
           <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-sage-800">
             {summary.inactive}
+          </p>
+        </Surface>
+        <Surface className="relative overflow-hidden p-4">
+          <span aria-hidden="true" className="absolute inset-x-0 top-0 h-[3px] bg-status-warning" />
+          <p className="text-xs font-medium text-sage-700">Archived</p>
+          <p
+            data-testid="emp-kpi-archived"
+            className="mt-1 font-display text-2xl font-semibold tabular-nums text-[#9E470A]"
+          >
+            {summary.archived}
           </p>
         </Surface>
         <Surface className="relative overflow-hidden p-4">
@@ -406,13 +442,15 @@ export function EmployeesDirectoryView({
           </label>
           <select
             id="emp-status-filter"
+            data-testid="emp-status-filter"
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as 'All' | 'Active' | 'Inactive')}
+            onChange={(e) => setStatusFilter(e.target.value as 'All' | 'Active' | 'Inactive' | 'Archived')}
             className="min-h-10 w-full rounded-lg border border-sage-500 bg-white px-3 text-sm text-sage-900 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
           >
             <option value="All">All Statuses</option>
             <option value="Active">Active Only</option>
             <option value="Inactive">Inactive Only</option>
+            <option value="Archived">Archived Only</option>
           </select>
         </div>
 
@@ -506,55 +544,79 @@ export function EmployeesDirectoryView({
                         <td className="whitespace-nowrap px-3 py-3 text-xs font-medium">
                           <span
                             className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
-                              emp.active
+                              emp.archived
+                                ? 'bg-dusad-warm-100 text-[#9E470A]'
+                                : emp.active
                                 ? 'bg-dusad-green-100/80 text-dusad-green-700'
                                 : 'bg-sage-300/70 text-sage-700'
                             }`}
                           >
-                            {emp.active ? 'Active' : 'Inactive'}
+                            {emp.archived ? 'Archived' : emp.active ? 'Active' : 'Inactive'}
                           </span>
                         </td>
                         <td className="whitespace-nowrap pl-2 pr-4 py-3 text-right">
-                          <div className="inline-flex items-center gap-1">
-                            <button
-                              type="button"
-                              aria-label={`View profile for ${emp.name}`}
-                              onClick={() => setSelectedProfile(emp)}
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-sage-700 hover:bg-sage-300/70 hover:text-sage-900"
-                            >
-                              <Eye className="h-4 w-4" aria-hidden="true" />
-                            </button>
-                            {canEdit && (
-                              <>
-                                <button
-                                  type="button"
-                                  aria-label={`Edit ${emp.name}`}
-                                  onClick={() => openEdit(emp)}
-                                  className="inline-flex h-8 w-8 items-center justify-center rounded-md text-sage-700 hover:bg-sage-300/70 hover:text-sage-900"
-                                >
-                                  <Pencil className="h-4 w-4" aria-hidden="true" />
-                                </button>
-                                <button
-                                  type="button"
-                                  aria-label={
-                                    emp.active ? `Deactivate ${emp.name}` : `Reactivate ${emp.name}`
-                                  }
-                                  onClick={() => setPendingToggle(emp)}
-                                  className={`inline-flex h-8 w-8 items-center justify-center rounded-md ${
-                                    emp.active
-                                      ? 'text-sage-700 hover:bg-status-danger/8 hover:text-status-danger'
-                                      : 'text-sage-700 hover:bg-dusad-green-100/80 hover:text-dusad-green-700'
-                                  }`}
-                                >
-                                  {emp.active ? (
-                                    <UserX className="h-4 w-4" aria-hidden="true" />
+                          {(() => {
+                            const items: RowActionItem[] = [
+                              {
+                                key: 'view',
+                                label: 'View Profile',
+                                icon: <Eye className="h-3.5 w-3.5" aria-hidden="true" />,
+                                onSelect: () => setSelectedProfile(emp),
+                              },
+                            ];
+                            if (canEdit) {
+                              items.push({
+                                key: 'edit',
+                                label: 'Edit Employee',
+                                icon: <Pencil className="h-3.5 w-3.5" aria-hidden="true" />,
+                                onSelect: () => openEdit(emp),
+                              });
+                              if (!emp.archived) {
+                                items.push({
+                                  key: 'toggle',
+                                  label: emp.active ? 'Deactivate' : 'Reactivate',
+                                  icon: emp.active ? (
+                                    <UserX className="h-3.5 w-3.5" aria-hidden="true" />
                                   ) : (
-                                    <UserCheck className="h-4 w-4" aria-hidden="true" />
-                                  )}
-                                </button>
-                              </>
-                            )}
-                          </div>
+                                    <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                                  ),
+                                  tone: emp.active ? 'danger' : 'success',
+                                  dividerBefore: true,
+                                  onSelect: () => setPendingToggle(emp),
+                                });
+                              }
+                              if (emp.archived && onRestoreEmployee) {
+                                items.push({
+                                  key: 'restore',
+                                  label: 'Restore Employee',
+                                  icon: <ArchiveRestore className="h-3.5 w-3.5" aria-hidden="true" />,
+                                  tone: 'success',
+                                  dividerBefore: true,
+                                  testId: `emp-restore-btn-${emp.id}`,
+                                  onSelect: () => setPendingRestore(emp),
+                                });
+                              } else if (!emp.archived && onArchiveEmployee) {
+                                items.push({
+                                  key: 'archive',
+                                  label: 'Archive Employee',
+                                  icon: <Archive className="h-3.5 w-3.5" aria-hidden="true" />,
+                                  tone: 'warning',
+                                  testId: `emp-archive-btn-${emp.id}`,
+                                  onSelect: () => {
+                                    setArchiveReason('');
+                                    setPendingArchive(emp);
+                                  },
+                                });
+                              }
+                            }
+                            return (
+                              <RowActionsMenu
+                                ariaLabel={`Actions for ${emp.name}`}
+                                triggerTestId={`emp-actions-menu-${emp.id}`}
+                                items={items}
+                              />
+                            );
+                          })()}
                         </td>
                       </tr>
                     );
@@ -586,12 +648,14 @@ export function EmployeesDirectoryView({
                       </div>
                       <span
                         className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
-                          emp.active
+                          emp.archived
+                            ? 'bg-dusad-warm-100 text-[#9E470A]'
+                            : emp.active
                             ? 'bg-dusad-green-100/80 text-dusad-green-700'
                             : 'bg-sage-300/70 text-sage-700'
                         }`}
                       >
-                        {emp.active ? 'Active' : 'Inactive'}
+                        {emp.archived ? 'Archived' : emp.active ? 'Active' : 'Inactive'}
                       </span>
                     </div>
                     <p className="mt-2 text-xs text-sage-800">
@@ -599,34 +663,69 @@ export function EmployeesDirectoryView({
                       {emp.subDepartment ? ` / ${emp.subDepartment}` : ''} · Manager:{' '}
                       {manager ? manager.name : 'Top-Level'}
                     </p>
-                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <div className="mt-3 flex items-center justify-between gap-2">
                       <Button
                         variant="secondary"
                         size="sm"
                         icon={<Eye className="h-3.5 w-3.5" aria-hidden="true" />}
                         onClick={() => setSelectedProfile(emp)}
                       >
-                        View
+                        View Profile
                       </Button>
                       {canEdit && (
-                        <>
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            icon={<Pencil className="h-3.5 w-3.5" aria-hidden="true" />}
-                            onClick={() => openEdit(emp)}
-                          >
-                            Edit
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => setPendingToggle(emp)}
-                            className={emp.active ? 'text-status-danger' : 'text-dusad-green-700'}
-                          >
-                            {emp.active ? 'Deactivate' : 'Reactivate'}
-                          </Button>
-                        </>
+                        <RowActionsMenu
+                          ariaLabel={`Actions for ${emp.name}`}
+                          triggerLabel="Actions"
+                          items={[
+                            {
+                              key: 'edit',
+                              label: 'Edit Employee',
+                              icon: <Pencil className="h-3.5 w-3.5" aria-hidden="true" />,
+                              onSelect: () => openEdit(emp),
+                            },
+                            ...(!emp.archived
+                              ? [
+                                  {
+                                    key: 'toggle',
+                                    label: emp.active ? 'Deactivate' : 'Reactivate',
+                                    icon: emp.active ? (
+                                      <UserX className="h-3.5 w-3.5" aria-hidden="true" />
+                                    ) : (
+                                      <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                                    ),
+                                    tone: (emp.active ? 'danger' : 'success') as 'danger' | 'success',
+                                    dividerBefore: true,
+                                    onSelect: () => setPendingToggle(emp),
+                                  },
+                                ]
+                              : []),
+                            ...(emp.archived && onRestoreEmployee
+                              ? [
+                                  {
+                                    key: 'restore',
+                                    label: 'Restore Employee',
+                                    icon: <ArchiveRestore className="h-3.5 w-3.5" aria-hidden="true" />,
+                                    tone: 'success' as const,
+                                    dividerBefore: true,
+                                    onSelect: () => setPendingRestore(emp),
+                                  },
+                                ]
+                              : !emp.archived && onArchiveEmployee
+                                ? [
+                                    {
+                                      key: 'archive',
+                                      label: 'Archive Employee',
+                                      icon: <Archive className="h-3.5 w-3.5" aria-hidden="true" />,
+                                      tone: 'warning' as const,
+                                      onSelect: () => {
+                                        setArchiveReason('');
+                                        setPendingArchive(emp);
+                                      },
+                                    },
+                                  ]
+                                : []),
+                          ]}
+                        />
                       )}
                     </div>
                   </li>
@@ -657,8 +756,20 @@ export function EmployeesDirectoryView({
                   </h3>
                   <p className="text-xs text-sage-700">
                     {selectedProfile.employeeCode} · {selectedProfile.designation} ·{' '}
-                    <span className={selectedProfile.active ? 'font-medium text-dusad-green-700' : 'font-medium text-sage-700'}>
-                      {selectedProfile.active ? 'Active' : 'Inactive'}
+                    <span
+                      className={
+                        selectedProfile.archived
+                          ? 'font-medium text-[#9E470A]'
+                          : selectedProfile.active
+                          ? 'font-medium text-dusad-green-700'
+                          : 'font-medium text-sage-700'
+                      }
+                    >
+                      {selectedProfile.archived
+                        ? 'Archived'
+                        : selectedProfile.active
+                        ? 'Active'
+                        : 'Inactive'}
                     </span>
                   </p>
                 </div>
@@ -672,6 +783,18 @@ export function EmployeesDirectoryView({
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
+
+            {selectedProfile.archived && (
+              <div className="mt-4 rounded-lg border border-dusad-warm-200 bg-brand-orange-soft/70 px-3.5 py-2.5 text-xs text-[#7A3B08]">
+                <p className="font-semibold">Archived Employee — New Task Assignments Blocked</p>
+                <p className="mt-0.5">
+                  Archived {selectedProfile.archivedAt ?? 'earlier'}
+                  {selectedProfile.archivedByName ? ` by ${selectedProfile.archivedByName}` : ''}
+                  {selectedProfile.archiveReason ? ` · Reason: ${selectedProfile.archiveReason}` : ''}
+                  . All historical tasks, approvals, and reports remain preserved.
+                </p>
+              </div>
+            )}
 
             <div className="mt-5 grid grid-cols-2 gap-3 rounded-lg border border-sage-500/60 bg-sage-100/80 p-3.5 text-center sm:grid-cols-4">
               <div>
@@ -831,16 +954,15 @@ export function EmployeesDirectoryView({
               />
               <TextInput
                 id="emp-email"
-                label="Work Email"
+                label="Contact Email (Optional)"
                 type="email"
-                required
                 value={form.email}
                 error={errors.email}
                 onChange={(e) => {
                   setForm((p) => ({ ...p, email: e.target.value }));
                   if (errors.email) setErrors((prev) => ({ ...prev, email: undefined }));
                 }}
-                placeholder="name@dusad-demo.local"
+                placeholder="Optional — notifications only"
               />
               <TextInput
                 id="emp-phone"
@@ -1004,6 +1126,100 @@ export function EmployeesDirectoryView({
                 }}
               >
                 {pendingToggle.active ? 'Confirm Deactivate' : 'Confirm Reactivate'}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Archive Employee Confirmation Modal */}
+      {pendingArchive && onArchiveEmployee && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="emp-archive-title"
+          data-testid="emp-archive-modal"
+          className="anim-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-dusad-green-900/55 p-4 backdrop-blur-[1px]"
+        >
+          <div className="anim-modal-enter w-full max-w-md rounded-xl border border-sage-500 bg-white p-6 shadow-xl">
+            <h3 id="emp-archive-title" className="font-display text-lg font-semibold text-sage-900">
+              Archive {pendingArchive.name}?
+            </h3>
+            <p className="mt-2 text-sm text-sage-800">
+              This safely archives {pendingArchive.name} ({pendingArchive.employeeCode}). Their
+              record, task history, approvals, reports, and activity logs stay preserved, and they
+              will be blocked from receiving new task assignments until restored.
+            </p>
+            <label
+              htmlFor="emp-archive-reason"
+              className="mt-4 block text-xs font-semibold text-sage-800"
+            >
+              Archive Reason (Optional)
+            </label>
+            <textarea
+              id="emp-archive-reason"
+              rows={2}
+              value={archiveReason}
+              onChange={(e) => setArchiveReason(e.target.value)}
+              placeholder="e.g. Resigned, transferred, or seasonal contract completed..."
+              className="mt-1.5 w-full rounded-lg border border-sage-500 bg-white px-3 py-2 text-sm text-sage-900 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
+            />
+            <div className="mt-6 flex justify-end gap-2">
+              <Button variant="secondary" size="sm" onClick={() => setPendingArchive(null)}>
+                Cancel
+              </Button>
+              <Button
+                variant="danger"
+                size="sm"
+                data-testid="emp-confirm-archive-btn"
+                onClick={() => {
+                  const ok = onArchiveEmployee(pendingArchive.id, archiveReason.trim() || undefined);
+                  if (ok) {
+                    setPendingArchive(null);
+                    setArchiveReason('');
+                  }
+                }}
+              >
+                Confirm Archive
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Restore Archived Employee Confirmation Modal */}
+      {pendingRestore && onRestoreEmployee && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="emp-restore-title"
+          data-testid="emp-restore-modal"
+          className="anim-backdrop-enter fixed inset-0 z-50 flex items-center justify-center bg-dusad-green-900/55 p-4 backdrop-blur-[1px]"
+        >
+          <div className="anim-modal-enter w-full max-w-md rounded-xl border border-sage-500 bg-white p-6 shadow-xl">
+            <h3 id="emp-restore-title" className="font-display text-lg font-semibold text-sage-900">
+              Restore {pendingRestore.name}?
+            </h3>
+            <p className="mt-2 text-sm text-sage-800">
+              {pendingRestore.name} will return to Active status and become eligible for new task
+              assignments again. Prior archive details remain logged in Activity History.
+            </p>
+            <div className="mt-6 flex justify-end gap-2">
+              <Button variant="secondary" size="sm" onClick={() => setPendingRestore(null)}>
+                Cancel
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                data-testid="emp-confirm-restore-btn"
+                onClick={() => {
+                  const ok = onRestoreEmployee(pendingRestore.id);
+                  if (ok) {
+                    setPendingRestore(null);
+                  }
+                }}
+              >
+                Confirm Restore
               </Button>
             </div>
           </div>

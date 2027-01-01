@@ -4,14 +4,16 @@ import {
   CalendarCog,
   ChevronLeft,
   ChevronRight,
+  Download,
   Info,
   Plus,
   RefreshCw,
   RotateCcw,
   Trash2,
+  X,
 } from 'lucide-react';
 import { useLanguage } from '../../contexts/LanguageContext';
-import type { CustomDateSelection, DemoDataset, TaskRecord } from '../../types/domain';
+import type { CustomDateSelection, DemoDataset, TaskPriority, TaskRecord } from '../../types/domain';
 import {
   addCalendarHoliday,
   createDefaultCalendarConfig,
@@ -33,9 +35,12 @@ import {
 } from '../../utils/customDates';
 import { isTaskOverdue } from '../../utils/dashboard';
 import { isClosedIncompleteTask } from '../../utils/foundationSchema';
+import { getTaskPriorityLabel, getTaskStatusLabel } from '../../utils/i18n';
 import { buildCalendarMonthGrid, getScheduleForDate } from '../../utils/planning';
+import { buildTasksCsv, buildTasksCsvFilename, downloadUtf8Csv } from '../../utils/reports';
 import { Button } from '../ui/Button';
 import { CustomDateFilter } from '../ui/CustomDateFilter';
+import { ProgressRing } from '../ui/ProgressRing';
 import { Surface } from '../ui/StateDisplay';
 import { PriorityText, StatusText } from '../dashboards/DashboardShared';
 
@@ -69,6 +74,8 @@ export function CalendarScheduleView({
   const [viewYear, setViewYear] = useState(todayYear);
   const [viewMonth, setViewMonth] = useState(todayMonth - 1);
   const [selectedDate, setSelectedDate] = useState(todayIso);
+  const [departmentFilter, setDepartmentFilter] = useState('all');
+  const [priorityFilter, setPriorityFilter] = useState<'All' | TaskPriority>('All');
   const [customDates, setCustomDates] = useState<CustomDateSelection>(() =>
     createEmptyCustomDateSelection()
   );
@@ -87,15 +94,39 @@ export function CalendarScheduleView({
     saveCalendarConfig(calendarConfig);
   }, [calendarConfig]);
 
+  const deptIds = useMemo(
+    () => new Set(dataset.departments.map((d) => d.id)),
+    [dataset.departments]
+  );
+  const effectiveDepartmentFilter =
+    departmentFilter !== 'all' && deptIds.has(departmentFilter) ? departmentFilter : 'all';
+
   const hasCustomFilter = isCustomDateSelectionActive(customDates);
+  const hasFilters =
+    hasCustomFilter || effectiveDepartmentFilter !== 'all' || priorityFilter !== 'All';
   const customSummary = formatCustomDateSummary(customDates, language, 3);
+
+  function resetAllFilters() {
+    setDepartmentFilter('all');
+    setPriorityFilter('All');
+    setCustomDates(createEmptyCustomDateSelection());
+  }
 
   const visibleTasks = useMemo(
     () =>
-      hasCustomFilter
-        ? authorisedTasks.filter((task) => matchesCustomDateSelection(task.dueDate, customDates))
-        : authorisedTasks,
-    [authorisedTasks, hasCustomFilter, customDates]
+      authorisedTasks.filter((task) => {
+        if (effectiveDepartmentFilter !== 'all' && task.departmentId !== effectiveDepartmentFilter) {
+          return false;
+        }
+        if (priorityFilter !== 'All' && task.priority !== priorityFilter) {
+          return false;
+        }
+        if (hasCustomFilter && !matchesCustomDateSelection(task.dueDate, customDates)) {
+          return false;
+        }
+        return true;
+      }),
+    [authorisedTasks, effectiveDepartmentFilter, priorityFilter, hasCustomFilter, customDates]
   );
 
   const monthNames = language === 'hi' ? MONTH_NAMES_HI : MONTH_NAMES_EN;
@@ -150,10 +181,41 @@ export function CalendarScheduleView({
   const selectedIsNonWorking = isNonWorkingDay(selectedDate, calendarConfig);
   const selectedMatchesCustom = hasCustomFilter && matchesCustomDateSelection(selectedDate, customDates);
 
-  const matchingCountInMonth = useMemo(
-    () => visibleTasks.filter((task) => task.dueDate.startsWith(monthPrefix)).length,
+  const monthTasks = useMemo(
+    () => visibleTasks.filter((task) => task.dueDate.startsWith(monthPrefix)),
     [visibleTasks, monthPrefix]
   );
+  const matchingCountInMonth = monthTasks.length;
+  const monthOverdueCount = useMemo(
+    () => monthTasks.filter((task) => !isClosedIncompleteTask(task) && isTaskOverdue(task, todayIso)).length,
+    [monthTasks, todayIso]
+  );
+  const monthCompletedCount = useMemo(
+    () => monthTasks.filter((task) => task.status === 'Completed' && !isClosedIncompleteTask(task)).length,
+    [monthTasks]
+  );
+  const monthRecurringCount = useMemo(
+    () =>
+      dataset.recurringTemplates.filter(
+        (tpl) =>
+          tpl.active &&
+          tpl.nextOccurrence.startsWith(monthPrefix) &&
+          (effectiveDepartmentFilter === 'all' || tpl.departmentId === effectiveDepartmentFilter)
+      ).length,
+    [dataset.recurringTemplates, monthPrefix, effectiveDepartmentFilter]
+  );
+
+  function handleExportCsv() {
+    if (monthTasks.length === 0) {
+      return;
+    }
+    const ordered = monthTasks
+      .slice()
+      .sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.id.localeCompare(b.id));
+    const csv = buildTasksCsv(dataset, ordered);
+    const filename = buildTasksCsvFilename(`Calendar ${monthPrefix}`, todayIso, hasFilters);
+    downloadUtf8Csv(filename, csv);
+  }
 
   function goPrevMonth() {
     if (viewMonth === 0) {
@@ -256,6 +318,28 @@ export function CalendarScheduleView({
             onReset={() => setCustomDates(createEmptyCustomDateSelection())}
           />
           <Button
+            variant="secondary"
+            size="sm"
+            data-testid="calendar-export-csv-btn"
+            disabled={monthTasks.length === 0}
+            aria-label={t('calendar.exportCsvAria', {
+              count: monthTasks.length,
+              month: `${monthNames[viewMonth]} ${viewYear}`,
+            })}
+            title={
+              monthTasks.length === 0
+                ? t('calendar.exportCsvEmpty')
+                : t('calendar.exportCsvAria', {
+                    count: monthTasks.length,
+                    month: `${monthNames[viewMonth]} ${viewYear}`,
+                  })
+            }
+            icon={<Download className="h-4 w-4" aria-hidden="true" />}
+            onClick={handleExportCsv}
+          >
+            {t('calendar.exportCsv')}
+          </Button>
+          <Button
             variant={showHolidayManager ? 'primary' : 'secondary'}
             size="sm"
             icon={<CalendarCog className="h-3.5 w-3.5" aria-hidden="true" />}
@@ -287,6 +371,147 @@ export function CalendarScheduleView({
             </Button>
           </div>
         </div>
+      </div>
+
+      {/* Monthly KPI Summary Strip */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4" data-testid="calendar-kpi-strip">
+        <Surface className="overflow-hidden">
+          <div className="h-[3px] w-full bg-brand-green" aria-hidden="true" />
+          <div className="p-3.5">
+            <p className="truncate text-[11px] font-medium text-sage-700">{t('calendar.kpiMonthTasks')}</p>
+            <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-sage-900">
+              {matchingCountInMonth}
+            </p>
+          </div>
+        </Surface>
+        <Surface className="overflow-hidden">
+          <div className="h-[3px] w-full bg-status-danger" aria-hidden="true" />
+          <div className="p-3.5">
+            <p className="truncate text-[11px] font-medium text-sage-700">{t('calendar.kpiOverdue')}</p>
+            <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-status-danger">
+              {monthOverdueCount}
+            </p>
+          </div>
+        </Surface>
+        <Surface className="overflow-hidden">
+          <div className="h-[3px] w-full bg-brand-lime" aria-hidden="true" />
+          <div className="p-3.5">
+            <p className="truncate text-[11px] font-medium text-sage-700">{t('calendar.kpiCompleted')}</p>
+            <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-dusad-green-700">
+              {monthCompletedCount}
+            </p>
+          </div>
+        </Surface>
+        <Surface className="overflow-hidden">
+          <div className="h-[3px] w-full bg-dusad-warm-500" aria-hidden="true" />
+          <div className="p-3.5">
+            <p className="truncate text-[11px] font-medium text-sage-700">{t('calendar.kpiRecurring')}</p>
+            <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-dusad-warm-700">
+              {monthRecurringCount}
+            </p>
+          </div>
+        </Surface>
+      </div>
+
+      {/* Desktop Filter Strip */}
+      <div className="hidden items-center justify-between gap-3 rounded-xl border border-sage-400/80 bg-white px-4 py-3 md:flex">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <select
+            aria-label={t('calendar.filterDepartmentAria')}
+            data-testid="calendar-desktop-dept-filter"
+            value={effectiveDepartmentFilter}
+            onChange={(e) => setDepartmentFilter(e.target.value)}
+            className="h-9 rounded-lg border border-sage-500 bg-white px-2.5 text-xs text-sage-900 transition-colors focus:border-brand-green focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none"
+          >
+            <option value="all">{t('calendar.allDepartments')}</option>
+            {dataset.departments.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t('calendar.filterPriorityAria')}
+            data-testid="calendar-desktop-priority-filter"
+            value={priorityFilter}
+            onChange={(e) => setPriorityFilter(e.target.value as 'All' | TaskPriority)}
+            className="h-9 rounded-lg border border-sage-500 bg-white px-2.5 text-xs text-sage-900 transition-colors focus:border-brand-green focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none"
+          >
+            <option value="All">{t('calendar.allPriorities')}</option>
+            {(['High', 'Medium', 'Low'] as TaskPriority[]).map((p) => (
+              <option key={p} value={p}>
+                {getTaskPriorityLabel(language, p)}
+              </option>
+            ))}
+          </select>
+        </div>
+        {hasFilters && (
+          <div className="flex items-center gap-3 text-xs text-sage-700">
+            <span>{t('calendar.filtersActive', { count: matchingCountInMonth })}</span>
+            <button
+              type="button"
+              onClick={resetAllFilters}
+              className="font-medium text-dusad-green-700 hover:underline"
+            >
+              {t('calendar.resetFilters')}
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Mobile Quick-Filter Bar matching Status Board (< 768px) */}
+      <div className="flex flex-col gap-2 md:hidden" data-testid="calendar-mobile-quick-filters">
+        <div className="grid grid-cols-2 gap-2">
+          <select
+            aria-label={t('calendar.filterDepartmentAria')}
+            data-testid="calendar-mobile-dept-filter"
+            value={effectiveDepartmentFilter}
+            onChange={(e) => setDepartmentFilter(e.target.value)}
+            className={`h-10 w-full min-w-0 rounded-lg border px-2.5 text-xs font-medium transition-colors focus:border-brand-green focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none ${
+              effectiveDepartmentFilter !== 'all'
+                ? 'border-brand-green bg-brand-green-soft/45 text-dusad-green-700'
+                : 'border-sage-500 bg-white text-sage-900'
+            }`}
+          >
+            <option value="all">{t('calendar.allDepartments')}</option>
+            {dataset.departments.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t('calendar.filterPriorityAria')}
+            data-testid="calendar-mobile-priority-filter"
+            value={priorityFilter}
+            onChange={(e) => setPriorityFilter(e.target.value as 'All' | TaskPriority)}
+            className={`h-10 w-full min-w-0 rounded-lg border px-2.5 text-xs font-medium transition-colors focus:border-brand-green focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none ${
+              priorityFilter !== 'All'
+                ? 'border-brand-green bg-brand-green-soft/45 text-dusad-green-700'
+                : 'border-sage-500 bg-white text-sage-900'
+            }`}
+          >
+            <option value="All">{t('calendar.allPriorities')}</option>
+            {(['High', 'Medium', 'Low'] as TaskPriority[]).map((p) => (
+              <option key={p} value={p}>
+                {getTaskPriorityLabel(language, p)}
+              </option>
+            ))}
+          </select>
+        </div>
+        {hasFilters && (
+          <div className="flex items-center justify-between gap-2 px-0.5 text-xs text-sage-700">
+            <span>{t('calendar.filtersActive', { count: matchingCountInMonth })}</span>
+            <button
+              type="button"
+              onClick={resetAllFilters}
+              className="inline-flex items-center gap-1 font-medium text-dusad-green-700 hover:underline"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{t('calendar.resetFilters')}</span>
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Active Custom Dates Summary Bar */}
@@ -646,25 +871,39 @@ export function CalendarScheduleView({
                     <ul className="mt-1.5 space-y-1.5">
                       {sched.tasks.map((task) => {
                         const closedInc = isClosedIncompleteTask(task);
+                        const overdue = isTaskOverdue(task, todayIso);
                         return (
                           <li key={task.id}>
                             <button
                               type="button"
                               onClick={() => onViewTask(task)}
-                              className="w-full rounded-lg border border-sage-500/70 bg-white px-3 py-2 text-left transition-colors hover:border-brand-green/60 hover:bg-sage-100/60"
+                              className="flex w-full items-center justify-between gap-3 rounded-lg border border-sage-500/70 bg-white px-3 py-2.5 text-left transition-colors hover:border-brand-green/60 hover:bg-sage-100/60"
                             >
-                              <p className="text-xs font-semibold text-sage-900">
-                                {task.id} · {task.title}
-                              </p>
-                              <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px]">
-                                <PriorityText priority={task.priority} />
-                                <span className="text-sage-500">·</span>
-                                {closedInc ? (
-                                  <StatusText status="Closed But Incomplete" closedIncomplete />
-                                ) : (
-                                  <StatusText status={task.status} overdue={isTaskOverdue(task, todayIso)} />
-                                )}
+                              <div className="min-w-0 flex-1">
+                                <p className="text-xs font-semibold text-sage-900">
+                                  {task.id} · {task.title}
+                                </p>
+                                <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px]">
+                                  <PriorityText priority={task.priority} />
+                                  <span className="text-sage-500">·</span>
+                                  {closedInc ? (
+                                    <StatusText status="Closed But Incomplete" closedIncomplete />
+                                  ) : (
+                                    <StatusText status={task.status} overdue={overdue} />
+                                  )}
+                                </div>
                               </div>
+                              <ProgressRing
+                                taskId={task.id}
+                                progressPercent={task.progressPercent}
+                                status={task.status}
+                                statusLabel={getTaskStatusLabel(language, task.status)}
+                                overdue={overdue}
+                                closedIncomplete={closedInc}
+                                size={38}
+                                strokeWidth={3.5}
+                                testId={`calendar-mobile-ring-${task.id}`}
+                              />
                             </button>
                           </li>
                         );
@@ -746,26 +985,40 @@ export function CalendarScheduleView({
               <ul className="mt-2 space-y-2">
                 {selectedSchedule.tasks.map((task) => {
                   const closedInc = isClosedIncompleteTask(task);
+                  const overdue = isTaskOverdue(task, todayIso);
                   return (
                     <li key={task.id}>
                       <button
                         type="button"
                         onClick={() => onViewTask(task)}
-                        className="w-full rounded-lg border border-sage-500/70 bg-white p-3 text-left transition-colors hover:border-brand-green/60 hover:bg-sage-100/70"
+                        className="flex w-full items-center justify-between gap-3 rounded-lg border border-sage-500/70 bg-white p-3 text-left transition-colors hover:border-brand-green/60 hover:bg-sage-100/70"
                       >
-                        <p className="font-mono text-[11px] font-medium tabular-nums text-dusad-green-700">
-                          {task.id} · {t('calendar.duePrefix', { time: task.dueTime })}
-                        </p>
-                        <p className="mt-0.5 text-xs font-semibold text-sage-900">{task.title}</p>
-                        <div className="mt-1 flex flex-wrap items-center gap-x-2 text-[11px]">
-                          <PriorityText priority={task.priority} />
-                          <span className="text-sage-500">·</span>
-                          {closedInc ? (
-                            <StatusText status="Closed But Incomplete" closedIncomplete />
-                          ) : (
-                            <StatusText status={task.status} overdue={isTaskOverdue(task, todayIso)} />
-                          )}
+                        <div className="min-w-0 flex-1">
+                          <p className="font-mono text-[11px] font-medium tabular-nums text-dusad-green-700">
+                            {task.id} · {t('calendar.duePrefix', { time: task.dueTime })}
+                          </p>
+                          <p className="mt-0.5 text-xs font-semibold text-sage-900">{task.title}</p>
+                          <div className="mt-1 flex flex-wrap items-center gap-x-2 text-[11px]">
+                            <PriorityText priority={task.priority} />
+                            <span className="text-sage-500">·</span>
+                            {closedInc ? (
+                              <StatusText status="Closed But Incomplete" closedIncomplete />
+                            ) : (
+                              <StatusText status={task.status} overdue={overdue} />
+                            )}
+                          </div>
                         </div>
+                        <ProgressRing
+                          taskId={task.id}
+                          progressPercent={task.progressPercent}
+                          status={task.status}
+                          statusLabel={getTaskStatusLabel(language, task.status)}
+                          overdue={overdue}
+                          closedIncomplete={closedInc}
+                          size={38}
+                          strokeWidth={3.5}
+                          testId={`calendar-day-ring-${task.id}`}
+                        />
                       </button>
                     </li>
                   );

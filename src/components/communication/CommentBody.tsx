@@ -50,11 +50,13 @@ export function CommentBody({
             const resolved = attMap.get(ref.attachmentId);
             const isMissing = !resolved;
             const label =
-              ref.storageKind === 'indexeddb'
-                ? 'IndexedDB'
-                : ref.storageKind === 'localstorage'
-                  ? 'Local'
-                  : t('comm.attachments.metadataShort');
+              ref.storageKind === 'supabase'
+                ? 'Supabase'
+                : ref.storageKind === 'indexeddb'
+                  ? 'IndexedDB'
+                  : ref.storageKind === 'localstorage'
+                    ? 'Local'
+                    : t('comm.attachments.metadataShort');
 
             return (
               <button

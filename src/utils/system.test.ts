@@ -19,6 +19,7 @@ import {
   buildSystemBackupPayload,
   estimateByteSize,
   formatBytes,
+  getBackupReminderStatus,
   getHelpFaqItems,
   getHelpGuideSections,
   KNOWN_STORAGE_KEYS,
@@ -239,5 +240,29 @@ describe('system utilities (Phase F15)', () => {
       assert.equal(res.error, 'Backup file must contain a JSON object.');
     }
   });
+
+  it('computes backup reminder status for never, recent, overdue, and malformed timestamps', () => {
+    assert.deepEqual(getBackupReminderStatus({ lastExportAt: null }, '2026-12-31'), {
+      status: 'never',
+      daysSinceBackup: null,
+      shouldRemind: true,
+    });
+    assert.deepEqual(getBackupReminderStatus({ lastExportAt: '2026-12-29 10:00' }, '2026-12-31'), {
+      status: 'recent',
+      daysSinceBackup: 2,
+      shouldRemind: false,
+    });
+    assert.deepEqual(getBackupReminderStatus({ lastExportAt: '2026-12-20 08:30' }, '2026-12-31'), {
+      status: 'overdue',
+      daysSinceBackup: 11,
+      shouldRemind: true,
+    });
+    assert.deepEqual(getBackupReminderStatus({ lastExportAt: 'bad-date' }, '2026-12-31'), {
+      status: 'never',
+      daysSinceBackup: null,
+      shouldRemind: true,
+    });
+  });
 });
+
 

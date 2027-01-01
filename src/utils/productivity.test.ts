@@ -8,6 +8,7 @@ import {
   applyAbsenceHandover,
   applyBulkTaskAction,
   canCompleteTaskWithSubtasks,
+  canModifyTaskChecklist,
   computeEmployeeWorkload,
   computeSubtaskSummary,
   decideDeadlineExtension,
@@ -20,8 +21,15 @@ import {
   requestDeadlineExtension,
   searchGlobalEntities,
   toggleSubtask,
+  updateSubtask,
   wouldCreateDependencyCycle,
 } from './productivity';
+import {
+  applyTaskUpdate,
+  buildTaskFormInput,
+  createTasksFromForm,
+  isTaskFormDirty,
+} from './tasks';
 
 const TODAY = '2026-12-23';
 const NOW = '2026-12-23 10:30';
@@ -212,3 +220,112 @@ test('computeEmployeeWorkload, searchGlobalEntities, and evaluateEscalationRules
   const triggered = evaluateEscalationRules([overdueTask], rules, TODAY);
   assert.ok(triggered.some((item) => item.taskId === 'TSK-OV1'));
 });
+
+test('Prod Phase 4: task creation checklist, optional descriptions, multi-user history, auto-close safety, and permissions', () => {
+  const dataset = createDemoDataset(new Date('2026-12-23T10:00:00Z'));
+  const baseInput = buildTaskFormInput(dataset.tasks[0]);
+  baseInput.title = 'Quarterly Audit Prep';
+  baseInput.instructions = 'Prepare and verify all statutory files';
+  baseInput.assignmentModel = 'single';
+  baseInput.additionalAssigneeIds = [];
+  baseInput.checklistItems = [];
+
+  // 0 items allowed
+  const [zeroTask] = createTasksFromForm(baseInput, 'emp-001', dataset.tasks, {
+    actorName: 'Rajesh Sharma (Demo)',
+    createdAt: NOW,
+  });
+  assert.equal(zeroTask.subtasks, undefined);
+
+  // Multiple items with optional descriptions & multi-assignee individual cloning
+  const multiInput = {
+    ...baseInput,
+    assignmentModel: 'individual' as const,
+    assigneeId: 'emp-007',
+    additionalAssigneeIds: ['emp-008'],
+    checklistItems: [
+      { id: 'draft-1', title: 'Collect GST returns', description: 'Months Oct–Dec' },
+      { id: 'draft-2', title: 'Reconcile ledger balances' },
+    ],
+  };
+  const [indA, indB] = createTasksFromForm(multiInput, 'emp-001', dataset.tasks, {
+    actorName: 'Rajesh Sharma (Demo)',
+    createdAt: NOW,
+  });
+  assert.equal(indA.subtasks?.length, 2);
+  assert.equal(indB.subtasks?.length, 2);
+  assert.notEqual(indA.subtasks![0].id, indB.subtasks![0].id);
+  assert.equal(indA.subtasks![0].description, 'Months Oct–Dec');
+  assert.equal(indA.subtasks![1].description, undefined);
+  assert.equal(indA.checklistHistory?.length, 2);
+  assert.equal(indA.checklistHistory![0].action, 'created');
+
+  // isTaskFormDirty catches checklist changes
+  const initialClean = { ...baseInput, checklistItems: [] };
+  const dirtyChanged = {
+    ...baseInput,
+    checklistItems: [{ id: 'd1', title: 'New Step', description: 'Opt' }],
+  };
+  assert.equal(isTaskFormDirty(initialClean, dirtyChanged), true);
+
+  // Multi-user workflow inside task details + history tracking
+  const userA = { id: 'emp-007', name: 'Vikas Gupta (Demo)' };
+  const userB = { id: 'emp-003', name: 'Amit Kulkarni (Demo)' };
+
+  let t = addSubtask(indA, 'Confirm TDS challans', '2026-12-23 11:00', {
+    description: 'Attach bank receipt',
+    actor: userA,
+  });
+  assert.equal(t.subtasks?.length, 3);
+  assert.equal(t.checklistHistory?.[0].action, 'created');
+
+  // Edit title/description keeps completion state intact & logs updated event
+  const targetId = t.subtasks![0].id;
+  t = updateSubtask(t, targetId, 'Collect GSTR-1 & GSTR-3B', 'Oct–Dec signed PDFs', userB, '2026-12-23 11:10');
+  assert.equal(t.subtasks![0].title, 'Collect GSTR-1 & GSTR-3B');
+  assert.equal(t.subtasks![0].description, 'Oct–Dec signed PDFs');
+  assert.equal(t.checklistHistory?.[0].action, 'updated');
+
+  // Complete all 3 items across two users — task status MUST NOT auto-close
+  t = toggleSubtask(t, t.subtasks![0].id, userA, '2026-12-23 12:00');
+  t = toggleSubtask(t, t.subtasks![1].id, userB, '2026-12-23 12:05');
+  t = toggleSubtask(t, t.subtasks![2].id, userA, '2026-12-23 12:10');
+  const summary = computeSubtaskSummary(t);
+  assert.equal(summary.completed, 3);
+  assert.equal(summary.remaining, 0);
+  assert.equal(summary.percent, 100);
+  assert.equal(t.status, 'Assigned');
+  assert.equal(t.subtasks![0].completedByName, 'Vikas Gupta (Demo)');
+  assert.equal(t.subtasks![1].completedByName, 'Amit Kulkarni (Demo)');
+
+  // Reopen & remove record append-only history
+  t = toggleSubtask(t, t.subtasks![0].id, userB, '2026-12-23 12:20');
+  assert.equal(t.subtasks![0].completed, false);
+  assert.equal(t.checklistHistory?.[0].action, 'reopened');
+  t = removeSubtask(t, t.subtasks![2].id, '2026-12-23 12:25', userB);
+  assert.equal(t.checklistHistory?.[0].action, 'removed');
+  assert.equal(t.subtasks?.length, 2);
+
+  // applyTaskUpdate preserves checklist items, completion flags & history
+  const edited = applyTaskUpdate(t, {
+    ...buildTaskFormInput(t),
+    title: 'Quarterly Audit Prep (Updated)',
+  });
+  assert.equal(edited.subtasks?.length, 2);
+  assert.equal(edited.subtasks![1].completed, true);
+  assert.equal(edited.checklistHistory?.length, t.checklistHistory?.length);
+
+  // Permission gate respects role, assignment & closed/locked status
+  assert.equal(canModifyTaskChecklist(t, 'director', 'emp-001'), true);
+  assert.equal(canModifyTaskChecklist(t, 'employee', 'emp-007'), true);
+  assert.equal(canModifyTaskChecklist(t, 'employee', 'emp-009'), false);
+  assert.equal(
+    canModifyTaskChecklist({ ...t, status: 'Completed', verifiedApproved: true }, 'director', 'emp-001'),
+    false
+  );
+  assert.equal(
+    canModifyTaskChecklist({ ...t, status: 'Closed But Incomplete', closedIncomplete: true }, 'director', 'emp-001'),
+    false
+  );
+});
+

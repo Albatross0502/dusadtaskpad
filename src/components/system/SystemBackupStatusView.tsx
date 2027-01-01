@@ -24,6 +24,7 @@ import {
 import { Button } from '../ui/Button';
 import { Surface } from '../ui/StateDisplay';
 import { SystemSubNav } from './SystemSubNav';
+import { isSupabaseClientEnabled } from '../../lib/supabase/client';
 
 interface SystemBackupStatusViewProps {
   dataset: DemoDataset;
@@ -60,6 +61,7 @@ export function SystemBackupStatusView({
     payload: SystemBackupPayload;
   } | null>(null);
 
+  const supabaseEnabled = isSupabaseClientEnabled();
   const counts = summarizeDatasetCounts(dataset);
 
   function handleExport() {
@@ -132,11 +134,23 @@ export function SystemBackupStatusView({
       <div className="flex items-start gap-2.5 rounded-lg border border-dusad-warm-200 bg-brand-orange-soft/75 px-3.5 py-2.5 text-xs text-[#7A3B08]">
         <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-dusad-warm-700" aria-hidden="true" />
         <p>
-          <span className="font-semibold">No automated server backups exist:</span> Because DUSAD
-          TASKPAD runs strictly inside the browser with no backend server, scheduled cloud backups,
-          point-in-time recovery, and off-device sync are{' '}
-          <span className="font-semibold">not</span> active. Always download a manual JSON snapshot
-          before clearing browser data.
+          {supabaseEnabled ? (
+            <>
+              <span className="font-semibold">Live Supabase connected:</span> Manual JSON exports
+              still work as downloadable snapshots of your current view, but automated PostgreSQL
+              backups and point-in-time recovery (PITR) must be configured in your{' '}
+              <span className="font-semibold">Supabase Dashboard</span>. Local JSON restore is
+              disabled to protect live records.
+            </>
+          ) : (
+            <>
+              <span className="font-semibold">No automated server backups exist:</span> Because
+              DUSAD TASKPAD runs strictly inside the browser with no backend server, scheduled cloud
+              backups, point-in-time recovery, and off-device sync are{' '}
+              <span className="font-semibold">not</span> active. Always download a manual JSON
+              snapshot before clearing browser data.
+            </>
+          )}
         </p>
       </div>
 
@@ -147,8 +161,12 @@ export function SystemBackupStatusView({
         <Surface className="relative overflow-hidden p-4">
           <span aria-hidden="true" className="absolute inset-x-0 top-0 h-[3px] bg-dusad-warm-500" />
           <p className="text-xs text-sage-700">Automated Backups</p>
-          <p className="mt-1 font-display text-lg font-semibold text-sage-900">Disabled</p>
-          <p className="mt-1 text-[11px] text-sage-700">Frontend demo mode only</p>
+          <p className="mt-1 font-display text-lg font-semibold text-sage-900">
+            {supabaseEnabled ? 'Manage in Supabase' : 'Disabled'}
+          </p>
+          <p className="mt-1 text-[11px] text-sage-700">
+            {supabaseEnabled ? 'Enable daily backups / PITR in dashboard' : 'Frontend demo mode only'}
+          </p>
         </Surface>
 
         <Surface className="relative overflow-hidden p-4">
@@ -250,75 +268,86 @@ export function SystemBackupStatusView({
                 Restore from JSON Backup
               </h3>
             </div>
-            <p className="mt-1 text-xs text-sage-800">
-              Select a previously exported DUSAD TASKPAD <span className="font-mono">.json</span>{' '}
-              file. Contents are validated and previewed before replacing local state.
-            </p>
-
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".json,application/json"
-              onChange={(e) => void handleFileSelected(e)}
-              className="hidden"
-              aria-label="Choose JSON backup file"
-            />
-
-            {importError && (
-              <div
-                role="alert"
-                className="mt-3 flex items-start gap-2 rounded-lg border border-status-danger/30 bg-status-danger/8 px-3 py-2.5 text-xs text-sage-900"
-              >
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-status-danger" aria-hidden="true" />
-                <span>{importError}</span>
-              </div>
-            )}
-
-            {pendingRestore && pendingCounts && (
-              <div className="mt-3 rounded-lg border border-brand-green/45 bg-dusad-green-100/55 p-3.5 text-xs text-sage-900">
-                <div className="flex items-center gap-1.5 font-semibold text-sage-900">
-                  <FileJson className="h-4 w-4 text-dusad-green-700" aria-hidden="true" />
-                  <span className="break-all">{pendingRestore.filename}</span>
-                </div>
-                <p className="mt-1 font-mono text-[11px] text-sage-700">
-                  {formatBytes(pendingRestore.sizeBytes)} · Exported{' '}
-                  {pendingRestore.payload.exportedAt} by {pendingRestore.payload.exportedBy}
-                </p>
-                <p className="mt-2 text-xs text-sage-800">
-                  Ready to restore{' '}
-                  <span className="font-mono font-semibold">{pendingCounts.tasks}</span> tasks,{' '}
-                  <span className="font-mono font-semibold">{pendingCounts.employees}</span>{' '}
-                  employees,{' '}
-                  <span className="font-mono font-semibold">{pendingCounts.departments}</span>{' '}
-                  departments, and{' '}
-                  <span className="font-mono font-semibold">{pendingCounts.activities}</span> audit
-                  events.
-                </p>
-                <div className="mt-3 flex flex-wrap items-center gap-2">
-                  <Button variant="primary" size="sm" onClick={handleConfirmRestore}>
-                    Confirm &amp; Restore Backup
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => setPendingRestore(null)}
-                  >
-                    Cancel
-                  </Button>
-                </div>
-              </div>
-            )}
-            {!pendingRestore && !importError && (
-              <p className="mt-3 rounded-lg border border-sage-500/60 bg-sage-100/80 px-3 py-2 text-[11px] leading-relaxed text-sage-800">
-                Accepts <span className="font-mono">.json</span> exports (format{' '}
-                <span className="font-mono">dusad-taskpad-backup</span>, schema v1). Restoring
-                replaces your active browser dataset, permissions, settings, and notification
-                preferences after you confirm.
+            {supabaseEnabled ? (
+              <p className="mt-2 rounded-lg border border-dusad-green-600/35 bg-dusad-green-100/50 px-3 py-2.5 text-xs leading-relaxed text-sage-900">
+                Disabled while live Supabase is connected to prevent overwriting synced company
+                records with an older local snapshot. Restore the database via Supabase backups /
+                PITR, or import approved CSV/Excel sheets through{' '}
+                <span className="font-semibold">System → Data Status → Master Data Import</span>.
               </p>
+            ) : (
+              <>
+                <p className="mt-1 text-xs text-sage-800">
+                  Select a previously exported DUSAD TASKPAD <span className="font-mono">.json</span>{' '}
+                  file. Contents are validated and previewed before replacing local state.
+                </p>
+
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".json,application/json"
+                  onChange={(e) => void handleFileSelected(e)}
+                  className="hidden"
+                  aria-label="Choose JSON backup file"
+                />
+
+                {importError && (
+                  <div
+                    role="alert"
+                    className="mt-3 flex items-start gap-2 rounded-lg border border-status-danger/30 bg-status-danger/8 px-3 py-2.5 text-xs text-sage-900"
+                  >
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-status-danger" aria-hidden="true" />
+                    <span>{importError}</span>
+                  </div>
+                )}
+
+                {pendingRestore && pendingCounts && (
+                  <div className="mt-3 rounded-lg border border-brand-green/45 bg-dusad-green-100/55 p-3.5 text-xs text-sage-900">
+                    <div className="flex items-center gap-1.5 font-semibold text-sage-900">
+                      <FileJson className="h-4 w-4 text-dusad-green-700" aria-hidden="true" />
+                      <span className="break-all">{pendingRestore.filename}</span>
+                    </div>
+                    <p className="mt-1 font-mono text-[11px] text-sage-700">
+                      {formatBytes(pendingRestore.sizeBytes)} · Exported{' '}
+                      {pendingRestore.payload.exportedAt} by {pendingRestore.payload.exportedBy}
+                    </p>
+                    <p className="mt-2 text-xs text-sage-800">
+                      Ready to restore{' '}
+                      <span className="font-mono font-semibold">{pendingCounts.tasks}</span> tasks,{' '}
+                      <span className="font-mono font-semibold">{pendingCounts.employees}</span>{' '}
+                      employees,{' '}
+                      <span className="font-mono font-semibold">{pendingCounts.departments}</span>{' '}
+                      departments, and{' '}
+                      <span className="font-mono font-semibold">{pendingCounts.activities}</span> audit
+                      events.
+                    </p>
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                      <Button variant="primary" size="sm" onClick={handleConfirmRestore}>
+                        Confirm &amp; Restore Backup
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => setPendingRestore(null)}
+                      >
+                        Cancel
+                      </Button>
+                    </div>
+                  </div>
+                )}
+                {!pendingRestore && !importError && (
+                  <p className="mt-3 rounded-lg border border-sage-500/60 bg-sage-100/80 px-3 py-2 text-[11px] leading-relaxed text-sage-800">
+                    Accepts <span className="font-mono">.json</span> exports (format{' '}
+                    <span className="font-mono">dusad-taskpad-backup</span>, schema v1). Restoring
+                    replaces your active browser dataset, permissions, settings, and notification
+                    preferences after you confirm.
+                  </p>
+                )}
+              </>
             )}
           </div>
 
-          {!pendingRestore && (
+          {!supabaseEnabled && !pendingRestore && (
             <div>
               <Button
                 variant="secondary"
@@ -349,29 +378,47 @@ export function SystemBackupStatusView({
             <thead>
               <tr className="border-b border-sage-500/70 bg-sage-100/90 text-[11px] font-semibold uppercase tracking-wide text-sage-800">
                 <th className="px-5 py-2.5">Capability</th>
-                <th className="px-4 py-2.5">Current Browser Demo</th>
+                <th className="px-4 py-2.5">
+                  {supabaseEnabled ? 'Current Live Setup' : 'Current Browser Demo'}
+                </th>
                 <th className="px-5 py-2.5">Live Production Requirement</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-sage-500/45 text-sage-800">
               <tr className="transition-colors hover:bg-sage-100/60">
                 <td className="px-5 py-3 font-semibold text-sage-900">Automated Backups</td>
-                <td className="px-4 py-3">Not available (manual JSON download only)</td>
+                <td className="px-4 py-3">
+                  {supabaseEnabled
+                    ? 'Configure daily backups / PITR in Supabase Dashboard'
+                    : 'Not available (manual JSON download only)'}
+                </td>
                 <td className="px-5 py-3">Scheduled encrypted server snapshots &amp; retention</td>
               </tr>
               <tr className="transition-colors hover:bg-sage-100/60">
                 <td className="px-5 py-3 font-semibold text-sage-900">File Attachment Safety</td>
-                <td className="px-4 py-3">Browser IndexedDB (excluded from JSON backups)</td>
+                <td className="px-4 py-3">
+                  {supabaseEnabled
+                    ? 'Private Supabase Storage bucket + local fallback metadata'
+                    : 'Browser IndexedDB (excluded from JSON backups)'}
+                </td>
                 <td className="px-5 py-3">Versioned cloud object storage with access rules</td>
               </tr>
               <tr className="transition-colors hover:bg-sage-100/60">
                 <td className="px-5 py-3 font-semibold text-sage-900">Multi-Device Sync</td>
-                <td className="px-4 py-3">None — isolated per browser profile</td>
+                <td className="px-4 py-3">
+                  {supabaseEnabled
+                    ? 'Active via Supabase PostgreSQL + RLS'
+                    : 'None — isolated per browser profile'}
+                </td>
                 <td className="px-5 py-3">Central API &amp; relational/document database</td>
               </tr>
               <tr className="transition-colors hover:bg-sage-100/60">
                 <td className="px-5 py-3 font-semibold text-sage-900">Authentication &amp; Audit</td>
-                <td className="px-4 py-3">Demo switcher (<span className="font-mono">demo123</span>) &amp; editable local logs</td>
+                <td className="px-4 py-3">
+                  {supabaseEnabled
+                    ? 'Verified via Supabase Auth (RLS active; demo switcher disabled)'
+                    : 'Local sign-in mode (disabled when Supabase is connected)'}
+                </td>
                 <td className="px-5 py-3">Server-verified auth, RBAC, and immutable audit trail</td>
               </tr>
             </tbody>
@@ -381,22 +428,30 @@ export function SystemBackupStatusView({
           {[
             {
               title: 'Automated Backups',
-              demo: 'Not available (manual JSON download only)',
+              demo: supabaseEnabled
+                ? 'Configure daily backups / PITR in Supabase Dashboard'
+                : 'Not available (manual JSON download only)',
               prod: 'Scheduled encrypted server snapshots & retention',
             },
             {
               title: 'File Attachment Safety',
-              demo: 'Browser IndexedDB (excluded from JSON backups)',
+              demo: supabaseEnabled
+                ? 'Private Supabase Storage bucket + local fallback metadata'
+                : 'Browser IndexedDB (excluded from JSON backups)',
               prod: 'Versioned cloud object storage with access rules',
             },
             {
               title: 'Multi-Device Sync',
-              demo: 'None — isolated per browser profile',
+              demo: supabaseEnabled
+                ? 'Active via Supabase PostgreSQL + RLS'
+                : 'None — isolated per browser profile',
               prod: 'Central API & relational/document database',
             },
             {
               title: 'Authentication & Audit',
-              demo: 'Demo switcher (demo123) & editable local logs',
+              demo: supabaseEnabled
+                ? 'Verified via Supabase Auth (RLS active; demo switcher disabled)'
+                : 'Local sign-in mode (disabled when Supabase is connected)',
               prod: 'Server-verified auth, RBAC, and immutable audit trail',
             },
           ].map((row) => (

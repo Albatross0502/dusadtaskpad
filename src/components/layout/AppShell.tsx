@@ -12,6 +12,7 @@ import {
   FileSpreadsheet,
   HardDrive,
   History,
+  KeyRound,
   Keyboard,
   Layers,
   LayoutDashboard,
@@ -27,13 +28,12 @@ import {
   Settings,
   ShieldCheck,
   SlidersHorizontal,
-  UserCheck,
   WifiOff,
   X,
 } from 'lucide-react';
 import { APP_NAME, COMPANY_NAME } from '../../constants/foundation';
-import { DEMO_USERS } from '../../constants/demoUsers';
 import { useLanguage } from '../../contexts/LanguageContext';
+import { isSupabaseClientEnabled } from '../../lib/supabase/client';
 import type {
   DemoUser,
   DepartmentRecord,
@@ -96,6 +96,7 @@ interface AppShellProps {
   onOpenOperationsHub?: () => void;
   onOpenPreferences?: () => void;
   onOpenShortcuts?: () => void;
+  onOpenChangePassword?: () => void;
   defaultSidebarCollapsed?: boolean;
   onOpenSearchTask?: (task: TaskRecord) => void;
   onOpenSearchEmployee?: (employee: EmployeeRecord) => void;
@@ -104,7 +105,6 @@ interface AppShellProps {
   onOpenNotificationTask: (notification: NotificationRecord) => void;
   onMarkNotificationRead: (notificationId: string, read: boolean) => void;
   onMarkAllNotificationsRead: () => void;
-  onSwitchUser: (user: DemoUser) => void;
   onSignOut: () => void;
   onSimulateSessionExpiry: () => void;
   onOpenFoundation: () => void;
@@ -130,6 +130,7 @@ export function AppShell({
   onOpenOperationsHub,
   onOpenPreferences,
   onOpenShortcuts,
+  onOpenChangePassword,
   defaultSidebarCollapsed = false,
   onOpenSearchTask,
   onOpenSearchEmployee,
@@ -138,12 +139,12 @@ export function AppShell({
   onOpenNotificationTask,
   onMarkNotificationRead,
   onMarkAllNotificationsRead,
-  onSwitchUser,
   onSignOut,
   onSimulateSessionExpiry,
   onOpenFoundation,
   children,
 }: AppShellProps) {
+  const supabaseEnabled = isSupabaseClientEnabled();
   const { language, t } = useLanguage();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(defaultSidebarCollapsed);
@@ -1011,8 +1012,10 @@ export function AppShell({
                       {currentUser.name}
                     </p>
                     <p className="truncate text-xs text-sage-700">{currentUser.email}</p>
-                    <p className="mt-1 text-[11px] font-semibold text-brand-orange-text">
-                      {t('shell.demoRoleLabel', { role: currentRoleLabel })}
+                    <p className="mt-1 text-[11px] font-semibold text-dusad-green-700">
+                      {supabaseEnabled
+                        ? currentRoleLabel
+                        : t('shell.demoRoleLabel', { role: currentRoleLabel })}
                     </p>
                   </div>
 
@@ -1040,40 +1043,6 @@ export function AppShell({
                     >
                       {menuMode === 'simple' ? t('menuMode.simpleTag') : t('menuMode.fullTag')}
                     </button>
-                  </div>
-
-                  {/* Quick Role Switcher */}
-                  <div className="border-b border-sage-300 px-3 py-2">
-                    <p className="px-1 pb-1.5 text-[11px] font-semibold text-sage-700">
-                      {t('shell.switchRoleTitle')}
-                    </p>
-                    <div className="flex flex-col gap-0.5">
-                      {DEMO_USERS.map((demoUser) => {
-                        const isCurrent = demoUser.id === currentUser.id;
-                        return (
-                          <button
-                            key={demoUser.id}
-                            type="button"
-                            onClick={() => {
-                              onSwitchUser(demoUser);
-                              setProfileMenuOpen(false);
-                            }}
-                            className={`flex items-center justify-between rounded-md px-2 py-1.5 text-left text-xs transition-colors ${
-                              isCurrent
-                                ? 'bg-dusad-green-100 font-semibold text-dusad-green-700'
-                                : 'text-sage-800 hover:bg-sage-100'
-                            }`}
-                          >
-                            <span className="truncate">
-                              {getRoleLabel(language, demoUser.role, demoUser.roleLabel)}
-                            </span>
-                            {isCurrent && (
-                              <UserCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
                   </div>
 
                   {/* Account Actions */}
@@ -1118,6 +1087,19 @@ export function AppShell({
                         <span>{t('p15.shortcuts.title')}</span>
                       </button>
                     )}
+                    {onOpenChangePassword && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setProfileMenuOpen(false);
+                          onOpenChangePassword();
+                        }}
+                        className="flex min-h-9 w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-xs text-sage-800 transition-colors hover:bg-sage-100"
+                      >
+                        <KeyRound className="h-3.5 w-3.5 text-sage-700" aria-hidden="true" />
+                        <span>{t('companyAuth.changePasswordTitle')}</span>
+                      </button>
+                    )}
                     {visibleGroups.some((g) => g.id === 'administration') && (
                       <button
                         type="button"
@@ -1128,17 +1110,19 @@ export function AppShell({
                         <span>{t('shell.profileAndSettings')}</span>
                       </button>
                     )}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setProfileMenuOpen(false);
-                        onSimulateSessionExpiry();
-                      }}
-                      className="flex min-h-9 w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-xs text-brand-orange-text transition-colors hover:bg-brand-orange-soft"
-                    >
-                      <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>{t('shell.simulateSessionExpiry')}</span>
-                    </button>
+                    {!supabaseEnabled && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setProfileMenuOpen(false);
+                          onSimulateSessionExpiry();
+                        }}
+                        className="flex min-h-9 w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-xs text-brand-orange-text transition-colors hover:bg-brand-orange-soft"
+                      >
+                        <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>{t('shell.simulateSessionExpiry')}</span>
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => {

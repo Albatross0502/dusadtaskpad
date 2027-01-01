@@ -1,0 +1,773 @@
+import { useEffect, useState, type FormEvent } from 'react';
+import { AlertCircle, KeyRound, Lock, Shield, UserPlus, X } from 'lucide-react';
+import {
+  adminCreateEmployeeAccount,
+  adminResetEmployeePassword,
+  adminUpdateAccountAccess,
+  adminUpdateAccountStatus,
+} from '../../lib/auth/companyAuthClient';
+import type { DepartmentRecord, EmployeeRecord, UserRole } from '../../types/domain';
+import { ROLE_DISPLAY_LABELS } from '../../utils/activity';
+import {
+  isAccountCurrentlyLocked,
+  normalizeLoginId,
+  validateCompanyLoginId,
+  validatePasswordPolicy,
+} from '../../utils/companyAuth';
+import { Button } from '../ui/Button';
+
+interface CreateAccountModalProps {
+  open: boolean;
+  departments: DepartmentRecord[];
+  employees: EmployeeRecord[];
+  onClose: () => void;
+  onCreated: (employee: EmployeeRecord) => void;
+}
+
+export function CreateCompanyAccountModal({
+  open,
+  departments,
+  employees,
+  onClose,
+  onCreated,
+}: CreateAccountModalProps) {
+  const [loginId, setLoginId] = useState('');
+  const [initialPassword, setInitialPassword] = useState('');
+  const [name, setName] = useState('');
+  const [departmentId, setDepartmentId] = useState(departments[0]?.id ?? '');
+  const [designation, setDesignation] = useState('');
+  const [role, setRole] = useState<UserRole>('employee');
+  const [phone, setPhone] = useState('');
+  const [contactEmail, setContactEmail] = useState('');
+  const [managerId, setManagerId] = useState('');
+  const [mustChangePassword, setMustChangePassword] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  if (!open) return null;
+
+  function handleClose() {
+    setError(null);
+    onClose();
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError(null);
+
+    const idCheck = validateCompanyLoginId(loginId);
+    if (!idCheck.valid) {
+      setError(idCheck.error ?? 'Enter a valid Company Login ID.');
+      return;
+    }
+    const pwdCheck = validatePasswordPolicy(initialPassword);
+    if (!pwdCheck.valid) {
+      setError(pwdCheck.error ?? 'Enter a valid initial password.');
+      return;
+    }
+    if (!name.trim()) {
+      setError('Employee full name is required.');
+      return;
+    }
+    if (!departmentId) {
+      setError('Please select a department.');
+      return;
+    }
+
+    setSubmitting(true);
+    const res = await adminCreateEmployeeAccount({
+      loginId: idCheck.normalized,
+      initialPassword,
+      name: name.trim(),
+      departmentId,
+      designation: designation.trim(),
+      role,
+      phone: phone.trim(),
+      email: contactEmail.trim(),
+      managerId: managerId || null,
+      mustChangePassword,
+    });
+    setSubmitting(false);
+
+    if (!res.ok || !res.employee) {
+      setError(res.message ?? 'Could not create employee login account.');
+      return;
+    }
+
+    setLoginId('');
+    setInitialPassword('');
+    setName('');
+    setDesignation('');
+    setPhone('');
+    setContactEmail('');
+    setManagerId('');
+    setMustChangePassword(true);
+    onCreated(res.employee);
+    onClose();
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-dusad-green-900/45 p-4 backdrop-blur-[2px]"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="create-company-account-title"
+    >
+      <div className="surface-card max-h-[92vh] w-full max-w-lg overflow-y-auto">
+        <div className="flex items-center justify-between border-b border-sage-400/70 px-5 py-4">
+          <div className="flex items-center gap-2">
+            <UserPlus className="h-4 w-4 text-dusad-green-700" aria-hidden="true" />
+            <h2 id="create-company-account-title" className="font-display text-base font-semibold text-sage-900">
+              Create Employee Login Account
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={handleClose}
+            aria-label="Close"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-sage-700 hover:bg-sage-200"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
+
+        <form onSubmit={(e) => void handleSubmit(e)} noValidate className="flex flex-col gap-3.5 p-5">
+          {error && (
+            <div role="alert" className="flex items-start gap-2 rounded-lg border border-status-danger/30 bg-status-danger/8 px-3 py-2 text-xs text-status-danger">
+              <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>{error}</span>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="flex flex-col gap-1">
+              <label htmlFor="acc-login-id" className="text-xs font-medium text-sage-900">
+                Company Login ID <span className="text-status-danger">*</span>
+              </label>
+              <input
+                id="acc-login-id"
+                type="text"
+                value={loginId}
+                onChange={(e) => setLoginId(normalizeLoginId(e.target.value))}
+                placeholder="e.g. DUSAD001"
+                className="min-h-10 rounded-lg border border-sage-500 bg-white px-3 font-mono text-sm uppercase text-sage-900 placeholder:font-sans placeholder:normal-case focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
+              />
+            </div>
+
+            <div className="flex flex-col gap-1">
+              <label htmlFor="acc-init-password" className="text-xs font-medium text-sage-900">
+                Initial Password <span className="text-status-danger">*</span>
+              </label>
+              <input
+                id="acc-init-password"
+                type="password"
+                autoComplete="new-password"
+                value={initialPassword}
+                onChange={(e) => setInitialPassword(e.target.value)}
+                placeholder="Min 8 characters"
+                className="min-h-10 rounded-lg border border-sage-500 bg-white px-3 text-sm text-sage-900 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="flex flex-col gap-1">
+              <label htmlFor="acc-name" className="text-xs font-medium text-sage-900">
+                Full Name <span className="text-status-danger">*</span>
+              </label>
+              <input
+                id="acc-name"
+                type="text"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Employee full name"
+                className="min-h-10 rounded-lg border border-sage-500 bg-white px-3 text-sm text-sage-900 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
+              />
+            </div>
+
+            <div className="flex flex-col gap-1">
+              <label htmlFor="acc-designation" className="text-xs font-medium text-sage-900">
+                Designation
+              </label>
+              <input
+                id="acc-designation"
+                type="text"
+                value={designation}
+                onChange={(e) => setDesignation(e.target.value)}
+                placeholder="e.g. Coordinator"
+                className="min-h-10 rounded-lg border border-sage-500 bg-white px-3 text-sm text-sage-900 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="flex flex-col gap-1">
+              <label htmlFor="acc-dept" className="text-xs font-medium text-sage-900">
+                Department <span className="text-status-danger">*</span>
+              </label>
+              <select
+                id="acc-dept"
+                value={departmentId}
+                onChange={(e) => setDepartmentId(e.target.value)}
+                className="min-h-10 rounded-lg border border-sage-500 bg-white px-2.5 text-sm text-sage-900 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
+              >
+                {departments.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="flex flex-col gap-1">
+              <label htmlFor="acc-role" className="text-xs font-medium text-sage-900">
+                Role <span className="text-status-danger">*</span>
+              </label>
+              <select
+                id="acc-role"
+                value={role}
+                onChange={(e) => setRole(e.target.value as UserRole)}
+                className="min-h-10 rounded-lg border border-sage-500 bg-white px-2.5 text-sm text-sage-900 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
+              >
+                {(Object.keys(ROLE_DISPLAY_LABELS) as UserRole[]).map((r) => (
+                  <option key={r} value={r}>
+                    {ROLE_DISPLAY_LABELS[r]}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="flex flex-col gap-1">
+              <label htmlFor="acc-phone" className="text-xs font-medium text-sage-900">
+                Phone (optional)
+              </label>
+              <input
+                id="acc-phone"
+                type="tel"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="Contact number"
+                className="min-h-10 rounded-lg border border-sage-500 bg-white px-3 text-sm text-sage-900 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
+              />
+            </div>
+
+            <div className="flex flex-col gap-1">
+              <label htmlFor="acc-manager" className="text-xs font-medium text-sage-900">
+                Reporting Manager (optional)
+              </label>
+              <select
+                id="acc-manager"
+                value={managerId}
+                onChange={(e) => setManagerId(e.target.value)}
+                className="min-h-10 rounded-lg border border-sage-500 bg-white px-2.5 text-sm text-sage-900 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
+              >
+                <option value="">None</option>
+                {employees.filter((e) => e.active && !e.archived).map((e) => (
+                  <option key={e.id} value={e.id}>
+                    {e.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <label htmlFor="acc-email" className="text-xs font-medium text-sage-900">
+              Notification Email (optional — not used for login)
+            </label>
+            <input
+              id="acc-email"
+              type="email"
+              value={contactEmail}
+              onChange={(e) => setContactEmail(e.target.value)}
+              placeholder="Optional email for alerts only"
+              className="min-h-10 rounded-lg border border-sage-500 bg-white px-3 text-sm text-sage-900 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
+            />
+          </div>
+
+          <label className="inline-flex cursor-pointer items-center gap-2 pt-1 text-xs text-sage-800">
+            <input
+              type="checkbox"
+              checked={mustChangePassword}
+              onChange={(e) => setMustChangePassword(e.target.checked)}
+              className="h-4 w-4 rounded border-sage-500 accent-brand-green"
+            />
+            <span>Force password change on first login</span>
+          </label>
+
+          <div className="mt-2 flex items-center justify-end gap-2">
+            <Button type="button" variant="secondary" size="sm" onClick={handleClose}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" size="sm" loading={submitting}>
+              {submitting ? 'Creating...' : 'Create Account'}
+            </Button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+interface ResetPasswordModalProps {
+  employee: EmployeeRecord | null;
+  onClose: () => void;
+  onResetComplete: (employeeId: string, mustChange: boolean) => void;
+}
+
+export function AdminResetPasswordModal({
+  employee,
+  onClose,
+  onResetComplete,
+}: ResetPasswordModalProps) {
+  const [newPassword, setNewPassword] = useState('');
+  const [mustChange, setMustChange] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  if (!employee) return null;
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!employee) return;
+    setError(null);
+
+    const check = validatePasswordPolicy(newPassword);
+    if (!check.valid) {
+      setError(check.error ?? 'Enter a valid new password.');
+      return;
+    }
+
+    setSubmitting(true);
+    const res = await adminResetEmployeePassword({
+      employeeId: employee.id,
+      newPassword,
+      mustChangePassword: mustChange,
+    });
+    setSubmitting(false);
+
+    if (!res.ok) {
+      setError(res.message ?? 'Could not reset password.');
+      return;
+    }
+
+    setNewPassword('');
+    setMustChange(true);
+    onResetComplete(employee.id, mustChange);
+    onClose();
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-dusad-green-900/45 p-4 backdrop-blur-[2px]"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="reset-pwd-modal-title"
+    >
+      <div className="surface-card w-full max-w-md overflow-hidden">
+        <div className="flex items-center justify-between border-b border-sage-400/70 px-5 py-4">
+          <div className="flex items-center gap-2">
+            <KeyRound className="h-4 w-4 text-dusad-green-700" aria-hidden="true" />
+            <h2 id="reset-pwd-modal-title" className="font-display text-base font-semibold text-sage-900">
+              Reset Password — {employee.name}
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-sage-700 hover:bg-sage-200"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
+
+        <form onSubmit={(e) => void handleSubmit(e)} noValidate className="flex flex-col gap-3.5 p-5">
+          <p className="text-xs text-sage-700">
+            Login ID: <span className="font-mono font-semibold text-sage-900">{employee.loginId || employee.employeeCode}</span>
+          </p>
+
+          {error && (
+            <div role="alert" className="flex items-start gap-2 rounded-lg border border-status-danger/30 bg-status-danger/8 px-3 py-2 text-xs text-status-danger">
+              <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>{error}</span>
+            </div>
+          )}
+
+          <div className="flex flex-col gap-1">
+            <label htmlFor="admin-reset-new-pwd" className="text-xs font-medium text-sage-900">
+              New Temporary Password <span className="text-status-danger">*</span>
+            </label>
+            <input
+              id="admin-reset-new-pwd"
+              type="password"
+              autoComplete="new-password"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              placeholder="Minimum 8 characters"
+              className="min-h-10 rounded-lg border border-sage-500 bg-white px-3 text-sm text-sage-900 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
+            />
+          </div>
+
+          <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-sage-800">
+            <input
+              type="checkbox"
+              checked={mustChange}
+              onChange={(e) => setMustChange(e.target.checked)}
+              className="h-4 w-4 rounded border-sage-500 accent-brand-green"
+            />
+            <span>Force employee to change password on next login</span>
+          </label>
+
+          <div className="mt-2 flex items-center justify-end gap-2">
+            <Button type="button" variant="secondary" size="sm" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" size="sm" loading={submitting}>
+              {submitting ? 'Resetting...' : 'Reset Password'}
+            </Button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+interface LockAccountModalProps {
+  employee: EmployeeRecord | null;
+  onClose: () => void;
+  onUpdated: (employee: EmployeeRecord) => void;
+}
+
+export function AdminLockAccountModal({
+  employee,
+  onClose,
+  onUpdated,
+}: LockAccountModalProps) {
+  const [reason, setReason] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  if (!employee) return null;
+
+  const locking = !isAccountCurrentlyLocked(employee);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!employee) return;
+    setError(null);
+
+    setSubmitting(true);
+    const res = await adminUpdateAccountStatus({
+      employeeId: employee.id,
+      action: locking ? 'lock' : 'unlock',
+      reason: reason.trim() || undefined,
+    });
+    setSubmitting(false);
+
+    if (!res.ok || !res.employee) {
+      setError(res.message ?? 'Could not update lock status.');
+      return;
+    }
+
+    setReason('');
+    onUpdated(res.employee);
+    onClose();
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-dusad-green-900/45 p-4 backdrop-blur-[2px]"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="lock-account-modal-title"
+    >
+      <div className="surface-card w-full max-w-md overflow-hidden">
+        <div className="flex items-center justify-between border-b border-sage-400/70 px-5 py-4">
+          <div className="flex items-center gap-2">
+            <Lock className="h-4 w-4 text-status-danger" aria-hidden="true" />
+            <h2 id="lock-account-modal-title" className="font-display text-base font-semibold text-sage-900">
+              {locking ? 'Lock Account' : 'Unlock Account'} — {employee.name}
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-sage-700 hover:bg-sage-200"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
+
+        <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-col gap-3.5 p-5">
+          <p className="text-xs leading-relaxed text-sage-700">
+            {locking
+              ? 'Locking immediately blocks sign-in and database access until an administrator unlocks this account.'
+              : 'Unlocking clears the administrative lock and resets failed login attempts so the employee can sign in again.'}
+          </p>
+
+          {error && (
+            <div role="alert" className="flex items-start gap-2 rounded-lg border border-status-danger/30 bg-status-danger/8 px-3 py-2 text-xs text-status-danger">
+              <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>{error}</span>
+            </div>
+          )}
+
+          <div className="flex flex-col gap-1">
+            <label htmlFor="lock-reason-input" className="text-xs font-medium text-sage-900">
+              Reason (recorded in audit log)
+            </label>
+            <input
+              id="lock-reason-input"
+              type="text"
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder={locking ? 'e.g. Suspected compromised credentials' : 'e.g. Verified employee identity'}
+              className="min-h-10 rounded-lg border border-sage-500 bg-white px-3 text-sm text-sage-900 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
+            />
+          </div>
+
+          <div className="mt-2 flex items-center justify-end gap-2">
+            <Button type="button" variant="secondary" size="sm" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              variant={locking ? 'danger' : 'primary'}
+              size="sm"
+              loading={submitting}
+            >
+              {submitting ? 'Updating...' : locking ? 'Lock Account' : 'Unlock Account'}
+            </Button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+interface EditAccessModalProps {
+  employee: EmployeeRecord | null;
+  departments: DepartmentRecord[];
+  currentUserId: string;
+  onClose: () => void;
+  onUpdated: (employee: EmployeeRecord) => void;
+}
+
+export function AdminEditAccessModal({
+  employee,
+  departments,
+  currentUserId,
+  onClose,
+  onUpdated,
+}: EditAccessModalProps) {
+  const [role, setRole] = useState<UserRole>('employee');
+  const [departmentId, setDepartmentId] = useState('');
+  const [subDepartment, setSubDepartment] = useState('');
+  const [designation, setDesignation] = useState('');
+  const [contactEmail, setContactEmail] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!employee) return;
+    setRole(employee.role);
+    setDepartmentId(employee.departmentId);
+    setSubDepartment(employee.subDepartment ?? '');
+    setDesignation(employee.designation ?? '');
+    setContactEmail(employee.email ?? '');
+    setError(null);
+  }, [employee]);
+
+  if (!employee) return null;
+
+  const isSelf = employee.id === currentUserId;
+  const selectedDept = departments.find((d) => d.id === departmentId);
+  const subDeptOptions = selectedDept?.subDepartments ?? [];
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!employee) return;
+    setError(null);
+
+    if (isSelf && role !== 'director' && role !== 'super_admin') {
+      setError('You cannot remove your own administrator role.');
+      return;
+    }
+
+    const trimmedEmail = contactEmail.trim();
+    if (trimmedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setError('Enter a valid optional contact email or leave it blank.');
+      return;
+    }
+
+    setSubmitting(true);
+    const res = await adminUpdateAccountAccess({
+      employeeId: employee.id,
+      role,
+      departmentId,
+      subDepartment: subDepartment.trim() || null,
+      designation: designation.trim(),
+      email: trimmedEmail,
+    });
+    setSubmitting(false);
+
+    if (!res.ok || !res.employee) {
+      setError(res.message ?? 'Could not update role or department.');
+      return;
+    }
+
+    onUpdated(res.employee);
+    onClose();
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-dusad-green-900/45 p-4 backdrop-blur-[2px]"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="edit-access-modal-title"
+    >
+      <div className="surface-card w-full max-w-lg overflow-hidden">
+        <div className="flex items-center justify-between border-b border-sage-400/70 px-5 py-4">
+          <div className="flex items-center gap-2">
+            <Shield className="h-4 w-4 text-dusad-green-700" aria-hidden="true" />
+            <h2 id="edit-access-modal-title" className="font-display text-base font-semibold text-sage-900">
+              Manage Access — {employee.name}
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-sage-700 hover:bg-sage-200"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
+
+        <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-col gap-3.5 p-5">
+          <p className="text-xs text-sage-700">
+            Login ID:{' '}
+            <span className="font-mono font-semibold text-sage-900">
+              {employee.loginId || employee.employeeCode}
+            </span>{' '}
+            (locked once issued; changes are recorded in the audit log).
+          </p>
+
+          {error && (
+            <div role="alert" className="flex items-start gap-2 rounded-lg border border-status-danger/30 bg-status-danger/8 px-3 py-2 text-xs text-status-danger">
+              <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>{error}</span>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="flex flex-col gap-1">
+              <label htmlFor="access-role" className="text-xs font-medium text-sage-900">
+                Role
+              </label>
+              <select
+                id="access-role"
+                value={role}
+                onChange={(e) => setRole(e.target.value as UserRole)}
+                className="min-h-10 rounded-lg border border-sage-500 bg-white px-3 text-sm text-sage-900 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
+              >
+                {(Object.keys(ROLE_DISPLAY_LABELS) as UserRole[]).map((r) => (
+                  <option
+                    key={r}
+                    value={r}
+                    disabled={isSelf && r !== 'director' && r !== 'super_admin'}
+                  >
+                    {ROLE_DISPLAY_LABELS[r]}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="flex flex-col gap-1">
+              <label htmlFor="access-dept" className="text-xs font-medium text-sage-900">
+                Department
+              </label>
+              <select
+                id="access-dept"
+                value={departmentId}
+                onChange={(e) => {
+                  setDepartmentId(e.target.value);
+                  setSubDepartment('');
+                }}
+                className="min-h-10 rounded-lg border border-sage-500 bg-white px-3 text-sm text-sage-900 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
+              >
+                {departments.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {subDeptOptions.length > 0 && (
+              <div className="flex flex-col gap-1">
+                <label htmlFor="access-subdept" className="text-xs font-medium text-sage-900">
+                  Sub-Department
+                </label>
+                <select
+                  id="access-subdept"
+                  value={subDepartment}
+                  onChange={(e) => setSubDepartment(e.target.value)}
+                  className="min-h-10 rounded-lg border border-sage-500 bg-white px-3 text-sm text-sage-900 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
+                >
+                  <option value="">None / General</option>
+                  {subDeptOptions.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <div className="flex flex-col gap-1">
+              <label htmlFor="access-designation" className="text-xs font-medium text-sage-900">
+                Designation
+              </label>
+              <input
+                id="access-designation"
+                type="text"
+                value={designation}
+                onChange={(e) => setDesignation(e.target.value)}
+                className="min-h-10 rounded-lg border border-sage-500 bg-white px-3 text-sm text-sage-900 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
+              />
+            </div>
+
+            <div className="flex flex-col gap-1 sm:col-span-2">
+              <label htmlFor="access-email" className="text-xs font-medium text-sage-900">
+                Contact Email (Optional — notifications only)
+              </label>
+              <input
+                id="access-email"
+                type="email"
+                value={contactEmail}
+                onChange={(e) => setContactEmail(e.target.value)}
+                placeholder="Optional — not used for login"
+                className="min-h-10 rounded-lg border border-sage-500 bg-white px-3 text-sm text-sage-900 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
+              />
+            </div>
+          </div>
+
+          <div className="mt-2 flex items-center justify-end gap-2">
+            <Button type="button" variant="secondary" size="sm" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" size="sm" loading={submitting}>
+              {submitting ? 'Saving...' : 'Save Access'}
+            </Button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

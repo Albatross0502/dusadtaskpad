@@ -17,8 +17,14 @@ import {
   extractTimeFromTimestamp,
   isClosedIncompleteTask,
 } from './foundationSchema';
+import {
+  canCompleteTaskWithSubtasks,
+  getDependencyState,
+} from './productivity';
 import { getAuthorisedTasksForRole } from './tasks';
 import {
+  applyTaskWorkflowTransition,
+  canPerformWorkflowAction,
   getNormalizedApprovalStageIndex,
   getTaskApprovalChain,
   isReviewerForTask,
@@ -706,3 +712,171 @@ export function computeReviewerMetrics(
     rows,
   };
 }
+
+export type BulkApprovalAction = 'approve' | 'return';
+
+export interface BulkEligibilityResult {
+  eligible: boolean;
+  reason?: 'closed_incomplete' | 'permission_denied' | 'open_subtasks' | 'blocked_dependency';
+  detail?: string;
+}
+
+export function getTaskBulkEligibility(
+  task: TaskRecord,
+  allTasks: TaskRecord[],
+  action: BulkApprovalAction,
+  role: UserRole,
+  actorId: string,
+  options?: { permissionMatrix?: PermissionMatrix; allowMultiLevelApproval?: boolean }
+): BulkEligibilityResult {
+  if (isClosedIncompleteTask(task)) {
+    return {
+      eligible: false,
+      reason: 'closed_incomplete',
+      detail: `${task.id} is already Closed But Incomplete.`,
+    };
+  }
+  const canAct = canPerformWorkflowAction(task, action, role, actorId, options);
+  if (!canAct) {
+    return {
+      eligible: false,
+      reason: 'permission_denied',
+      detail: `${task.id} cannot be ${action === 'approve' ? 'approved' : 'returned'} from "${task.status}" by your role.`,
+    };
+  }
+  if (action === 'approve') {
+    const subCheck = canCompleteTaskWithSubtasks(task);
+    if (!subCheck.allowed) {
+      return {
+        eligible: false,
+        reason: 'open_subtasks',
+        detail: `${task.id} has ${subCheck.remaining} open checklist item(s).`,
+      };
+    }
+    const depCheck = getDependencyState(task, allTasks);
+    if (depCheck.isBlocked) {
+      return {
+        eligible: false,
+        reason: 'blocked_dependency',
+        detail: `${task.id} is blocked by ${depCheck.blockingTasks.map((b) => b.id).join(', ')}.`,
+      };
+    }
+  }
+  return { eligible: true };
+}
+
+export interface BulkApprovalDecisionResult {
+  ok: boolean;
+  error?: string;
+  dataset: DemoDataset;
+  succeededIds: string[];
+  skipped: Array<{ taskId: string; reason: string }>;
+}
+
+/**
+ * Applies a bulk Approve or Return decision across selected approval queue tasks.
+ * Skips ineligible tasks cleanly while preserving atomic state updates for eligible items.
+ */
+export function applyBulkApprovalDecision(
+  dataset: DemoDataset,
+  params: {
+    taskIds: string[];
+    action: BulkApprovalAction;
+    note: string;
+    actorId: string;
+    actorName: string;
+    actorRole: UserRole;
+    todayIso: string;
+    timestamp: string;
+    permissionMatrix?: PermissionMatrix;
+    allowMultiLevelApproval?: boolean;
+    requireReturnReason?: boolean;
+  }
+): BulkApprovalDecisionResult {
+  const uniqueIds = Array.from(new Set(params.taskIds));
+  if (uniqueIds.length === 0) {
+    return {
+      ok: false,
+      error: 'Select at least one task first.',
+      dataset,
+      succeededIds: [],
+      skipped: [],
+    };
+  }
+
+  const cleanNote = params.note.trim();
+  const requireReturnReason = params.requireReturnReason ?? true;
+  if (params.action === 'return' && requireReturnReason && !cleanNote) {
+    return {
+      ok: false,
+      error: 'A clear return reason is required before returning selected tasks.',
+      dataset,
+      succeededIds: [],
+      skipped: [],
+    };
+  }
+
+  let current = dataset;
+  const succeededIds: string[] = [];
+  const skipped: Array<{ taskId: string; reason: string }> = [];
+
+  for (const taskId of uniqueIds) {
+    const task = current.tasks.find((t) => t.id === taskId);
+    if (!task) {
+      skipped.push({ taskId, reason: 'Task record not found.' });
+      continue;
+    }
+    const eligibility = getTaskBulkEligibility(
+      task,
+      current.tasks,
+      params.action,
+      params.actorRole,
+      params.actorId,
+      {
+        permissionMatrix: params.permissionMatrix,
+        allowMultiLevelApproval: params.allowMultiLevelApproval,
+      }
+    );
+    if (!eligibility.eligible) {
+      skipped.push({ taskId, reason: eligibility.detail ?? 'Not eligible for this bulk action.' });
+      continue;
+    }
+    const res = applyTaskWorkflowTransition(current, {
+      taskId,
+      action: params.action,
+      actorId: params.actorId,
+      actorName: params.actorName,
+      actorRole: params.actorRole,
+      note: cleanNote,
+      todayIso: params.todayIso,
+      timestamp: params.timestamp,
+      permissionMatrix: params.permissionMatrix,
+      allowMultiLevelApproval: params.allowMultiLevelApproval,
+      requireReturnReason,
+    });
+    if (!res.ok) {
+      skipped.push({ taskId, reason: res.error ?? 'Transition failed.' });
+      continue;
+    }
+    current = res.dataset;
+    succeededIds.push(taskId);
+  }
+
+  if (succeededIds.length === 0) {
+    return {
+      ok: false,
+      error: skipped[0]?.reason ?? 'None of the selected tasks were eligible.',
+      dataset,
+      succeededIds,
+      skipped,
+    };
+  }
+
+  return {
+    ok: true,
+    dataset: current,
+    succeededIds,
+    skipped,
+  };
+}
+

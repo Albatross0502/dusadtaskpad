@@ -11,7 +11,7 @@ import {
   LEGACY_DEMO_DEPARTMENTS,
   getMasterDepartmentId,
 } from '../constants/departmentsMaster';
-import type { PermissionMatrix } from './admin';
+import type { PermissionKey, PermissionMatrix } from './admin';
 import { isTaskOverdue } from './dashboard';
 import { normalizeSubDepartmentEntries, toSubDepartmentId } from './foundationSchema';
 
@@ -170,7 +170,7 @@ export function migrateDepartmentMaster(
       name = 'ACCOUNTS';
     } else if (dept.id === 'dept-hr' && dept.name === 'HR') {
       name = 'Human Resources (HR)';
-    } else if (dept.name.trim().toLowerCase() === 'packaing') {
+    } else if (!dept.sourceRef && dept.id === 'dept-m22' && dept.name.trim().toLowerCase() === 'packaing') {
       name = 'Packaging';
     }
     const subDepartmentRecords = normalizeSubDepartmentEntries(
@@ -327,16 +327,19 @@ export function validateEmployeeForm(
     errors.name = 'Enter the employee’s full name (at least 2 characters).';
   }
 
-  if (!email) {
-    errors.email = 'Work email is required.';
-  } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    errors.email = 'Enter a valid email address.';
-  } else {
-    const dupEmail = employees.some(
-      (e) => e.id !== editingId && e.email.trim().toLowerCase() === email.toLowerCase()
-    );
-    if (dupEmail) {
-      errors.email = 'Another employee already uses this email.';
+  if (email) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      errors.email = 'Enter a valid email address.';
+    } else {
+      const dupEmail = employees.some(
+        (e) =>
+          e.id !== editingId &&
+          Boolean(e.email.trim()) &&
+          e.email.trim().toLowerCase() === email.toLowerCase()
+      );
+      if (dupEmail) {
+        errors.email = 'Another employee already uses this email.';
+      }
     }
   }
 
@@ -694,6 +697,14 @@ export function applyEmployeeSave(
   };
 }
 
+export function isEmployeeArchived(emp: EmployeeRecord | undefined | null): boolean {
+  return Boolean(emp?.archived);
+}
+
+export function getAssignableEmployees(employees: EmployeeRecord[]): EmployeeRecord[] {
+  return employees.filter((e) => e.active && !e.archived);
+}
+
 export function applyEmployeeToggleActive(
   dataset: DemoDataset,
   employeeId: string,
@@ -704,6 +715,13 @@ export function applyEmployeeToggleActive(
   const target = dataset.employees.find((e) => e.id === employeeId);
   if (!target) {
     return { ok: false, error: 'Employee not found.', dataset };
+  }
+  if (target.archived) {
+    return {
+      ok: false,
+      error: 'Archived employees must be restored before reactivating.',
+      dataset,
+    };
   }
   const nextActive = !target.active;
   return {
@@ -722,6 +740,106 @@ export function applyEmployeeToggleActive(
           departmentId: target.departmentId,
           action: nextActive ? 'Employee Reactivated' : 'Employee Deactivated',
           detail: `${target.name} (${target.employeeCode}) marked ${nextActive ? 'Active' : 'Inactive'}.`,
+          timestamp,
+        },
+        ...dataset.activities,
+      ],
+    },
+  };
+}
+
+export function applyEmployeeArchive(
+  dataset: DemoDataset,
+  employeeId: string,
+  reason: string | undefined,
+  actorId: string,
+  actorName: string,
+  timestamp: string
+): { ok: boolean; error?: string; dataset: DemoDataset } {
+  const target = dataset.employees.find((e) => e.id === employeeId);
+  if (!target) {
+    return { ok: false, error: 'Employee not found.', dataset };
+  }
+  if (target.archived) {
+    return { ok: false, error: 'This employee is already archived.', dataset };
+  }
+  const cleanReason = reason?.trim() || undefined;
+  return {
+    ok: true,
+    dataset: {
+      ...dataset,
+      employees: dataset.employees.map((e) =>
+        e.id === employeeId
+          ? {
+              ...e,
+              active: false,
+              archived: true,
+              archivedAt: timestamp,
+              archivedById: actorId,
+              archivedByName: actorName,
+              archiveReason: cleanReason,
+              restoredAt: undefined,
+              restoredByName: undefined,
+            }
+          : e
+      ),
+      activities: [
+        {
+          id: `ACT-${Date.now()}`,
+          actorId,
+          actorName,
+          departmentId: target.departmentId,
+          action: 'Employee Archived',
+          detail: `${target.name} (${target.employeeCode}) archived safely — all tasks, approvals, reports, and activity history preserved.${
+            cleanReason ? ` Reason: ${cleanReason}` : ''
+          }`,
+          timestamp,
+        },
+        ...dataset.activities,
+      ],
+    },
+  };
+}
+
+export function applyEmployeeRestore(
+  dataset: DemoDataset,
+  employeeId: string,
+  actorId: string,
+  actorName: string,
+  timestamp: string
+): { ok: boolean; error?: string; dataset: DemoDataset } {
+  const target = dataset.employees.find((e) => e.id === employeeId);
+  if (!target) {
+    return { ok: false, error: 'Employee not found.', dataset };
+  }
+  if (!target.archived) {
+    return { ok: false, error: 'This employee is not archived.', dataset };
+  }
+  return {
+    ok: true,
+    dataset: {
+      ...dataset,
+      employees: dataset.employees.map((e) =>
+        e.id === employeeId
+          ? {
+              ...e,
+              active: true,
+              archived: false,
+              restoredAt: timestamp,
+              restoredByName: actorName,
+            }
+          : e
+      ),
+      activities: [
+        {
+          id: `ACT-${Date.now()}`,
+          actorId,
+          actorName,
+          departmentId: target.departmentId,
+          action: 'Employee Restored',
+          detail: `${target.name} (${target.employeeCode}) restored from archive and eligible for assignments again.${
+            target.archiveReason ? ` Previous archive reason: ${target.archiveReason}` : ''
+          }`,
           timestamp,
         },
         ...dataset.activities,
@@ -974,6 +1092,243 @@ export function applySubDepartmentToggleActive(
           departmentId: targetDept.id,
           action: nextActive ? 'Sub-Department Reactivated' : 'Sub-Department Restricted',
           detail: `Sub-department "${targetSub.name}" under ${targetDept.name} marked ${nextActive ? 'Active' : 'Restricted'} — historical references preserved.`,
+          timestamp,
+        },
+        ...dataset.activities,
+      ],
+    },
+  };
+}
+
+export function applySubDepartmentRename(
+  dataset: DemoDataset,
+  departmentId: string,
+  subDepartmentId: string,
+  newName: string,
+  actorId: string,
+  actorName: string,
+  timestamp: string
+): { ok: boolean; error?: string; dataset: DemoDataset; renamed?: SubDepartmentRecord } {
+  const targetDept = dataset.departments.find((d) => d.id === departmentId);
+  if (!targetDept) {
+    return { ok: false, error: 'Department not found.', dataset };
+  }
+  const records = getSubDepartmentRecords(targetDept);
+  const targetSub = records.find((r) => r.id === subDepartmentId);
+  if (!targetSub) {
+    return { ok: false, error: 'Sub-department not found.', dataset };
+  }
+  const cleanName = newName.trim();
+  if (!cleanName || cleanName.length < 2) {
+    return { ok: false, error: 'Enter a sub-department name (at least 2 characters).', dataset };
+  }
+  if (
+    records.some(
+      (r) => r.id !== subDepartmentId && r.name.trim().toLowerCase() === cleanName.toLowerCase()
+    )
+  ) {
+    return { ok: false, error: 'A sub-department with this name already exists.', dataset };
+  }
+  const oldName = targetSub.name;
+  if (oldName === cleanName) {
+    return { ok: true, dataset, renamed: targetSub };
+  }
+  const nextRecords = records.map((r) =>
+    r.id === subDepartmentId ? { ...r, name: cleanName } : r
+  );
+  const oldKey = oldName.trim().toLowerCase();
+  const matchesOld = (val?: string) => Boolean(val && val.trim().toLowerCase() === oldKey);
+
+  return {
+    ok: true,
+    renamed: { ...targetSub, name: cleanName },
+    dataset: {
+      ...dataset,
+      departments: dataset.departments.map((d) =>
+        d.id === departmentId
+          ? {
+              ...d,
+              subDepartments: nextRecords.map((r) => r.name),
+              subDepartmentRecords: nextRecords,
+            }
+          : d
+      ),
+      employees: dataset.employees.map((e) =>
+        e.departmentId === departmentId && matchesOld(e.subDepartment)
+          ? { ...e, subDepartment: cleanName }
+          : e
+      ),
+      tasks: dataset.tasks.map((t) =>
+        t.departmentId === departmentId && matchesOld(t.subDepartment)
+          ? { ...t, subDepartment: cleanName }
+          : t
+      ),
+      recurringTemplates: dataset.recurringTemplates.map((r) =>
+        r.departmentId === departmentId && matchesOld(r.subDepartment)
+          ? { ...r, subDepartment: cleanName }
+          : r
+      ),
+      taskTemplates: dataset.taskTemplates?.map((tpl) =>
+        tpl.departmentId === departmentId && matchesOld(tpl.subDepartment)
+          ? { ...tpl, subDepartment: cleanName }
+          : tpl
+      ),
+      activities: [
+        {
+          id: `ACT-${Date.now()}`,
+          actorId,
+          actorName,
+          departmentId: targetDept.id,
+          action: 'Sub-Department Renamed',
+          detail: `Renamed sub-department "${oldName}" to "${cleanName}" under ${targetDept.name} — existing employee, task, and template links updated.`,
+          timestamp,
+        },
+        ...dataset.activities,
+      ],
+    },
+  };
+}
+
+export function applyAssignEmployeesToDepartment(
+  dataset: DemoDataset,
+  departmentId: string,
+  employeeIds: string[],
+  subDepartment: string | undefined,
+  actorId: string,
+  actorName: string,
+  timestamp: string
+): { ok: boolean; error?: string; dataset: DemoDataset; assignedCount?: number } {
+  const targetDept = dataset.departments.find((d) => d.id === departmentId);
+  if (!targetDept) {
+    return { ok: false, error: 'Department not found.', dataset };
+  }
+  if (!targetDept.active) {
+    return {
+      ok: false,
+      error: 'Restricted departments cannot receive new employee assignments. Reactivate the department first.',
+      dataset,
+    };
+  }
+  const cleanSub = subDepartment?.trim() || undefined;
+  if (cleanSub && !isSubDepartmentActive(targetDept, cleanSub)) {
+    return {
+      ok: false,
+      error: 'Selected sub-department is restricted and cannot receive new assignments.',
+      dataset,
+    };
+  }
+  const idSet = new Set(employeeIds.filter(Boolean));
+  if (idSet.size === 0) {
+    return { ok: false, error: 'Select at least one employee to assign.', dataset };
+  }
+  const matched = dataset.employees.filter((e) => idSet.has(e.id));
+  if (matched.length === 0) {
+    return { ok: false, error: 'No matching employees found.', dataset };
+  }
+  const archivedAttempt = matched.find((e) => e.archived);
+  if (archivedAttempt) {
+    return {
+      ok: false,
+      error: `${archivedAttempt.name} is archived and cannot be reassigned until restored.`,
+      dataset,
+    };
+  }
+  const namesList = matched.map((e) => e.name).join(', ');
+  return {
+    ok: true,
+    assignedCount: matched.length,
+    dataset: {
+      ...dataset,
+      employees: dataset.employees.map((e) =>
+        idSet.has(e.id)
+          ? {
+              ...e,
+              departmentId: targetDept.id,
+              subDepartment: cleanSub,
+            }
+          : e
+      ),
+      activities: [
+        {
+          id: `ACT-${Date.now()}`,
+          actorId,
+          actorName,
+          departmentId: targetDept.id,
+          action: 'Employees Assigned to Department',
+          detail: `Assigned ${matched.length} employee(s) (${namesList}) to ${targetDept.name}${
+            cleanSub ? ` / ${cleanSub}` : ''
+          }. Historical task records preserved.`,
+          timestamp,
+        },
+        ...dataset.activities,
+      ],
+    },
+  };
+}
+
+export function resolveDepartmentPermission(
+  dept: DepartmentRecord | undefined,
+  globalMatrix: PermissionMatrix,
+  role: UserRole,
+  permissionKey: PermissionKey
+): boolean {
+  const override = dept?.rolePermissionOverrides?.[role]?.[permissionKey];
+  if (typeof override === 'boolean') {
+    return override;
+  }
+  return Boolean(globalMatrix[role]?.[permissionKey]);
+}
+
+export function applyDepartmentPermissionOverride(
+  dataset: DemoDataset,
+  departmentId: string,
+  role: UserRole,
+  permissionKey: PermissionKey,
+  allowed: boolean | null,
+  actorId: string,
+  actorName: string,
+  timestamp: string
+): { ok: boolean; error?: string; dataset: DemoDataset } {
+  const targetDept = dataset.departments.find((d) => d.id === departmentId);
+  if (!targetDept) {
+    return { ok: false, error: 'Department not found.', dataset };
+  }
+  const existingOverrides = { ...(targetDept.rolePermissionOverrides ?? {}) };
+  const roleMap = { ...(existingOverrides[role] ?? {}) };
+  if (allowed === null) {
+    delete roleMap[permissionKey];
+  } else {
+    roleMap[permissionKey] = allowed;
+  }
+  if (Object.keys(roleMap).length === 0) {
+    delete existingOverrides[role];
+  } else {
+    existingOverrides[role] = roleMap;
+  }
+  const hasAny = Object.keys(existingOverrides).length > 0;
+  const stateLabel =
+    allowed === null ? 'Inherit Global' : allowed ? 'Allowed' : 'Denied';
+
+  return {
+    ok: true,
+    dataset: {
+      ...dataset,
+      departments: dataset.departments.map((d) =>
+        d.id === departmentId
+          ? {
+              ...d,
+              rolePermissionOverrides: hasAny ? existingOverrides : undefined,
+            }
+          : d
+      ),
+      activities: [
+        {
+          id: `ACT-${Date.now()}`,
+          actorId,
+          actorName,
+          departmentId: targetDept.id,
+          action: 'Department Permission Updated',
+          detail: `${targetDept.name}: set "${permissionKey}" for role "${role}" to ${stateLabel}.`,
           timestamp,
         },
         ...dataset.activities,

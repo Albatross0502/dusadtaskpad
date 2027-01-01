@@ -58,6 +58,10 @@ export interface SystemSettings {
   requireReturnReason: boolean;
   allowMultiLevelApproval: boolean;
   performanceScoring: PerformanceScoringConfig;
+  forgotPasswordEnabled?: boolean;
+  employeePasswordChangeEnabled?: boolean;
+  maxFailedLoginAttempts?: number;
+  lockoutMinutes?: number;
   updatedAt: string;
   updatedBy: string;
 }
@@ -365,6 +369,10 @@ export function getDefaultSystemSettings(): SystemSettings {
     requireReturnReason: true,
     allowMultiLevelApproval: true,
     performanceScoring: getDefaultPerformanceScoring(),
+    forgotPasswordEnabled: true,
+    employeePasswordChangeEnabled: true,
+    maxFailedLoginAttempts: 5,
+    lockoutMinutes: 15,
     updatedAt: 'Default Seed',
     updatedBy: 'System',
   };
@@ -377,6 +385,8 @@ export interface SystemSettingsErrors {
   dueSoonWarningDays?: string;
   scoringWeights?: string;
   scoringPenalties?: string;
+  maxFailedLoginAttempts?: string;
+  lockoutMinutes?: string;
 }
 
 export function validateSystemSettings(
@@ -419,6 +429,22 @@ export function validateSystemSettings(
     ) {
       errors.scoringPenalties = 'Penalty points must be between 0 and 25 per task.';
     }
+  }
+  if (
+    input.maxFailedLoginAttempts !== undefined &&
+    (!Number.isInteger(input.maxFailedLoginAttempts) ||
+      input.maxFailedLoginAttempts < 3 ||
+      input.maxFailedLoginAttempts > 20)
+  ) {
+    errors.maxFailedLoginAttempts = 'Max failed login attempts must be between 3 and 20.';
+  }
+  if (
+    input.lockoutMinutes !== undefined &&
+    (!Number.isInteger(input.lockoutMinutes) ||
+      input.lockoutMinutes < 1 ||
+      input.lockoutMinutes > 1440)
+  ) {
+    errors.lockoutMinutes = 'Lockout duration must be between 1 and 1440 minutes.';
   }
   return errors;
 }
@@ -471,6 +497,28 @@ export function sanitizeSystemSettings(raw: unknown): SystemSettings {
         ? parsed.allowMultiLevelApproval
         : defaults.allowMultiLevelApproval,
     performanceScoring: sanitizePerformanceScoring(parsed.performanceScoring),
+    forgotPasswordEnabled:
+      typeof parsed.forgotPasswordEnabled === 'boolean'
+        ? parsed.forgotPasswordEnabled
+        : defaults.forgotPasswordEnabled,
+    employeePasswordChangeEnabled:
+      typeof parsed.employeePasswordChangeEnabled === 'boolean'
+        ? parsed.employeePasswordChangeEnabled
+        : defaults.employeePasswordChangeEnabled,
+    maxFailedLoginAttempts:
+      typeof parsed.maxFailedLoginAttempts === 'number' &&
+      Number.isInteger(parsed.maxFailedLoginAttempts) &&
+      parsed.maxFailedLoginAttempts >= 3 &&
+      parsed.maxFailedLoginAttempts <= 20
+        ? parsed.maxFailedLoginAttempts
+        : defaults.maxFailedLoginAttempts,
+    lockoutMinutes:
+      typeof parsed.lockoutMinutes === 'number' &&
+      Number.isInteger(parsed.lockoutMinutes) &&
+      parsed.lockoutMinutes >= 1 &&
+      parsed.lockoutMinutes <= 1440
+        ? parsed.lockoutMinutes
+        : defaults.lockoutMinutes,
     updatedAt:
       typeof parsed.updatedAt === 'string' && parsed.updatedAt.trim()
         ? parsed.updatedAt

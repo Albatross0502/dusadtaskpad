@@ -569,3 +569,39 @@ export function getHelpFaqItems(): HelpFaqItem[] {
     },
   ];
 }
+
+export interface BackupReminderStatus {
+  status: 'never' | 'overdue' | 'recent';
+  daysSinceBackup: number | null;
+  shouldRemind: boolean;
+}
+
+/**
+ * Evaluates whether to show a gentle manual JSON backup reminder based on
+ * the last recorded export timestamp and a day threshold (default: 7 days).
+ */
+export function getBackupReminderStatus(
+  lastBackupMeta: Pick<LastBackupMeta, 'lastExportAt'>,
+  todayIso: string,
+  thresholdDays = 7
+): BackupReminderStatus {
+  const raw = lastBackupMeta.lastExportAt?.trim() ?? '';
+  if (!raw) {
+    return { status: 'never', daysSinceBackup: null, shouldRemind: true };
+  }
+  const datePart = raw.slice(0, 10);
+  const matchExport = /^(\d{4})-(\d{2})-(\d{2})$/.exec(datePart);
+  const matchToday = /^(\d{4})-(\d{2})-(\d{2})$/.exec(todayIso.trim());
+  if (!matchExport || !matchToday) {
+    return { status: 'never', daysSinceBackup: null, shouldRemind: true };
+  }
+  const exportMs = Date.UTC(Number(matchExport[1]), Number(matchExport[2]) - 1, Number(matchExport[3]));
+  const todayMs = Date.UTC(Number(matchToday[1]), Number(matchToday[2]) - 1, Number(matchToday[3]));
+  const days = Math.max(0, Math.floor((todayMs - exportMs) / 86400000));
+  const safeThreshold = Math.max(1, thresholdDays);
+  if (days >= safeThreshold) {
+    return { status: 'overdue', daysSinceBackup: days, shouldRemind: true };
+  }
+  return { status: 'recent', daysSinceBackup: days, shouldRemind: false };
+}
+

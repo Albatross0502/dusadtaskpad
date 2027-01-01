@@ -33,7 +33,7 @@ type ImportStep = 'upload' | 'map' | 'preview';
 const FIELD_LABELS: Record<EmployeeImportFieldKey, string> = {
   employeeCode: 'Employee Code',
   name: 'Full Name *',
-  email: 'Work Email *',
+  email: 'Contact Email (Optional)',
   phone: 'Phone Number *',
   department: 'Department *',
   subDepartment: 'Sub-Department',
@@ -113,7 +113,6 @@ export function EmployeeImportModal({
   const canProceedToPreview = Boolean(
     mapping &&
       mapping.name !== null &&
-      mapping.email !== null &&
       mapping.phone !== null &&
       mapping.department !== null
   );
@@ -173,8 +172,9 @@ export function EmployeeImportModal({
       {step === 'upload' && (
         <div className="flex flex-col gap-4">
           <p className="text-sm text-sage-700">
-            Upload a CSV file with your real employee roster. Required columns are Full Name, Work
-            Email, Phone Number, and Department. Duplicate codes or emails are skipped safely.
+            Upload a CSV file with your real employee roster. Required columns are Full Name, Phone
+            Number, and Department. Contact Email is optional (notifications only). Duplicate codes
+            or provided emails are skipped safely.
           </p>
 
           <div className="flex flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed border-sage-500 bg-sage-100/50 px-6 py-10 text-center">
@@ -302,7 +302,9 @@ export function EmployeeImportModal({
                               ({row.employee.employeeCode})
                             </span>
                           </p>
-                          <p className="text-[11px] text-sage-700">{row.employee.email}</p>
+                          <p className="text-[11px] text-sage-700">
+                            {row.employee.email || 'No contact email'}
+                          </p>
                         </div>
                       ) : (
                         <span className="text-sage-700">

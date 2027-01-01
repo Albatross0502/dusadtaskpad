@@ -140,12 +140,18 @@ export interface DepartmentRecord {
   restrictedById?: string;
   isLegacyDemo?: boolean;
   managerId: string;
+  rolePermissionOverrides?: Partial<Record<UserRole, Record<string, boolean>>>;
+  sourceRef?: string;
+  sourceRowNumber?: number;
 }
 
 export interface EmployeeRecord {
   id: string;
   employeeCode: string;
+  /** Unique uppercase Company Login ID (e.g. DUSAD001). Never duplicated. */
+  loginId?: string;
   name: string;
+  /** Optional contact email for notifications only (never required for login). */
   email: string;
   phone: string;
   departmentId: string;
@@ -155,7 +161,50 @@ export interface EmployeeRecord {
   managerId: string | null;
   teamLeaderId: string | null;
   active: boolean;
+  /** Account security status (server-managed; never editable by non-admins). */
+  isLocked?: boolean;
+  lockedAt?: string;
+  lockedReason?: string;
+  lockedUntil?: string;
+  failedLoginCount?: number;
+  mustChangePassword?: boolean;
+  lastLoginAt?: string;
+  passwordChangedAt?: string;
+  archived?: boolean;
+  archivedAt?: string;
+  archivedById?: string;
+  archivedByName?: string;
+  archiveReason?: string;
+  restoredAt?: string;
+  restoredByName?: string;
   linkedDemoUserId?: string;
+  sourceRef?: string;
+  sourceRowNumber?: number;
+}
+
+export type AuthLoginAuditEventType =
+  | 'login_success'
+  | 'login_failed'
+  | 'login_blocked'
+  | 'account_created'
+  | 'account_activated'
+  | 'account_deactivated'
+  | 'account_locked'
+  | 'account_unlocked'
+  | 'password_changed'
+  | 'password_reset_by_admin'
+  | 'forgot_password_requested'
+  | 'role_or_dept_updated';
+
+export interface AuthLoginAuditLogRecord {
+  id: string;
+  loginId?: string;
+  employeeId?: string;
+  eventType: AuthLoginAuditEventType;
+  success: boolean;
+  reason?: string;
+  actorEmployeeId?: string;
+  createdAt: string;
 }
 
 export interface TaskAttachmentMeta {
@@ -170,7 +219,9 @@ export interface TaskAttachmentRecord extends TaskAttachmentMeta {
   uploadedByName: string;
   uploadedAt: string;
   dataUrl?: string; // Present for small files cached safely in LocalStorage
-  storageKind?: 'localstorage' | 'indexeddb' | 'metadata';
+  storageKind?: 'localstorage' | 'indexeddb' | 'metadata' | 'supabase';
+  storageBucket?: string;
+  storagePath?: string;
   previewNote?: string;
 }
 
@@ -221,6 +272,7 @@ export interface TaskRecord {
   sourceTemplateId?: string;
   dependsOnTaskIds?: string[];
   subtasks?: TaskSubtaskRecord[];
+  checklistHistory?: TaskChecklistHistoryEvent[];
   extensionRequests?: TaskExtensionRequest[];
   handoverHistory?: TaskHandoverRecord[];
   acceptance?: TaskAcceptanceRecord;
@@ -235,6 +287,8 @@ export interface TaskRecord {
   archivedAt?: string;
   archivedByName?: string;
   archiveReason?: string;
+  sourceRef?: string;
+  sourceRowNumber?: number;
   updatedAt?: string;
 }
 
@@ -288,7 +342,7 @@ export interface TaskTemplateRecord {
 export interface TaskCommentAttachmentRef {
   attachmentId: string;
   name: string;
-  storageKind?: 'localstorage' | 'indexeddb' | 'metadata';
+  storageKind?: 'localstorage' | 'indexeddb' | 'metadata' | 'supabase';
 }
 
 export interface TaskCommentRecord {
@@ -344,6 +398,34 @@ export interface LinkedDocumentRecord {
   createdAt: string;
 }
 
+export type ImportEntityType = 'departments' | 'employees' | 'tasks';
+
+export type ImportIssueSeverity = 'warning' | 'duplicate' | 'inconsistency' | 'error';
+
+export interface ImportIssueRecord {
+  rowNumber: number;
+  field: string;
+  severity: ImportIssueSeverity;
+  originalValue: string;
+  message: string;
+}
+
+export interface ImportAuditBatchRecord {
+  id: string;
+  sourceFileName: string;
+  entityType: ImportEntityType;
+  importedById: string;
+  importedByName: string;
+  importedAt: string; // YYYY-MM-DD HH:mm
+  totalRows: number;
+  committedCount: number;
+  skippedCount: number;
+  warningCount: number;
+  duplicateCount: number;
+  notes?: string;
+  issues: ImportIssueRecord[];
+}
+
 export interface DemoDataset {
   departments: DepartmentRecord[];
   employees: EmployeeRecord[];
@@ -354,6 +436,7 @@ export interface DemoDataset {
   activities: ActivityLogRecord[];
   notifications: NotificationRecord[];
   linkedDocuments?: LinkedDocumentRecord[];
+  importAuditHistory?: ImportAuditBatchRecord[];
 }
 
 export type DateRangeFilter = 'all' | 'today' | 'next_7_days' | 'overdue' | 'this_month' | 'custom';
@@ -446,10 +529,40 @@ export interface PermissionPolicyConfig {
 
 /* Phase 13 — Advanced Productivity Types (Additive & Backward-Compatible) */
 
+export type TaskChecklistHistoryAction =
+  | 'created'
+  | 'updated'
+  | 'completed'
+  | 'reopened'
+  | 'removed';
+
+export interface TaskChecklistHistoryEvent {
+  id: string;
+  itemId: string;
+  itemTitle: string;
+  action: TaskChecklistHistoryAction;
+  detail?: string;
+  actorId: string;
+  actorName: string;
+  timestamp: string; // YYYY-MM-DD HH:mm
+}
+
+export interface TaskChecklistDraftItem {
+  id: string;
+  title: string;
+  description?: string;
+}
+
 export interface TaskSubtaskRecord {
   id: string;
   title: string;
+  description?: string;
   completed: boolean;
+  createdAt?: string;
+  createdById?: string;
+  createdByName?: string;
+  updatedAt?: string;
+  updatedByName?: string;
   completedAt?: string;
   completedById?: string;
   completedByName?: string;
@@ -508,6 +621,7 @@ export interface TaskDraftRecord {
   dueDate: string;
   dueTime: string;
   dependsOnTaskIds?: string[];
+  checklistDraftItems?: TaskChecklistDraftItem[];
   updatedAt: string; // ISO string
   baseTaskUpdatedAt?: string;
   offlineSaved?: boolean;

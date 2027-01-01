@@ -4,6 +4,10 @@ import type { TaskAttachmentRecord } from '../../types/domain';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { formatFileSize } from '../../utils/taskWorkspace';
 import { getFileBlob } from '../../utils/fileStore';
+import {
+  downloadTaskAttachment,
+  getTaskAttachmentSignedUrl,
+} from '../../lib/supabase/storage';
 import { Button } from '../ui/Button';
 import { Modal } from '../ui/Modal';
 
@@ -70,6 +74,33 @@ export function AttachmentPreviewModal({
         return;
       }
 
+      if (storageKind === 'supabase' && attachment.storagePath) {
+        setLoading(true);
+        const signed = await getTaskAttachmentSignedUrl(attachment.storagePath, 300);
+        if (cancelled) {
+          return;
+        }
+        setLoading(false);
+        if (!signed.url) {
+          setMissingBlob(true);
+          setDownloadError(signed.error ?? 'Could not open private file.');
+          return;
+        }
+        setBlobUrl(signed.url);
+        if (isTextLike) {
+          try {
+            const resp = await fetch(signed.url);
+            if (resp.ok) {
+              const text = await resp.text();
+              if (!cancelled) setPreviewText(text);
+            }
+          } catch {
+            // preview text optional
+          }
+        }
+        return;
+      }
+
       if (storageKind === 'indexeddb') {
         setLoading(true);
         const blob = await getFileBlob(attachment.id);
@@ -106,29 +137,9 @@ export function AttachmentPreviewModal({
       return;
     }
     setDownloadError(null);
-    if (attachment.dataUrl) {
-      const link = document.createElement('a');
-      link.href = attachment.dataUrl;
-      link.download = attachment.name;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      return;
-    }
-    if (storageKind === 'indexeddb') {
-      const blob = await getFileBlob(attachment.id);
-      if (!blob) {
-        setDownloadError(t('comm.attachments.missingBlobTitle'));
-        return;
-      }
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = attachment.name;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    const res = await downloadTaskAttachment(attachment);
+    if (!res.ok) {
+      setDownloadError(res.error ?? t('comm.attachments.missingBlobTitle'));
     }
   }
 
@@ -146,11 +157,13 @@ export function AttachmentPreviewModal({
   );
 
   const storageLabel =
-    storageKind === 'indexeddb'
-      ? 'IndexedDB'
-      : storageKind === 'localstorage'
-        ? 'LocalStorage'
-        : t('comm.attachments.metadataOnly');
+    storageKind === 'supabase'
+      ? 'Supabase Storage'
+      : storageKind === 'indexeddb'
+        ? 'IndexedDB'
+        : storageKind === 'localstorage'
+          ? 'LocalStorage'
+          : t('comm.attachments.metadataOnly');
 
   return (
     <Modal

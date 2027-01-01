@@ -76,6 +76,7 @@ import { CommentBody } from '../communication/CommentBody';
 import { MentionTextarea } from '../communication/MentionTextarea';
 import {
   canCompleteTaskWithSubtasks,
+  canModifyTaskChecklist,
   getDependencyState,
 } from '../../utils/productivity';
 import { TaskAttachmentsPanel } from './TaskAttachmentsPanel';
@@ -111,7 +112,8 @@ interface TaskWorkspaceProps {
   ) => { ok: boolean; error?: string };
   onAddAttachment: (taskId: string, attachment: TaskAttachmentRecord) => void;
   onRemoveAttachment: (taskId: string, attachmentId: string) => void;
-  onAddSubtask?: (taskId: string, title: string) => void;
+  onAddSubtask?: (taskId: string, title: string, description?: string) => void;
+  onUpdateSubtask?: (taskId: string, subtaskId: string, title: string, description?: string) => void;
   onToggleSubtask?: (taskId: string, subtaskId: string) => void;
   onRemoveSubtask?: (taskId: string, subtaskId: string) => void;
   onAddDependency?: (taskId: string, dependencyTaskId: string) => void;
@@ -188,6 +190,7 @@ export function TaskWorkspace({
   onAddAttachment,
   onRemoveAttachment,
   onAddSubtask,
+  onUpdateSubtask,
   onToggleSubtask,
   onRemoveSubtask,
   onAddDependency,
@@ -309,6 +312,12 @@ export function TaskWorkspace({
   const progressLocked = (task.status === 'Completed' && task.verifiedApproved) || isClosedIncomplete;
   const depState = getDependencyState(task, dataset.tasks);
   const subtaskCheck = canCompleteTaskWithSubtasks(task);
+  const canModifyChecklist = canModifyTaskChecklist(
+    task,
+    currentUser.role,
+    actorId,
+    permissionMatrix
+  );
   const canDecideExtension =
     currentUser.role === 'director' ||
     currentUser.role === 'super_admin' ||
@@ -1344,7 +1353,14 @@ export function TaskWorkspace({
                 task={task}
                 dataset={dataset}
                 canDecideExtension={canDecideExtension}
-                onAddSubtask={(title) => onAddSubtask(task.id, title)}
+                canModifyChecklist={canModifyChecklist}
+                onAddSubtask={(title, description) => onAddSubtask(task.id, title, description)}
+                onUpdateSubtask={
+                  onUpdateSubtask
+                    ? (subId, title, description) =>
+                        onUpdateSubtask(task.id, subId, title, description)
+                    : undefined
+                }
                 onToggleSubtask={(subId) => onToggleSubtask(task.id, subId)}
                 onRemoveSubtask={(subId) => onRemoveSubtask(task.id, subId)}
                 onAddDependency={(depId) => onAddDependency(task.id, depId)}

@@ -1,22 +1,26 @@
-import { useState, type ChangeEvent } from 'react';
+import { useState, type ChangeEvent, type DragEvent } from 'react';
 import {
+  Camera,
+  Cloud,
   Eye,
   FileText,
   Image as ImageIcon,
+  Loader2,
   Paperclip,
   Trash2,
   Upload,
 } from 'lucide-react';
 import type { TaskAttachmentRecord, TaskRecord } from '../../types/domain';
+import { isSupabaseClientEnabled } from '../../lib/supabase/client';
 import {
-  MAX_INLINE_ATTACHMENT_BYTES,
+  ATTACHMENT_ACCEPT_ATTR,
+  IMAGE_ACCEPT_ATTR,
+  uploadTaskAttachmentFile,
+} from '../../lib/supabase/storage';
+import {
   formatFileSize,
   getTaskAttachments,
 } from '../../utils/taskWorkspace';
-import {
-  MAX_INDEXEDDB_ATTACHMENT_BYTES,
-  saveFileBlob,
-} from '../../utils/fileStore';
 import { Button } from '../ui/Button';
 import { Modal } from '../ui/Modal';
 import { Surface } from '../ui/StateDisplay';
@@ -40,124 +44,176 @@ export function TaskAttachmentsPanel({
   onRemoveAttachment,
 }: TaskAttachmentsPanelProps) {
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [uploadNotice, setUploadNotice] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
   const [previewItem, setPreviewItem] = useState<TaskAttachmentRecord | null>(null);
   const [confirmRemove, setConfirmRemove] = useState<TaskAttachmentRecord | null>(null);
 
+  const supabaseEnabled = isSupabaseClientEnabled();
   const attachments = getTaskAttachments(task);
 
-  function handleFileSelected(event: ChangeEvent<HTMLInputElement>) {
+  async function processFiles(fileList: FileList | null) {
+    if (!fileList || fileList.length === 0) {
+      return;
+    }
     setUploadError(null);
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file) {
-      return;
-    }
+    setUploadNotice(null);
+    setUploading(true);
 
-    const attId = `ATT-${Date.now()}`;
-    const baseAttachment: TaskAttachmentRecord = {
-      id: attId,
-      name: file.name,
-      sizeBytes: file.size,
-      mimeType: file.type || 'application/octet-stream',
-      uploadedById: actorId,
-      uploadedByName: actorName,
-      uploadedAt: timestamp,
-    };
-
-    if (file.size <= MAX_INLINE_ATTACHMENT_BYTES) {
-      const reader = new FileReader();
-      reader.onload = () => {
-        const result = typeof reader.result === 'string' ? reader.result : undefined;
-        onAddAttachment({
-          ...baseAttachment,
-          dataUrl: result,
-          storageKind: 'localstorage',
+    const files = Array.from(fileList);
+    try {
+      for (const file of files) {
+        const res = await uploadTaskAttachmentFile({
+          file,
+          taskId: task.id,
+          actorId,
+          actorName,
+          timestamp,
         });
-      };
-      reader.onerror = () => {
-        setUploadError('Could not read the selected file in your browser.');
-      };
-      reader.readAsDataURL(file);
-      return;
-    }
-
-    if (file.size <= MAX_INDEXEDDB_ATTACHMENT_BYTES) {
-      void saveFileBlob(attId, file, {
-        name: file.name,
-        mimeType: baseAttachment.mimeType,
-        sizeBytes: file.size,
-      }).then((res) => {
-        if (res.ok) {
-          onAddAttachment({
-            ...baseAttachment,
-            storageKind: 'indexeddb',
-            previewNote: 'Stored locally in browser IndexedDB on this device.',
-          });
-        } else {
-          onAddAttachment({
-            ...baseAttachment,
-            storageKind: 'metadata',
-            previewNote: `Stored as metadata only (${res.error ?? 'IndexedDB unavailable'}).`,
-          });
+        if (res.error || !res.attachment) {
+          setUploadError(res.error ?? 'Could not upload the selected file.');
+          continue;
         }
-      });
-      return;
+        onAddAttachment(res.attachment);
+        if (res.uploadedToCloud) {
+          setUploadNotice(`Uploaded "${file.name}" securely to Supabase Storage.`);
+        } else if (res.notice) {
+          setUploadNotice(res.notice);
+        }
+      }
+    } finally {
+      setUploading(false);
     }
-
-    onAddAttachment({
-      ...baseAttachment,
-      storageKind: 'metadata',
-      previewNote: `Stored as metadata only (exceeds ${formatFileSize(
-        MAX_INDEXEDDB_ATTACHMENT_BYTES
-      )} browser demo cap).`,
-    });
   }
 
+  function handleFileSelected(event: ChangeEvent<HTMLInputElement>) {
+    const files = event.target.files;
+    void processFiles(files);
+    event.target.value = '';
+  }
+
+  function handleDragOver(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!isDragging) setIsDragging(true);
+  }
+
+  function handleDragLeave(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault();
+    event.stopPropagation();
+    setIsDragging(false);
+  }
+
+  function handleDrop(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault();
+    event.stopPropagation();
+    setIsDragging(false);
+    if (event.dataTransfer.files && event.dataTransfer.files.length > 0) {
+      void processFiles(event.dataTransfer.files);
+    }
+  }
 
   return (
     <Surface className="p-5">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-col gap-2.5">
         <div className="min-w-0">
           <h3 className="text-sm font-semibold text-sage-900">
             Attachments ({attachments.length})
           </h3>
-          <p className="mt-0.5 text-[11px] text-sage-700">
-            ≤ 350 KB LocalStorage · up to 5 MB IndexedDB.
+          <p className="mt-0.5 text-[11px] leading-relaxed text-sage-700">
+            {supabaseEnabled
+              ? 'Up to 25 MB · PNG, JPG, WebP, PDF, CSV, TXT, Excel, Word (private Supabase Storage).'
+              : '≤ 350 KB LocalStorage · up to 5 MB IndexedDB.'}
           </p>
         </div>
-        <label
-          htmlFor={`ws-attach-${task.id}`}
-          className="inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border border-sage-500 bg-white px-3 text-xs font-medium text-sage-900 transition-colors hover:border-brand-green/50 hover:bg-sage-100"
-        >
-          <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-          Attach File
-          <input
-            id={`ws-attach-${task.id}`}
-            type="file"
-            onChange={handleFileSelected}
-            className="sr-only"
-          />
-        </label>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <label
+            htmlFor={`ws-photo-${task.id}`}
+            className={`inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border border-dusad-green-700/35 bg-dusad-green-100/70 px-3 text-xs font-medium text-dusad-green-700 transition-colors hover:bg-dusad-green-100 ${
+              uploading ? 'pointer-events-none opacity-60' : ''
+            }`}
+          >
+            <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+            Send Image
+            <input
+              id={`ws-photo-${task.id}`}
+              type="file"
+              accept={IMAGE_ACCEPT_ATTR}
+              capture="environment"
+              multiple
+              disabled={uploading}
+              onChange={handleFileSelected}
+              className="sr-only"
+            />
+          </label>
+          <label
+            htmlFor={`ws-attach-${task.id}`}
+            className={`inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border border-sage-500 bg-white px-3 text-xs font-medium text-sage-900 transition-colors hover:border-brand-green/50 hover:bg-sage-100 ${
+              uploading ? 'pointer-events-none opacity-60' : ''
+            }`}
+          >
+            {uploading ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+            ) : (
+              <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+            {uploading ? 'Uploading…' : 'Attach File'}
+            <input
+              id={`ws-attach-${task.id}`}
+              type="file"
+              accept={supabaseEnabled ? ATTACHMENT_ACCEPT_ATTR : undefined}
+              multiple
+              disabled={uploading}
+              onChange={handleFileSelected}
+              className="sr-only"
+            />
+          </label>
+        </div>
       </div>
 
       {uploadError && (
-        <p role="alert" className="mt-3 text-xs text-status-danger">
+        <p role="alert" className="mt-3 rounded-md border border-status-danger/30 bg-status-danger/8 px-3 py-2 text-xs text-status-danger">
           {uploadError}
         </p>
       )}
 
+      {uploadNotice && !uploadError && (
+        <p role="status" className="mt-3 rounded-md border border-dusad-green-700/25 bg-dusad-green-100/50 px-3 py-2 text-xs text-dusad-green-700">
+          {uploadNotice}
+        </p>
+      )}
+
+      <div
+        onDragOver={handleDragOver}
+        onDragLeave={handleDragLeave}
+        onDrop={handleDrop}
+        className={`mt-4 rounded-lg border border-dashed px-4 py-3 text-center transition-colors ${
+          isDragging
+            ? 'border-brand-green bg-dusad-green-100/70'
+            : 'border-sage-500 bg-sage-100/55'
+        }`}
+      >
+        <p className="text-[11px] font-medium text-sage-800">
+          {isDragging
+            ? 'Drop images or files here to upload directly'
+            : 'Drag & drop images or documents here, or use Send Image / Attach File above.'}
+        </p>
+      </div>
+
       {attachments.length === 0 ? (
-        <div className="mt-4 rounded-lg border border-dashed border-sage-500 bg-sage-100/60 px-4 py-5 text-center">
+        <div className="mt-3 px-4 py-4 text-center">
           <Paperclip className="mx-auto h-5 w-5 text-sage-700" aria-hidden="true" />
           <p className="mt-1.5 text-xs font-medium text-sage-800">No files attached yet</p>
           <p className="mt-0.5 text-[11px] text-sage-700">
-            Attach a report, PDF, CSV, or image to demonstrate completion evidence.
+            Attach a photo, PDF, Excel, Word, or CSV as completion evidence.
           </p>
         </div>
       ) : (
         <ul className="mt-4 divide-y divide-sage-500/45">
           {attachments.map((att) => {
             const isImg = att.mimeType.startsWith('image/');
+            const isCloud = att.storageKind === 'supabase';
             return (
               <li key={att.id} className="flex items-start justify-between gap-2 py-2.5 first:pt-0 last:pb-0">
                 <div className="flex min-w-0 items-start gap-2.5">
@@ -176,13 +232,20 @@ export function TaskAttachmentsPanel({
                     >
                       {att.name}
                     </button>
-                    <p className="mt-0.5 text-[11px] tabular-nums text-sage-700">
-                      {formatFileSize(att.sizeBytes)} ·{' '}
-                      {att.dataUrl
-                        ? 'Preview ready'
-                        : att.storageKind === 'indexeddb'
-                          ? 'IndexedDB'
-                          : 'Metadata only'}
+                    <p className="mt-0.5 flex flex-wrap items-center gap-1 text-[11px] tabular-nums text-sage-700">
+                      <span>{formatFileSize(att.sizeBytes)} ·</span>
+                      {isCloud ? (
+                        <span className="inline-flex items-center gap-1 font-medium text-dusad-green-700">
+                          <Cloud className="h-3 w-3" aria-hidden="true" />
+                          Supabase Storage
+                        </span>
+                      ) : att.dataUrl ? (
+                        'Preview ready'
+                      ) : att.storageKind === 'indexeddb' ? (
+                        'IndexedDB'
+                      ) : (
+                        'Metadata only'
+                      )}
                     </p>
                   </div>
                 </div>
@@ -210,7 +273,7 @@ export function TaskAttachmentsPanel({
         </ul>
       )}
 
-      {/* Preview Modal (supports LocalStorage & IndexedDB blobs) */}
+      {/* Preview Modal (supports Supabase private signed URLs, LocalStorage & IndexedDB) */}
       <AttachmentPreviewModal
         attachment={previewItem}
         taskId={task.id}
@@ -246,7 +309,10 @@ export function TaskAttachmentsPanel({
         {confirmRemove && (
           <p className="text-sm text-sage-800">
             Remove <span className="font-medium text-sage-900">{confirmRemove.name}</span> from{' '}
-            {task.id}? This only updates your local browser demonstration records.
+            {task.id}?{' '}
+            {confirmRemove.storageKind === 'supabase'
+              ? 'This removes the attachment reference from this task view; the original object in private Supabase Storage is preserved for audit safety.'
+              : 'This only updates your local browser records.'}
           </p>
         )}
       </Modal>

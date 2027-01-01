@@ -50,7 +50,16 @@ export interface EmployeeImportValidationResult {
 const EMPLOYEE_HEADER_ALIASES: Record<EmployeeImportFieldKey, string[]> = {
   employeeCode: ['employee code', 'emp code', 'code', 'id', 'emp id', 'employee id', 'staff id', 'कोड'],
   name: ['name', 'full name', 'employee name', 'employee', 'staff name', 'नाम'],
-  email: ['email', 'work email', 'email id', 'mail', 'e-mail', 'ईमेल'],
+  email: [
+    'email',
+    'work email',
+    'contact email',
+    'contact email (optional)',
+    'email id',
+    'mail',
+    'e-mail',
+    'ईमेल',
+  ],
   phone: ['phone', 'mobile', 'phone number', 'contact', 'mobile number', 'number', 'फोन', 'मोबाइल'],
   department: ['department', 'dept', 'department name', 'विभाग'],
   subDepartment: ['sub department', 'sub-department', 'subdepartment', 'sub dept', 'unit', 'उप-विभाग'],
@@ -151,11 +160,10 @@ function resolveDepartment(
 ): DepartmentRecord | undefined {
   const normalized = normalizeKey(rawDept);
   if (!normalized) return undefined;
-  const fixed = normalized === 'packaing' ? 'packaging' : normalized;
   return departments.find(
     (d) =>
-      d.id.toLowerCase() === fixed ||
-      normalizeKey(d.name) === fixed
+      d.id.toLowerCase() === normalized ||
+      normalizeKey(d.name) === normalized
   );
 }
 
@@ -191,7 +199,11 @@ export function validateAndBuildEmployeeImportRows(params: {
   const { rows, mapping, dataset } = params;
 
   const existingCodes = new Set(dataset.employees.map((e) => e.employeeCode.trim().toLowerCase()));
-  const existingEmails = new Set(dataset.employees.map((e) => e.email.trim().toLowerCase()));
+  const existingEmails = new Set(
+    dataset.employees
+      .map((e) => e.email.trim().toLowerCase())
+      .filter((addr) => addr.length > 0)
+  );
   const seenCodes = new Set<string>();
   const seenEmails = new Set<string>();
 
@@ -211,7 +223,9 @@ export function validateAndBuildEmployeeImportRows(params: {
   for (const emp of dataset.employees) {
     empByLookup.set(emp.id.toLowerCase(), emp);
     empByLookup.set(emp.employeeCode.trim().toLowerCase(), emp);
-    empByLookup.set(emp.email.trim().toLowerCase(), emp);
+    if (emp.email.trim()) {
+      empByLookup.set(emp.email.trim().toLowerCase(), emp);
+    }
     empByLookup.set(normalizeKey(emp.name), emp);
   }
 
@@ -236,16 +250,16 @@ export function validateAndBuildEmployeeImportRows(params: {
       errors.push('Full name is required.');
     }
 
-    if (!email) {
-      errors.push('Work email is required.');
-    } else if (!EMAIL_REGEX.test(email)) {
-      errors.push(`Invalid email "${email}".`);
-    } else {
-      const emailKey = email.toLowerCase();
-      if (existingEmails.has(emailKey)) {
-        errors.push(`Email "${email}" already exists.`);
-      } else if (seenEmails.has(emailKey)) {
-        errors.push(`Duplicate email "${email}" in CSV.`);
+    if (email) {
+      if (!EMAIL_REGEX.test(email)) {
+        errors.push(`Invalid email "${email}".`);
+      } else {
+        const emailKey = email.toLowerCase();
+        if (existingEmails.has(emailKey)) {
+          errors.push(`Email "${email}" already exists.`);
+        } else if (seenEmails.has(emailKey)) {
+          errors.push(`Duplicate email "${email}" in CSV.`);
+        }
       }
     }
 
@@ -310,7 +324,9 @@ export function validateAndBuildEmployeeImportRows(params: {
 
     const emailKey = email.toLowerCase();
     const codeKey = employeeCode.toLowerCase();
-    seenEmails.add(emailKey);
+    if (emailKey) {
+      seenEmails.add(emailKey);
+    }
     seenCodes.add(codeKey);
 
     const matchedSub = rawSubDept
@@ -333,7 +349,9 @@ export function validateAndBuildEmployeeImportRows(params: {
     };
 
     empByLookup.set(newEmployee.employeeCode.toLowerCase(), newEmployee);
-    empByLookup.set(newEmployee.email.toLowerCase(), newEmployee);
+    if (newEmployee.email) {
+      empByLookup.set(newEmployee.email.toLowerCase(), newEmployee);
+    }
     empByLookup.set(normalizeKey(newEmployee.name), newEmployee);
 
     validEmployees.push(newEmployee);
@@ -347,7 +365,7 @@ export function buildSampleEmployeeImportCsv(): string {
   const headers = [
     'Employee Code',
     'Full Name',
-    'Work Email',
+    'Contact Email (Optional)',
     'Phone Number',
     'Department',
     'Sub-Department',

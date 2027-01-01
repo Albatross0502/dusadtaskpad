@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Info, RotateCcw, Save } from 'lucide-react';
+import { isSupabaseClientEnabled } from '../../lib/supabase/client';
 import type { TaskCategory, TaskPriority } from '../../types/domain';
 import {
   getDefaultPerformanceScoring,
@@ -78,6 +79,18 @@ export function AdminSettingsView({
   const [reworkPenalty, setReworkPenalty] = useState(
     String(settings.performanceScoring?.reworkPenalty ?? 3)
   );
+  const [forgotPasswordEnabled, setForgotPasswordEnabled] = useState(
+    settings.forgotPasswordEnabled ?? true
+  );
+  const [employeePasswordChangeEnabled, setEmployeePasswordChangeEnabled] = useState(
+    settings.employeePasswordChangeEnabled ?? true
+  );
+  const [maxFailedLoginAttempts, setMaxFailedLoginAttempts] = useState(
+    String(settings.maxFailedLoginAttempts ?? 5)
+  );
+  const [lockoutMinutes, setLockoutMinutes] = useState(
+    String(settings.lockoutMinutes ?? 15)
+  );
   const [errors, setErrors] = useState<SystemSettingsErrors>({});
 
   const liveWeightSum =
@@ -107,6 +120,10 @@ export function AdminSettingsView({
       requireReturnReason,
       allowMultiLevelApproval,
       performanceScoring,
+      forgotPasswordEnabled,
+      employeePasswordChangeEnabled,
+      maxFailedLoginAttempts: Number(maxFailedLoginAttempts),
+      lockoutMinutes: Number(lockoutMinutes),
     };
     const nextErrors = validateSystemSettings(payload);
     setErrors(nextErrors);
@@ -134,6 +151,10 @@ export function AdminSettingsView({
     setEarlyWeight(String(defaultScoring.earlyWeight));
     setOverduePenalty(String(defaultScoring.overduePenalty));
     setReworkPenalty(String(defaultScoring.reworkPenalty));
+    setForgotPasswordEnabled(defaults.forgotPasswordEnabled ?? true);
+    setEmployeePasswordChangeEnabled(defaults.employeePasswordChangeEnabled ?? true);
+    setMaxFailedLoginAttempts(String(defaults.maxFailedLoginAttempts ?? 5));
+    setLockoutMinutes(String(defaults.lockoutMinutes ?? 15));
     setErrors({});
     onResetSettings();
   }
@@ -149,8 +170,9 @@ export function AdminSettingsView({
             System Settings
           </h2>
           <p className="mt-1 text-sm text-sage-700">
-            Configure local demonstration defaults for company labels, task creation, reminders, and
-            approval rules.
+            {isSupabaseClientEnabled()
+              ? 'Configure workspace defaults for company labels, task creation, reminders, and approval rules synced to Supabase.'
+              : 'Configure local demonstration defaults for company labels, task creation, reminders, and approval rules.'}
           </p>
         </div>
         <Button
@@ -166,10 +188,21 @@ export function AdminSettingsView({
       <div className="flex items-start gap-2.5 rounded-lg border border-sage-500/80 bg-sage-100 px-3.5 py-2.5 text-xs text-sage-800">
         <Info className="mt-0.5 h-4 w-4 shrink-0 text-dusad-green-700" aria-hidden="true" />
         <p>
-          <span className="font-semibold text-sage-900">Local preference store:</span> Settings
-          persist in browser <span className="font-mono">LocalStorage</span> and apply to this
-          device only. Last updated: <span className="font-mono">{settings.updatedAt}</span> by{' '}
-          {settings.updatedBy}.
+          {isSupabaseClientEnabled() ? (
+            <>
+              <span className="font-semibold text-sage-900">Supabase global settings:</span> Global
+              system settings sync to Supabase under RLS, while display/language preferences stay
+              per browser. Last updated: <span className="font-mono">{settings.updatedAt}</span> by{' '}
+              {settings.updatedBy}.
+            </>
+          ) : (
+            <>
+              <span className="font-semibold text-sage-900">Local preference store:</span> Settings
+              persist in browser <span className="font-mono">LocalStorage</span> and apply to this
+              device only. Last updated: <span className="font-mono">{settings.updatedAt}</span> by{' '}
+              {settings.updatedBy}.
+            </>
+          )}
         </p>
       </div>
 
@@ -214,8 +247,8 @@ export function AdminSettingsView({
             Company &amp; Application Identity
           </h3>
           <p className="mt-0.5 text-xs text-sage-700">
-            Display labels used inside this workspace demonstration. The supplied company logo is
-            preserved separately.
+            Display labels used across the workspace. The supplied company logo is preserved
+            separately.
           </p>
           <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
@@ -386,6 +419,106 @@ export function AdminSettingsView({
                 className="mt-1 h-4 w-4 shrink-0 rounded border-sage-500 accent-brand-green focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-green/30"
               />
             </label>
+          </div>
+        </Surface>
+
+        {/* Company Login & Password Policy */}
+        <Surface className="p-5" data-testid="admin-auth-policy-settings">
+          <h3 className="font-display text-base font-semibold text-sage-900">
+            {t('companyAuth.policySectionTitle')}
+          </h3>
+          <p className="mt-0.5 text-xs text-sage-700">
+            {t('companyAuth.policySectionSubtitle')}
+          </p>
+          <div className="mt-3 divide-y divide-sage-500/45">
+            <label className="flex cursor-pointer items-start justify-between gap-4 py-3 first:pt-1">
+              <div>
+                <p className="text-sm font-medium text-sage-900">
+                  {t('companyAuth.policyForgotLabel')}
+                </p>
+                <p className="text-xs text-sage-700">
+                  {t('companyAuth.policyForgotDesc')}
+                </p>
+              </div>
+              <input
+                id="setting-forgot-password-enabled"
+                type="checkbox"
+                checked={forgotPasswordEnabled}
+                onChange={(e) => setForgotPasswordEnabled(e.target.checked)}
+                className="mt-1 h-4 w-4 shrink-0 rounded border-sage-500 accent-brand-green focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-green/30"
+              />
+            </label>
+            <label className="flex cursor-pointer items-start justify-between gap-4 py-3 last:pb-1">
+              <div>
+                <p className="text-sm font-medium text-sage-900">
+                  {t('companyAuth.policySelfChangeLabel')}
+                </p>
+                <p className="text-xs text-sage-700">
+                  {t('companyAuth.policySelfChangeDesc')}
+                </p>
+              </div>
+              <input
+                id="setting-employee-password-change-enabled"
+                type="checkbox"
+                checked={employeePasswordChangeEnabled}
+                onChange={(e) => setEmployeePasswordChangeEnabled(e.target.checked)}
+                className="mt-1 h-4 w-4 shrink-0 rounded border-sage-500 accent-brand-green focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-green/30"
+              />
+            </label>
+          </div>
+          <div className="mt-4 grid grid-cols-1 gap-4 border-t border-sage-300/80 pt-4 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="setting-max-failed-attempts"
+                className="block text-xs font-semibold text-sage-800"
+              >
+                {t('companyAuth.policyMaxAttemptsLabel')}
+              </label>
+              <input
+                id="setting-max-failed-attempts"
+                type="number"
+                min={3}
+                max={20}
+                step={1}
+                value={maxFailedLoginAttempts}
+                onChange={(e) => setMaxFailedLoginAttempts(e.target.value)}
+                className="mt-1.5 h-10 w-full rounded-lg border border-sage-500 bg-white px-3 font-mono text-sm tabular-nums text-sage-900 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
+              />
+              <p className="mt-1 text-[11px] text-sage-700">
+                {t('companyAuth.policyMaxAttemptsHint')}
+              </p>
+              {errors.maxFailedLoginAttempts && (
+                <p role="alert" className="mt-1 text-xs font-medium text-status-danger">
+                  {errors.maxFailedLoginAttempts}
+                </p>
+              )}
+            </div>
+            <div>
+              <label
+                htmlFor="setting-lockout-minutes"
+                className="block text-xs font-semibold text-sage-800"
+              >
+                {t('companyAuth.policyLockoutMinutesLabel')}
+              </label>
+              <input
+                id="setting-lockout-minutes"
+                type="number"
+                min={1}
+                max={1440}
+                step={1}
+                value={lockoutMinutes}
+                onChange={(e) => setLockoutMinutes(e.target.value)}
+                className="mt-1.5 h-10 w-full rounded-lg border border-sage-500 bg-white px-3 font-mono text-sm tabular-nums text-sage-900 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
+              />
+              <p className="mt-1 text-[11px] text-sage-700">
+                {t('companyAuth.policyLockoutMinutesHint')}
+              </p>
+              {errors.lockoutMinutes && (
+                <p role="alert" className="mt-1 text-xs font-medium text-status-danger">
+                  {errors.lockoutMinutes}
+                </p>
+              )}
+            </div>
           </div>
         </Surface>
 

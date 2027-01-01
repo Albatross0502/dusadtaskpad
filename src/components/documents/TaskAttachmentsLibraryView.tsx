@@ -16,16 +16,19 @@ import {
 } from 'lucide-react';
 import type { DemoDataset, TaskAttachmentRecord, TaskRecord } from '../../types/domain';
 import {
-  MAX_INLINE_ATTACHMENT_BYTES,
   formatFileSize,
 } from '../../utils/taskWorkspace';
 import {
-  MAX_INDEXEDDB_ATTACHMENT_BYTES,
   getFileBlob,
   getIndexedDbStats,
-  saveFileBlob,
   type IndexedDbStats,
 } from '../../utils/fileStore';
+import { isSupabaseClientEnabled } from '../../lib/supabase/client';
+import {
+  downloadTaskAttachment,
+  getTaskAttachmentSignedUrl,
+  uploadTaskAttachmentFile,
+} from '../../lib/supabase/storage';
 import {
   flattenTaskAttachments,
   getLinkedDocumentsList,
@@ -53,7 +56,8 @@ interface TaskAttachmentsLibraryViewProps {
   onRemoveAttachment: (taskId: string, attachmentId: string) => void;
 }
 
-const STORAGE_LABEL: Record<'localstorage' | 'indexeddb' | 'metadata', string> = {
+const STORAGE_LABEL: Record<'supabase' | 'localstorage' | 'indexeddb' | 'metadata', string> = {
+  supabase: 'Supabase Storage',
   localstorage: 'LocalStorage',
   indexeddb: 'IndexedDB',
   metadata: 'Metadata only',
@@ -85,6 +89,7 @@ export function TaskAttachmentsLibraryView({
   onRemoveAttachment,
 }: TaskAttachmentsLibraryViewProps) {
   const { t } = useLanguage();
+  const supabaseEnabled = isSupabaseClientEnabled();
   const [query, setQuery] = useState('');
   const [departmentId, setDepartmentId] = useState('All');
   const [fileGroup, setFileGroup] = useState<AttachmentFileGroup>('All');
@@ -188,6 +193,32 @@ export function TaskAttachmentsLibraryView({
         return;
       }
 
+      if (previewItem.storageKind === 'supabase' && attachment.storagePath) {
+        setPreviewLoading(true);
+        const signed = await getTaskAttachmentSignedUrl(attachment.storagePath, 300);
+        if (cancelled) {
+          return;
+        }
+        setPreviewLoading(false);
+        if (!signed.url) {
+          setPreviewMissingBlob(true);
+          return;
+        }
+        setPreviewBlobUrl(signed.url);
+        if (isTextLike) {
+          try {
+            const resp = await fetch(signed.url);
+            if (resp.ok) {
+              const text = await resp.text();
+              if (!cancelled) setPreviewText(text);
+            }
+          } catch {
+            // optional text preview
+          }
+        }
+        return;
+      }
+
       if (previewItem.storageKind === 'indexeddb') {
         setPreviewLoading(true);
         const blob = await getFileBlob(attachment.id);
@@ -231,65 +262,20 @@ export function TaskAttachmentsLibraryView({
       return;
     }
 
-    const attId = `ATT-${Date.now()}`;
-    const baseAttachment: TaskAttachmentRecord = {
-      id: attId,
-      name: file.name,
-      sizeBytes: file.size,
-      mimeType: file.type || 'application/octet-stream',
-      uploadedById: actorId,
-      uploadedByName: actorName,
-      uploadedAt: timestamp,
-    };
-
     setUploadBusy(true);
     try {
-      if (file.size <= MAX_INLINE_ATTACHMENT_BYTES) {
-        const dataUrl = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => {
-            if (typeof reader.result === 'string') {
-              resolve(reader.result);
-            } else {
-              reject(new Error('Could not read file.'));
-            }
-          };
-          reader.onerror = () => reject(new Error('Could not read file in your browser.'));
-          reader.readAsDataURL(file);
-        });
-        onAddAttachment(effectiveSelectedTaskId, {
-          ...baseAttachment,
-          dataUrl,
-          storageKind: 'localstorage',
-        });
-        setUploadModalOpen(false);
+      const res = await uploadTaskAttachmentFile({
+        file,
+        taskId: effectiveSelectedTaskId,
+        actorId,
+        actorName,
+        timestamp,
+      });
+      if (res.error || !res.attachment) {
+        setUploadError(res.error ?? 'Could not process the selected file.');
         return;
       }
-
-      if (file.size <= MAX_INDEXEDDB_ATTACHMENT_BYTES) {
-        const stored = await saveFileBlob(attId, file, {
-          name: file.name,
-          mimeType: baseAttachment.mimeType,
-          sizeBytes: file.size,
-        });
-        if (stored.ok) {
-          onAddAttachment(effectiveSelectedTaskId, {
-            ...baseAttachment,
-            storageKind: 'indexeddb',
-            previewNote: 'Stored locally in browser IndexedDB for this device only.',
-          });
-          setUploadModalOpen(false);
-          return;
-        }
-      }
-
-      onAddAttachment(effectiveSelectedTaskId, {
-        ...baseAttachment,
-        storageKind: 'metadata',
-        previewNote: `Stored as metadata reference only (exceeds ${formatFileSize(
-          MAX_INDEXEDDB_ATTACHMENT_BYTES
-        )} browser demo cap or IndexedDB unavailable).`,
-      });
+      onAddAttachment(effectiveSelectedTaskId, res.attachment);
       setUploadModalOpen(false);
     } catch (err) {
       setUploadError(err instanceof Error ? err.message : 'Could not process the selected file.');
@@ -299,30 +285,9 @@ export function TaskAttachmentsLibraryView({
   }
 
   async function handleDownload(item: FlattenedAttachmentItem) {
-    const { attachment } = item;
-    if (attachment.dataUrl) {
-      const link = document.createElement('a');
-      link.href = attachment.dataUrl;
-      link.download = attachment.name;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      return;
-    }
-    if (item.storageKind === 'indexeddb') {
-      const blob = await getFileBlob(attachment.id);
-      if (!blob) {
-        setPreviewItem(item);
-        return;
-      }
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = attachment.name;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    const res = await downloadTaskAttachment(item.attachment);
+    if (!res.ok) {
+      setPreviewItem(item);
     }
   }
 
@@ -363,7 +328,7 @@ export function TaskAttachmentsLibraryView({
             {t('docs.attachments.title')}
           </h2>
           <p className="mt-1 text-sm text-sage-700">
-            {t('docs.attachments.subtitle')}
+            {t(supabaseEnabled ? 'docs.attachments.subtitleLive' : 'docs.attachments.subtitle')}
           </p>
         </div>
         <Button
@@ -387,8 +352,10 @@ export function TaskAttachmentsLibraryView({
       <div className="flex items-start gap-2.5 rounded-lg border border-sage-500/80 bg-sage-100 px-3.5 py-2.5 text-xs text-sage-800">
         <Info className="mt-0.5 h-4 w-4 shrink-0 text-dusad-green-700" aria-hidden="true" />
         <p>
-          <strong className="font-semibold text-sage-900">{t('docs.attachments.noticeStrong')}</strong>{' '}
-          {t('docs.attachments.noticeBody')}
+          <strong className="font-semibold text-sage-900">
+            {t(supabaseEnabled ? 'docs.attachments.noticeStrongLive' : 'docs.attachments.noticeStrong')}
+          </strong>{' '}
+          {t(supabaseEnabled ? 'docs.attachments.noticeBodyLive' : 'docs.attachments.noticeBody')}
         </p>
       </div>
 
@@ -423,13 +390,33 @@ export function TaskAttachmentsLibraryView({
         </Surface>
         <Surface className="relative overflow-hidden p-4">
           <span aria-hidden="true" className="absolute inset-x-0 top-0 h-[3px] bg-brand-green" />
-          <p className="text-xs font-medium text-sage-700">{t('docs.attachments.kpiStorage')}</p>
-          <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-dusad-green-700">
-            {summary.localStorageCount} / {summary.indexedDbCount}
+          <p className="text-xs font-medium text-sage-700">
+            {t(supabaseEnabled ? 'docs.attachments.kpiStorageLive' : 'docs.attachments.kpiStorage')}
           </p>
-          <p className="mt-0.5 text-[11px] text-sage-700">
-            {formatFileSize(localStorageBytes)} · {formatFileSize(idbStats.totalBytes)} IDB
-          </p>
+          {supabaseEnabled ? (
+            <>
+              <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-dusad-green-700">
+                {allItems.filter((item) => item.attachment.storageKind === 'supabase').length}
+              </p>
+              <p className="mt-0.5 text-[11px] text-sage-700">
+                {formatFileSize(
+                  allItems
+                    .filter((item) => item.attachment.storageKind === 'supabase')
+                    .reduce((acc, item) => acc + (item.attachment.sizeBytes || 0), 0)
+                )}{' '}
+                cloud · {summary.localStorageCount + summary.indexedDbCount} local
+              </p>
+            </>
+          ) : (
+            <>
+              <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-dusad-green-700">
+                {summary.localStorageCount} / {summary.indexedDbCount}
+              </p>
+              <p className="mt-0.5 text-[11px] text-sage-700">
+                {formatFileSize(localStorageBytes)} · {formatFileSize(idbStats.totalBytes)} IDB
+              </p>
+            </>
+          )}
         </Surface>
         <Surface className="relative overflow-hidden p-4">
           <span aria-hidden="true" className="absolute inset-x-0 top-0 h-[3px] bg-dusad-warm-500" />
@@ -509,6 +496,7 @@ export function TaskAttachmentsLibraryView({
               className="h-9 rounded-lg border border-sage-500 bg-white px-2.5 text-xs text-sage-800 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
             >
               <option value="All">{t('docs.attachments.allStorage')}</option>
+              <option value="supabase">Supabase Storage</option>
               <option value="localstorage">LocalStorage</option>
               <option value="indexeddb">IndexedDB</option>
               <option value="metadata">Metadata only</option>
@@ -710,7 +698,9 @@ export function TaskAttachmentsLibraryView({
                   Attach File to Task
                 </h3>
                 <p className="mt-0.5 text-xs text-sage-700">
-                  Files ≤ 350 KB use LocalStorage; up to 5 MB use browser IndexedDB.
+                  {supabaseEnabled
+                    ? 'Files upload to private Supabase Storage under RLS (local fallback if offline).'
+                    : 'Files ≤ 350 KB use LocalStorage; up to 5 MB use browser IndexedDB.'}
                 </p>
               </div>
               <button
