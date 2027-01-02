@@ -31,11 +31,25 @@ import {
 } from './AdminAccountModals';
 import { AdminSubNav } from './AdminSubNav';
 import { GoogleSheetsRegisterCard } from './GoogleSheetsRegisterCard';
+import { SyncControlPanel } from './SyncControlPanel';
+import { SuperAdminControlHub } from './SuperAdminControlHub';
+import {
+  enqueueSyncEvent,
+  loadSyncQueue,
+  saveSyncQueue,
+  summarizeSyncQueue,
+  type SyncEventType,
+  type SyncQueueItem,
+} from '../../lib/google/syncEngine';
+import type { PasswordStatus } from '../../lib/firebase/authAccountsHelpers';
+import type { SuperAdminTargetRouteId } from '../../utils/superAdminHub';
 
 interface AdminUsersViewProps {
   dataset: DemoDataset;
   currentUser: DemoUser;
-  onNavigate: (routeId: AdminRouteId | ActivityRouteId | 'org-employees') => void;
+  onNavigate: (
+    routeId: AdminRouteId | ActivityRouteId | SuperAdminTargetRouteId
+  ) => void;
   onToggleEmployeeActive: (employeeId: string) => void;
   onEmployeeAccountCreated?: (employee: EmployeeRecord) => void;
   onEmployeeAccountUpdated?: (employee: EmployeeRecord, notice: string) => void;
@@ -93,6 +107,24 @@ export function AdminUsersView({
   const [auditLoading, setAuditLoading] = useState(false);
   const [auditError, setAuditError] = useState<string | null>(null);
   const [auditLogs, setAuditLogs] = useState<AuthAuditLogItem[]>([]);
+  const [syncQueue, setSyncQueue] = useState<SyncQueueItem[]>(() => loadSyncQueue());
+
+  function recordSyncEvent(
+    eventType: SyncEventType,
+    emp: EmployeeRecord,
+    passwordStatus?: PasswordStatus
+  ) {
+    setSyncQueue((prev) => {
+      const { queue } = enqueueSyncEvent(prev, {
+        eventType,
+        entityId: emp.employeeCode || emp.id,
+        entityLabel: `${emp.name} (${emp.employeeCode || emp.id})`,
+        passwordStatus,
+      });
+      saveSyncQueue(queue);
+      return queue;
+    });
+  }
 
   const deptById = useMemo(
     () => new Map(dataset.departments.map((d) => [d.id, d.name])),
@@ -144,6 +176,7 @@ export function AdminUsersView({
   async function handleStatusToggle(emp: EmployeeRecord) {
     setActionNotice(null);
     if (!supabaseEnabled) {
+      recordSyncEvent(emp.active ? 'employee_archived' : 'employee_restored', emp);
       onToggleEmployeeActive(emp.id);
       return;
     }
@@ -156,6 +189,7 @@ export function AdminUsersView({
       setActionNotice({ type: 'error', message: res.message ?? 'Could not update account status.' });
       return;
     }
+    recordSyncEvent(action === 'activate' ? 'employee_restored' : 'employee_archived', res.employee);
     const msg = `${emp.name} ${action === 'activate' ? 'activated' : 'deactivated'}.`;
     setActionNotice({ type: 'success', message: msg });
     onEmployeeAccountUpdated?.(res.employee, msg);
@@ -238,8 +272,19 @@ export function AdminUsersView({
 
       <AdminSubNav activeRouteId="admin-users" onNavigate={onNavigate} />
 
+      {canManageAccounts && (
+        <SuperAdminControlHub
+          dataset={dataset}
+          syncCounts={(() => {
+            const s = summarizeSyncQueue(syncQueue);
+            return { pending: s.pending, failed: s.failed };
+          })()}
+          onNavigate={onNavigate}
+        />
+      )}
+
       {/* KPI Strip */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div id="accounts-table" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Surface className="relative overflow-hidden p-4">
           <span aria-hidden="true" className="absolute inset-x-0 top-0 h-[3px] bg-brand-green" />
           <p className="text-[11px] font-medium text-sage-700">Total Accounts</p>
@@ -566,7 +611,27 @@ export function AdminUsersView({
       </Surface>
 
       {canManageAccounts && (
-        <GoogleSheetsRegisterCard employees={dataset.employees} />
+        <>
+          <div id="sheets-panel">
+            <GoogleSheetsRegisterCard employees={dataset.employees} />
+          </div>
+          <div id="sync-panel">
+            <SyncControlPanel
+              employees={dataset.employees}
+              queue={syncQueue}
+              onQueueChange={setSyncQueue}
+              onApplyApprovedNameUpdates={(updates) => {
+                for (const u of updates) {
+                  const target = dataset.employees.find((e) => e.id === u.employeeRecordId);
+                  if (!target) continue;
+                  const updated: EmployeeRecord = { ...target, name: u.newName };
+                  recordSyncEvent('employee_updated', updated);
+                  onEmployeeAccountUpdated?.(updated, `Updated display name for ${u.newName}.`);
+                }
+              }}
+            />
+          </div>
+        </>
       )}
 
       <CreateCompanyAccountModal
@@ -575,6 +640,7 @@ export function AdminUsersView({
         employees={dataset.employees}
         onClose={() => setCreateOpen(false)}
         onCreated={(emp) => {
+          recordSyncEvent('employee_created', emp, 'temporary');
           const msg = `Account created for ${emp.name} (${emp.loginId ?? emp.employeeCode}).`;
           setActionNotice({ type: 'success', message: msg });
           onEmployeeAccountCreated?.(emp);
@@ -594,6 +660,7 @@ export function AdminUsersView({
           const msg = `Password reset for ${target?.name ?? empId}${suffix}.`;
           setActionNotice({ type: 'success', message: msg });
           if (target) {
+            recordSyncEvent('password_status_updated', target, mustChange ? 'reset_pending' : 'changed_by_employee');
             onEmployeeAccountUpdated?.({ ...target, mustChangePassword: mustChange, isLocked: false }, msg);
           }
         }}
@@ -603,6 +670,7 @@ export function AdminUsersView({
         employee={lockTarget}
         onClose={() => setLockTarget(null)}
         onUpdated={(emp) => {
+          recordSyncEvent('employee_updated', emp);
           const msg = `${emp.name} account ${emp.isLocked ? 'locked' : 'unlocked'}.`;
           setActionNotice({ type: 'success', message: msg });
           onEmployeeAccountUpdated?.(emp, msg);
@@ -615,6 +683,7 @@ export function AdminUsersView({
         currentUserId={currentUser.id}
         onClose={() => setAccessTarget(null)}
         onUpdated={(emp) => {
+          recordSyncEvent('employee_updated', emp);
           const msg = `Updated role & department access for ${emp.name}.`;
           setActionNotice({ type: 'success', message: msg });
           onEmployeeAccountUpdated?.(emp, msg);

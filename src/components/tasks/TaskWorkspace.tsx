@@ -1276,6 +1276,62 @@ export function TaskWorkspace({
                 <dt className="text-sage-700">{t('tasks.workspace.createdBy')}</dt>
                 <dd className="text-right text-sage-800">{empName(task.creatorId)}</dd>
               </div>
+              {(() => {
+                const latestEdit =
+                  task.editHistory && task.editHistory.length > 0
+                    ? task.editHistory[task.editHistory.length - 1]
+                    : null;
+                const latestApproval = task.approvalStageHistory
+                  ? [...task.approvalStageHistory]
+                      .reverse()
+                      .find((entry) => entry.decision === 'approved')
+                  : undefined;
+                return (
+                  <>
+                    {latestEdit && (
+                      <div className="flex justify-between gap-3">
+                        <dt className="text-sage-700">Last Edited By</dt>
+                        <dd className="text-right text-sage-800">
+                          {latestEdit.editorName}
+                          <span className="block font-mono text-[10px] text-sage-600">
+                            {latestEdit.changedAt}
+                          </span>
+                        </dd>
+                      </div>
+                    )}
+                    {(latestApproval || task.verifiedApproved) && (
+                      <div className="flex justify-between gap-3">
+                        <dt className="text-sage-700">Approved By</dt>
+                        <dd className="text-right font-medium text-dusad-green-800">
+                          {latestApproval ? latestApproval.actorName : empName(task.reviewerId)}
+                          {latestApproval?.decidedAt && (
+                            <span className="block font-mono text-[10px] font-normal text-sage-600">
+                              {latestApproval.decidedAt}
+                            </span>
+                          )}
+                        </dd>
+                      </div>
+                    )}
+                    {closureSummary && (
+                      <div className="flex justify-between gap-3">
+                        <dt className="text-sage-700">Closed By</dt>
+                        <dd
+                          className={`text-right font-medium ${
+                            closureSummary.status === 'Closed But Incomplete'
+                              ? 'text-dusad-warm-700'
+                              : 'text-sage-900'
+                          }`}
+                        >
+                          {formatClosureValue(closureSummary.closedByName)}
+                          <span className="block text-[10px] font-normal text-sage-700">
+                            {getTaskStatusLabel(language, closureSummary.status)}
+                          </span>
+                        </dd>
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
               <div className="flex justify-between gap-3 border-t border-sage-500/60 pt-3">
                 <dt className="text-sage-700">{t('tasks.workspace.startDate')}</dt>
                 <dd className="font-mono tabular-nums text-sage-900">{task.startDate}</dd>

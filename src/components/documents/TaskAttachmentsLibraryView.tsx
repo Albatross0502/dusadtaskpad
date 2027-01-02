@@ -47,6 +47,7 @@ import { Button } from '../ui/Button';
 import { useEscapeKey } from '../ui/Modal';
 import { EmptyState, Surface } from '../ui/StateDisplay';
 import { DocumentsSubNav } from './DocumentsSubNav';
+import { GoogleDriveWorkspaceCard } from './GoogleDriveWorkspaceCard';
 
 interface TaskAttachmentsLibraryViewProps {
   dataset: DemoDataset;
@@ -434,6 +435,27 @@ export function TaskAttachmentsLibraryView({
         attachmentCount={allItems.length}
         linkedCount={linkedCount}
         onNavigate={onNavigate}
+      />
+
+      <GoogleDriveWorkspaceCard
+        tasks={authorisedTasks}
+        departments={dataset.departments}
+        onDriveFileUploaded={(taskId, uploaded) => {
+          onAddAttachment(taskId, {
+            id: `att-drive-${uploaded.fileId}`,
+            name: uploaded.name,
+            sizeBytes: uploaded.sizeBytes,
+            mimeType: uploaded.mimeType,
+            uploadedById: actorId,
+            uploadedByName: actorName,
+            uploadedAt: timestamp,
+            storageKind: 'google_drive',
+            driveFileId: uploaded.fileId,
+            driveFolderId: uploaded.folderId,
+            driveFolderPath: uploaded.folderPath,
+            driveWebViewLink: uploaded.webViewLink,
+          });
+        }}
       />
 
       {/* KPI Strip */}

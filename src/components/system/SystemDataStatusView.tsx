@@ -22,6 +22,7 @@ import { Surface } from '../ui/StateDisplay';
 import { ReliabilityCenterPanel } from './ReliabilityCenterPanel';
 import { MasterDataImportPanel } from './MasterDataImportPanel';
 import { GoogleDriveStatusCard } from './GoogleDriveStatusCard';
+import { FirebaseMigrationStatusCard } from './FirebaseMigrationStatusCard';
 import { SupabaseStatusCard } from './SupabaseStatusCard';
 import { SystemSubNav } from './SystemSubNav';
 import { isSupabaseClientEnabled } from '../../lib/supabase/client';
@@ -165,6 +166,7 @@ export function SystemDataStatusView({
 
       <SystemSubNav activeRouteId="system-data" onNavigate={onNavigate} />
 
+      <FirebaseMigrationStatusCard />
       <SupabaseStatusCard />
       <GoogleDriveStatusCard />
 

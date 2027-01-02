@@ -218,6 +218,9 @@ import {
 import { TaskDiscussionView } from './components/communication/TaskDiscussionView';
 import { NotificationsView } from './components/communication/NotificationsView';
 import { clearAllFileBlobs, deleteFileBlob } from './utils/fileStore';
+import { softDeleteDriveAttachment } from './lib/supabase/storage';
+import { trashDriveFile } from './lib/google/driveClient';
+import { getWorkspaceAccessToken } from './lib/google/workspaceAuth';
 import {
   applyRemoveLinkedDocument,
   applySaveLinkedDocument,
@@ -2342,6 +2345,8 @@ export default function App() {
     if (!currentUser) {
       return;
     }
+    const task = dataset.tasks.find((t) => t.id === taskId);
+    const removedAttachment = task?.attachments?.find((a) => a.id === attachmentId);
     const actorId = activeEmployee?.id ?? currentUser.id;
     const actorName = activeEmployee?.name ?? currentUser.name;
     const next = removeTaskAttachment(dataset, {
@@ -2352,6 +2357,17 @@ export default function App() {
       timestamp: formatNowStamp(),
     });
     void deleteFileBlob(attachmentId);
+    if (removedAttachment?.driveFileId) {
+      const driveFileId = removedAttachment.driveFileId;
+      const workspaceToken = getWorkspaceAccessToken();
+      if (workspaceToken) {
+        void trashDriveFile(workspaceToken, driveFileId).catch(() => {
+          void softDeleteDriveAttachment(driveFileId);
+        });
+      } else {
+        void softDeleteDriveAttachment(driveFileId);
+      }
+    }
     persistDataset(next, `Removed attachment from ${taskId}.`);
   }
 

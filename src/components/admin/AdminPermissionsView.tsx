@@ -21,6 +21,7 @@ import { useLanguage } from '../../contexts/LanguageContext';
 import { Button } from '../ui/Button';
 import { Surface } from '../ui/StateDisplay';
 import { AdminSubNav } from './AdminSubNav';
+import { SixRolePermissionAuditCard } from './SixRolePermissionAuditCard';
 
 interface AdminPermissionsViewProps {
   matrix: PermissionMatrix;
@@ -382,6 +383,8 @@ export function AdminPermissionsView({
           })}
         </p>
       </Surface>
+
+      <SixRolePermissionAuditCard matrix={matrix} policy={policy} />
     </div>
   );
 }
