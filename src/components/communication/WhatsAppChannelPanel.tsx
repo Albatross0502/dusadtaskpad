@@ -3,12 +3,14 @@ import {
   AlertTriangle,
   CheckCircle2,
   MessageCircle,
+  Pencil,
   Send,
   ShieldAlert,
 } from 'lucide-react';
-import type { DemoDataset, LanguageCode, TaskRecord } from '../../types/domain';
+import type { DemoDataset, LanguageCode, TaskRecord, UserRole } from '../../types/domain';
 import type { NotificationEventType } from '../../utils/communication';
 import {
+  canEditNotificationTemplates,
   isValidMobileFormat,
   renderWhatsAppTemplateBody,
   type NotificationChannelState,
@@ -22,9 +24,14 @@ import { Surface } from '../ui/StateDisplay';
 interface WhatsAppChannelPanelProps {
   dataset: DemoDataset;
   authorisedTasks: TaskRecord[];
+  currentRole: UserRole;
   channelState: NotificationChannelState;
   onUpdateWhatsAppConfig: (patch: Partial<WhatsAppChannelConfig>) => void;
   onToggleTemplateStatus: (templateId: string) => void;
+  onUpdateTemplateBody: (
+    templateId: string,
+    patch: { bodyEn: string; bodyHi: string }
+  ) => { ok: boolean; error?: string };
   onUpdateConsent: (employeeId: string, consent: WhatsAppConsentStatus) => void;
   onSimulateSend: (params: {
     eventType: NotificationEventType;
@@ -44,14 +51,17 @@ const CONSENT_STYLES: Record<WhatsAppConsentStatus, string> = {
 export function WhatsAppChannelPanel({
   dataset,
   authorisedTasks,
+  currentRole,
   channelState,
   onUpdateWhatsAppConfig,
   onToggleTemplateStatus,
+  onUpdateTemplateBody,
   onUpdateConsent,
   onSimulateSend,
 }: WhatsAppChannelPanelProps) {
   const { t } = useLanguage();
   const { whatsapp, templates, consents } = channelState;
+  const canEditTemplates = canEditNotificationTemplates(currentRole);
 
   const activeEmployees = useMemo(
     () => dataset.employees.filter((e) => e.active),
@@ -66,6 +76,10 @@ export function WhatsAppChannelPanel({
     authorisedTasks[0]?.id ?? dataset.tasks[0]?.id ?? ''
   );
   const [previewLang, setPreviewLang] = useState<LanguageCode>(whatsapp.defaultLanguage);
+  const [editingTplId, setEditingTplId] = useState<string | null>(null);
+  const [editEn, setEditEn] = useState('');
+  const [editHi, setEditHi] = useState('');
+  const [editError, setEditError] = useState<string | null>(null);
 
   const selectedTemplate =
     templates.find((tpl) => tpl.id === selectedTemplateId) ?? templates[0];
@@ -442,15 +456,33 @@ export function WhatsAppChannelPanel({
                       </span>
                     </td>
                     <td className="px-4 py-2.5 text-right">
-                      <button
-                        type="button"
-                        onClick={() => onToggleTemplateStatus(tpl.id)}
-                        className="rounded-md border border-sage-500 bg-white px-2.5 py-1 text-[11px] font-medium text-sage-800 hover:bg-sage-100"
-                      >
-                        {approved
-                          ? t('comm.channels.pauseBtn')
-                          : t('comm.channels.activateBtn')}
-                      </button>
+                      <div className="inline-flex items-center gap-1.5">
+                        {canEditTemplates && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingTplId(tpl.id);
+                              setEditEn(tpl.bodyEn);
+                              setEditHi(tpl.bodyHi);
+                              setEditError(null);
+                            }}
+                            aria-label={`Edit template ${tpl.name}`}
+                            className="inline-flex items-center gap-1 rounded-md border border-sage-500 bg-white px-2.5 py-1 text-[11px] font-medium text-sage-800 hover:bg-sage-100"
+                          >
+                            <Pencil className="h-3 w-3" aria-hidden="true" />
+                            <span>Edit</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => onToggleTemplateStatus(tpl.id)}
+                          className="rounded-md border border-sage-500 bg-white px-2.5 py-1 text-[11px] font-medium text-sage-800 hover:bg-sage-100"
+                        >
+                          {approved
+                            ? t('comm.channels.pauseBtn')
+                            : t('comm.channels.activateBtn')}
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 );
@@ -458,6 +490,80 @@ export function WhatsAppChannelPanel({
             </tbody>
           </table>
         </div>
+        {editingTplId && canEditTemplates && (
+          <div className="border-t border-sage-400/70 bg-sage-100/70 p-4">
+            <p className="mb-2 text-xs font-semibold text-sage-900">
+              Edit Bilingual Template ({templates.find((x) => x.id === editingTplId)?.name})
+            </p>
+            <p className="mb-3 text-[11px] text-sage-700">
+              Available variables: <code className="font-mono">{'{{1}}'}</code> Recipient,{' '}
+              <code className="font-mono">{'{{2}}'}</code> Reference/Task ID,{' '}
+              <code className="font-mono">{'{{3}}'}</code> Title/Message,{' '}
+              <code className="font-mono">{'{{4}}'}</code> Date.
+            </p>
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              <label className="flex flex-col gap-1">
+                <span className="text-[11px] font-medium text-sage-800">English Template Body</span>
+                <textarea
+                  rows={3}
+                  value={editEn}
+                  onChange={(e) => {
+                    setEditEn(e.target.value);
+                    if (editError) setEditError(null);
+                  }}
+                  className="rounded-lg border border-sage-500 bg-white p-2.5 text-xs text-sage-900 focus:border-brand-green focus:outline-none"
+                />
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className="text-[11px] font-medium text-sage-800">Hindi Template Body (हिंदी)</span>
+                <textarea
+                  rows={3}
+                  value={editHi}
+                  onChange={(e) => {
+                    setEditHi(e.target.value);
+                    if (editError) setEditError(null);
+                  }}
+                  className="rounded-lg border border-sage-500 bg-white p-2.5 text-xs text-sage-900 focus:border-brand-green focus:outline-none"
+                />
+              </label>
+            </div>
+            {editError && (
+              <p role="alert" className="mt-2 text-xs font-medium text-status-danger">
+                {editError}
+              </p>
+            )}
+            <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setEditingTplId(null);
+                  setEditError(null);
+                }}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => {
+                  const res = onUpdateTemplateBody(editingTplId, {
+                    bodyEn: editEn,
+                    bodyHi: editHi,
+                  });
+                  if (!res.ok) {
+                    setEditError(res.error ?? 'Could not save template.');
+                    return;
+                  }
+                  setEditingTplId(null);
+                  setEditError(null);
+                }}
+              >
+                Save Template
+              </Button>
+            </div>
+          </div>
+        )}
       </Surface>
 
       {/* Mobile Number & Consent Registry */}

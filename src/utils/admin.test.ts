@@ -4,12 +4,16 @@ import { createDemoDataset } from '../data/demoDataset';
 import {
   appendAdminAuditEvent,
   countEnabledPermissions,
+  diffSystemSettings,
+  formatDateWithSystemSetting,
+  formatNowInTimeZone,
   getDefaultPerformanceScoring,
   getDefaultPermissionMatrix,
   getDefaultPermissionPolicy,
   getDefaultSystemSettings,
   getRoleAccountSummaries,
   hasRolePermission,
+  hasSecretLikeValue,
   isPermissionLocked,
   PERMISSION_DEFINITIONS,
   PERMISSION_SCOPE_OPTIONS,
@@ -214,4 +218,56 @@ test('validates and sanitizes configurable performance scoring weights and penal
   assert.equal(invalidSumSaved.performanceScoring?.overduePenalty, defaults.overduePenalty);
   assert.equal(invalidSumSaved.performanceScoring?.reworkPenalty, 2);
 });
+
+test('Phase 27: central system settings default to Asia/Kolkata, enforce retention & secret guards, format dates, and diff changes', () => {
+  const defaults = getDefaultSystemSettings();
+  assert.equal(defaults.timeZone, 'Asia/Kolkata');
+  assert.equal(defaults.dateFormat, 'DD/MM/YYYY');
+  assert.equal(defaults.backupRetentionDays, 90);
+  assert.equal(defaults.auditRetentionDays, 365);
+
+  assert.equal(formatDateWithSystemSetting('2027-01-02', 'DD/MM/YYYY'), '02/01/2027');
+  assert.equal(formatDateWithSystemSetting('2027-01-02', 'YYYY-MM-DD'), '2027-01-02');
+  assert.equal(formatDateWithSystemSetting('2027-01-02', 'DD MMM YYYY'), '02 Jan 2027');
+  assert.match(formatNowInTimeZone('Asia/Kolkata', new Date('2027-01-02T09:00:00Z')), /\(Asia\/Kolkata\)$/);
+
+  assert.equal(hasSecretLikeValue('AIzaSyFakeKeyValueForTestingOnly12345'), true);
+  assert.equal(hasSecretLikeValue('Head Office · Jaipur Plant'), false);
+
+  const badErrors = validateSystemSettings({
+    ...defaults,
+    companyDetails: 'sk-1234567890abcdef123456',
+    backupRetentionDays: 3,
+    auditRetentionDays: 30,
+  });
+  assert.ok(badErrors.companyDetails);
+  assert.ok(badErrors.backupRetentionDays);
+  assert.ok(badErrors.auditRetentionDays);
+
+  const sanitized = sanitizeSystemSettings({
+    companyDetails: 'sk-1234567890abcdef123456',
+    dateFormat: 'INVALID_FMT',
+    timeZone: 'Mars/Phobos',
+    backupRetentionDays: 2,
+    auditRetentionDays: 5,
+  });
+  assert.equal(sanitized.companyDetails, defaults.companyDetails);
+  assert.equal(sanitized.dateFormat, 'DD/MM/YYYY');
+  assert.equal(sanitized.timeZone, 'Asia/Kolkata');
+  assert.equal(sanitized.backupRetentionDays, 90);
+  assert.equal(sanitized.auditRetentionDays, 365);
+
+  const updated = {
+    ...defaults,
+    dateFormat: 'DD MMM YYYY' as const,
+    timeZone: 'UTC' as const,
+    backupRetentionDays: 180,
+  };
+  const changes = diffSystemSettings(defaults, updated);
+  assert.deepEqual(
+    changes.map((c) => c.field),
+    ['Date Format', 'Time Zone', 'Backup Retention (Days)']
+  );
+});
+
 

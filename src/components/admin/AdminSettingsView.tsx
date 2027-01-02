@@ -1,16 +1,23 @@
 import { useState, type FormEvent } from 'react';
-import { Info, RotateCcw, Save } from 'lucide-react';
+import { ArrowUpRight, BellRing, Building2, DatabaseBackup, Info, RotateCcw, Save, ShieldCheck, Users } from 'lucide-react';
 import { isSupabaseClientEnabled } from '../../lib/supabase/client';
-import type { TaskCategory, TaskPriority } from '../../types/domain';
+import type { DemoDataset, TaskCategory, TaskPriority, UserRole } from '../../types/domain';
 import {
+  formatDateWithSystemSetting,
+  formatNowInTimeZone,
   getDefaultPerformanceScoring,
   getDefaultSystemSettings,
+  SYSTEM_DATE_FORMAT_OPTIONS,
+  SYSTEM_TIME_ZONE_OPTIONS,
   validateSystemSettings,
   type AdminRouteId,
   type PerformanceScoringConfig,
+  type SystemDateFormat,
   type SystemSettings,
   type SystemSettingsErrors,
+  type SystemTimeZone,
 } from '../../utils/admin';
+import type { MaintenanceModeState } from '../../utils/maintenance';
 import { useLanguage } from '../../contexts/LanguageContext';
 import type { UserPreferences } from '../../utils/reliability';
 import { Button } from '../ui/Button';
@@ -18,14 +25,27 @@ import { LanguageSwitcher } from '../ui/LanguageSwitcher';
 import { Surface } from '../ui/StateDisplay';
 import { PersonalPreferencesPanel } from '../system/PersonalPreferencesPanel';
 import { AdminSubNav } from './AdminSubNav';
+import { DataValidationCard } from './DataValidationCard';
+import { MaintenanceModeCard } from './MaintenanceModeCard';
+import { MultiBranchExpansionCard } from './MultiBranchExpansionCard';
 
 interface AdminSettingsViewProps {
   settings: SystemSettings;
   onNavigate: (routeId: AdminRouteId) => void;
+  onOpenRoute?: (routeId: string) => void;
   onSaveSettings: (next: Omit<SystemSettings, 'updatedAt' | 'updatedBy'>) => boolean;
   onResetSettings: () => void;
   userPrefs?: UserPreferences;
   onUpdateUserPrefs?: (next: UserPreferences) => void;
+  currentRole?: UserRole;
+  maintenanceState?: MaintenanceModeState;
+  pendingJobsCount?: number;
+  onUpdateMaintenance?: (input: {
+    enabled: boolean;
+    message: string;
+    endsAt?: string | null;
+  }) => void;
+  dataset?: DemoDataset;
 }
 
 const CATEGORIES: TaskCategory[] = ['Daily', 'Weekly', 'Monthly', 'Other'];
@@ -34,14 +54,27 @@ const PRIORITIES: TaskPriority[] = ['High', 'Medium', 'Low'];
 export function AdminSettingsView({
   settings,
   onNavigate,
+  onOpenRoute,
   onSaveSettings,
   onResetSettings,
   userPrefs,
   onUpdateUserPrefs,
+  currentRole,
+  maintenanceState,
+  pendingJobsCount = 0,
+  onUpdateMaintenance,
+  dataset,
 }: AdminSettingsViewProps) {
   const { t } = useLanguage();
   const [companyName, setCompanyName] = useState(settings.companyName);
+  const [companyDetails, setCompanyDetails] = useState(settings.companyDetails ?? '');
   const [appTitle, setAppTitle] = useState(settings.appTitle);
+  const [dateFormat, setDateFormat] = useState<SystemDateFormat>(
+    settings.dateFormat ?? 'DD/MM/YYYY'
+  );
+  const [timeZone, setTimeZone] = useState<SystemTimeZone>(
+    settings.timeZone ?? 'Asia/Kolkata'
+  );
   const [defaultTaskCategory, setDefaultTaskCategory] = useState<TaskCategory>(
     settings.defaultTaskCategory
   );
@@ -91,6 +124,12 @@ export function AdminSettingsView({
   const [lockoutMinutes, setLockoutMinutes] = useState(
     String(settings.lockoutMinutes ?? 15)
   );
+  const [backupRetentionDays, setBackupRetentionDays] = useState(
+    String(settings.backupRetentionDays ?? 90)
+  );
+  const [auditRetentionDays, setAuditRetentionDays] = useState(
+    String(settings.auditRetentionDays ?? 365)
+  );
   const [errors, setErrors] = useState<SystemSettingsErrors>({});
 
   const liveWeightSum =
@@ -112,7 +151,10 @@ export function AdminSettingsView({
     };
     const payload = {
       companyName: companyName.trim(),
+      companyDetails: companyDetails.trim(),
       appTitle: appTitle.trim(),
+      dateFormat,
+      timeZone,
       defaultTaskCategory,
       defaultTaskPriority,
       defaultTaskDueTime,
@@ -124,6 +166,8 @@ export function AdminSettingsView({
       employeePasswordChangeEnabled,
       maxFailedLoginAttempts: Number(maxFailedLoginAttempts),
       lockoutMinutes: Number(lockoutMinutes),
+      backupRetentionDays: Number(backupRetentionDays),
+      auditRetentionDays: Number(auditRetentionDays),
     };
     const nextErrors = validateSystemSettings(payload);
     setErrors(nextErrors);
@@ -137,7 +181,10 @@ export function AdminSettingsView({
     const defaults = getDefaultSystemSettings();
     const defaultScoring = getDefaultPerformanceScoring();
     setCompanyName(defaults.companyName);
+    setCompanyDetails(defaults.companyDetails ?? '');
     setAppTitle(defaults.appTitle);
+    setDateFormat(defaults.dateFormat ?? 'DD/MM/YYYY');
+    setTimeZone(defaults.timeZone ?? 'Asia/Kolkata');
     setDefaultTaskCategory(defaults.defaultTaskCategory);
     setDefaultTaskPriority(defaults.defaultTaskPriority);
     setDefaultTaskDueTime(defaults.defaultTaskDueTime);
@@ -155,6 +202,8 @@ export function AdminSettingsView({
     setEmployeePasswordChangeEnabled(defaults.employeePasswordChangeEnabled ?? true);
     setMaxFailedLoginAttempts(String(defaults.maxFailedLoginAttempts ?? 5));
     setLockoutMinutes(String(defaults.lockoutMinutes ?? 15));
+    setBackupRetentionDays(String(defaults.backupRetentionDays ?? 90));
+    setAuditRetentionDays(String(defaults.auditRetentionDays ?? 365));
     setErrors({});
     onResetSettings();
   }
@@ -240,15 +289,94 @@ export function AdminSettingsView({
         />
       )}
 
-      <form onSubmit={handleSubmit} className="flex flex-col gap-5">
-        {/* Identity */}
-        <Surface className="p-5">
-          <h3 className="font-display text-base font-semibold text-sage-900">
-            Company &amp; Application Identity
+      {maintenanceState && currentRole && onUpdateMaintenance && (
+        <MaintenanceModeCard
+          state={maintenanceState}
+          currentRole={currentRole}
+          pendingJobsCount={pendingJobsCount}
+          onUpdate={onUpdateMaintenance}
+        />
+      )}
+
+      {dataset && <DataValidationCard dataset={dataset} />}
+
+      {dataset && (
+        <MultiBranchExpansionCard dataset={dataset} currentRole={currentRole} />
+      )}
+
+      {onOpenRoute && (
+        <Surface className="p-5" data-testid="central-settings-directory">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-dusad-green-700">
+            Central Control Directory
+          </p>
+          <h3 className="mt-0.5 font-display text-base font-semibold text-sage-900">
+            Linked Administration &amp; Channel Controls
           </h3>
           <p className="mt-0.5 text-xs text-sage-700">
-            Display labels used across the workspace. The supplied company logo is preserved
-            separately.
+            Manage notifications, Gmail/WhatsApp channels, employee accounts, departments, and
+            backups directly from this hub — no code edits needed.
+          </p>
+          <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+            {[
+              {
+                id: 'notifications-center',
+                label: 'Notifications, Gmail & WhatsApp',
+                desc: 'Preferences, delivery logs & pauses',
+                icon: BellRing,
+              },
+              {
+                id: 'admin-users',
+                label: 'Employee Account Settings',
+                desc: 'Passwords, access & login history',
+                icon: Users,
+              },
+              {
+                id: 'org-departments',
+                label: 'Departments & Sub-Departments',
+                desc: '32 active/restricted units',
+                icon: Building2,
+              },
+              {
+                id: 'system-backup',
+                label: 'Backup & Data Ownership',
+                desc: 'Manual export, restore & ownership',
+                icon: DatabaseBackup,
+              },
+            ].map((item) => {
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onOpenRoute(item.id)}
+                  className="group flex flex-col justify-between gap-2 rounded-xl border border-sage-400/70 bg-sage-50/70 p-3 text-left transition-colors hover:border-brand-green/50 hover:bg-dusad-green-100/40"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-white text-dusad-green-700 shadow-xs">
+                      <Icon className="h-4 w-4" aria-hidden="true" />
+                    </span>
+                    <ArrowUpRight className="h-4 w-4 text-sage-500 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-dusad-green-700" aria-hidden="true" />
+                  </div>
+                  <div>
+                    <p className="text-xs font-semibold text-sage-900">{item.label}</p>
+                    <p className="mt-0.5 text-[11px] text-sage-700">{item.desc}</p>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </Surface>
+      )}
+
+      <form onSubmit={handleSubmit} className="flex flex-col gap-5">
+        {/* Identity & Regional Defaults */}
+        <Surface className="p-5">
+          <h3 className="font-display text-base font-semibold text-sage-900">
+            Company Details, Date Format &amp; Time Zone
+          </h3>
+          <p className="mt-0.5 text-xs text-sage-700">
+            Display labels and regional defaults used across the workspace. The supplied company
+            logo is preserved separately.
           </p>
           <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
@@ -286,6 +414,72 @@ export function AdminSettingsView({
               {errors.appTitle && (
                 <p className="mt-1 text-xs text-status-danger">{errors.appTitle}</p>
               )}
+            </div>
+            <div className="sm:col-span-2">
+              <label
+                htmlFor="setting-company-details"
+                className="block text-xs font-semibold text-sage-800"
+              >
+                Company Details (Address / Branch / Support Note)
+              </label>
+              <input
+                id="setting-company-details"
+                type="text"
+                maxLength={240}
+                placeholder="e.g. Head Office · Operations & Manufacturing"
+                value={companyDetails}
+                onChange={(e) => setCompanyDetails(e.target.value)}
+                className="mt-1.5 h-10 w-full rounded-lg border border-sage-500 bg-white px-3 text-sm text-sage-900 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
+              />
+              {errors.companyDetails && (
+                <p className="mt-1 text-xs text-status-danger">{errors.companyDetails}</p>
+              )}
+            </div>
+            <div>
+              <label
+                htmlFor="setting-date-format"
+                className="block text-xs font-semibold text-sage-800"
+              >
+                Company Date Format
+              </label>
+              <select
+                id="setting-date-format"
+                value={dateFormat}
+                onChange={(e) => setDateFormat(e.target.value as SystemDateFormat)}
+                className="mt-1.5 h-10 w-full rounded-lg border border-sage-500 bg-white px-3 text-sm text-sage-900 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
+              >
+                {SYSTEM_DATE_FORMAT_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+              <p className="mt-1 text-[11px] text-sage-700">
+                Preview: <span className="font-mono font-semibold text-sage-900">{formatDateWithSystemSetting('2027-01-02', dateFormat)}</span>
+              </p>
+            </div>
+            <div>
+              <label
+                htmlFor="setting-time-zone"
+                className="block text-xs font-semibold text-sage-800"
+              >
+                Time Zone
+              </label>
+              <select
+                id="setting-time-zone"
+                value={timeZone}
+                onChange={(e) => setTimeZone(e.target.value as SystemTimeZone)}
+                className="mt-1.5 h-10 w-full rounded-lg border border-sage-500 bg-white px-3 text-sm text-sage-900 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
+              >
+                {SYSTEM_TIME_ZONE_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+              <p className="mt-1 text-[11px] text-sage-700">
+                Current time: <span className="font-mono font-semibold text-sage-900">{formatNowInTimeZone(timeZone)}</span>
+              </p>
             </div>
           </div>
         </Surface>
@@ -690,6 +884,77 @@ export function AdminSettingsView({
             {verificationWeight}% + Early × {earlyWeight}%) − ({overduePenalty} × Overdue +{' '}
             {reworkPenalty} × Returned), clamped to 0–100.
           </p>
+        </Surface>
+
+        {/* Backup, Retention & Secret Protection */}
+        <Surface className="p-5" data-testid="admin-retention-settings">
+          <div className="flex items-start gap-2.5">
+            <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-dusad-green-700" aria-hidden="true" />
+            <div>
+              <h3 className="font-display text-base font-semibold text-sage-900">
+                Backup, Retention &amp; Sensitive Configuration Protection
+              </h3>
+              <p className="mt-0.5 text-xs text-sage-700">
+                API keys, OAuth client secrets, and database credentials are never stored or shown
+                in frontend settings. All changes saved here are logged permanently in Audit
+                History.
+              </p>
+            </div>
+          </div>
+          <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="setting-backup-retention-days"
+                className="block text-xs font-semibold text-sage-800"
+              >
+                Backup Retention Window (Days)
+              </label>
+              <input
+                id="setting-backup-retention-days"
+                type="number"
+                min={7}
+                max={3650}
+                step={1}
+                value={backupRetentionDays}
+                onChange={(e) => setBackupRetentionDays(e.target.value)}
+                className="mt-1.5 h-10 w-full rounded-lg border border-sage-500 bg-white px-3 font-mono text-sm tabular-nums text-sage-900 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
+              />
+              <p className="mt-1 text-[11px] text-sage-700">
+                Recommended: 90–365 days for routine snapshots (allowed: 7–3650).
+              </p>
+              {errors.backupRetentionDays && (
+                <p role="alert" className="mt-1 text-xs font-medium text-status-danger">
+                  {errors.backupRetentionDays}
+                </p>
+              )}
+            </div>
+            <div>
+              <label
+                htmlFor="setting-audit-retention-days"
+                className="block text-xs font-semibold text-sage-800"
+              >
+                Audit &amp; Activity Log Retention (Days)
+              </label>
+              <input
+                id="setting-audit-retention-days"
+                type="number"
+                min={90}
+                max={3650}
+                step={1}
+                value={auditRetentionDays}
+                onChange={(e) => setAuditRetentionDays(e.target.value)}
+                className="mt-1.5 h-10 w-full rounded-lg border border-sage-500 bg-white px-3 font-mono text-sm tabular-nums text-sage-900 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
+              />
+              <p className="mt-1 text-[11px] text-sage-700">
+                Minimum 90 days for compliance traceability (allowed: 90–3650).
+              </p>
+              {errors.auditRetentionDays && (
+                <p role="alert" className="mt-1 text-xs font-medium text-status-danger">
+                  {errors.auditRetentionDays}
+                </p>
+              )}
+            </div>
+          </div>
         </Surface>
 
         <div className="flex items-center justify-end gap-2">

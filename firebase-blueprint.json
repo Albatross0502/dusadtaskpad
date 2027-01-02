@@ -173,7 +173,7 @@
         "priority": { "type": "string", "enum": ["High", "Medium", "Low"] },
         "status": {
           "type": "string",
-          "enum": ["Not Started", "In Progress", "Waiting", "Submitted for Review", "Returned for Correction", "Completed", "Closed But Incomplete"]
+          "enum": ["Assigned", "Not Started", "In Progress", "Under Review", "Changes Requested", "On Hold", "Closed But Incomplete", "Completed"]
         },
         "progressPercent": { "type": "number" },
         "dueDate": { "type": "string", "maxLength": 32 },

@@ -37,8 +37,22 @@ service cloud.firestore {
 
     function isAdmin() {
       return isVerified() && (
-        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
-        request.auth.token.email == 'hardikgautam.2002@gmail.com'
+        request.auth.token.email == 'hardikgautam.2002@gmail.com' ||
+        (
+          exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.active == true
+        )
+      );
+    }
+
+    function isSuperAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'hardikgautam.2002@gmail.com' ||
+        (
+          exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.active == true &&
+          get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role == 'super_admin'
+        )
       );
     }
 
@@ -193,9 +207,10 @@ service cloud.firestore {
         && isOptString(data, 'reviewerUid', 128)
         && data.category in ['Daily', 'Weekly', 'Monthly', 'Other']
         && data.priority in ['High', 'Medium', 'Low']
-        && data.status in ['Not Started', 'In Progress', 'Waiting', 'Submitted for Review', 'Returned for Correction', 'Completed', 'Closed But Incomplete']
+        && data.status in ['Assigned', 'Not Started', 'In Progress', 'Under Review', 'Changes Requested', 'On Hold', 'Closed But Incomplete', 'Completed']
         && data.progressPercent is number && data.progressPercent >= 0 && data.progressPercent <= 100
         && isOptString(data, 'dueDate', 32)
+        && (!('dueDate' in data) || data.dueDate.matches('^\\d{4}-\\d{2}-\\d{2}$'))
         && isOptString(data, 'dueTime', 16)
         && data.archived is bool
         && data.createdAt is timestamp
@@ -411,8 +426,8 @@ service cloud.firestore {
     match /admins/{uid} {
       allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
       allow list: if isAdmin();
-      allow create: if isAdmin() && isValidId(uid) && isValidAdminUser(incoming()) && incoming().uid == uid && incoming().createdAt == request.time;
-      allow update: if isAdmin() && isValidId(uid) && isValidAdminUser(incoming()) && incoming().uid == existing().uid && incoming().createdAt == existing().createdAt && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'active']);
+      allow create: if isSuperAdmin() && isValidId(uid) && isValidAdminUser(incoming()) && incoming().uid == uid && incoming().createdAt == request.time;
+      allow update: if isSuperAdmin() && isValidId(uid) && isValidAdminUser(incoming()) && incoming().uid == existing().uid && incoming().createdAt == existing().createdAt && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'active']);
       allow delete: if false;
     }
 
@@ -479,25 +494,25 @@ service cloud.firestore {
     }
 
     match /authIdentities/{loginIdNormalized} {
-      allow get, list: if isAdmin();
-      allow create: if isAdmin() && isValidId(loginIdNormalized) && isValidAuthIdentity(incoming()) && incoming().loginIdNormalized == loginIdNormalized && incoming().updatedAt == request.time;
-      allow update: if isAdmin() && isValidId(loginIdNormalized) && isValidAuthIdentity(incoming()) && incoming().loginIdNormalized == existing().loginIdNormalized && incoming().updatedAt == request.time && incoming().diff(existing()).affectedKeys().hasOnly(['employeeId', 'authUid', 'updatedAt']);
+      allow get, list: if isSuperAdmin();
+      allow create: if isSuperAdmin() && isValidId(loginIdNormalized) && isValidAuthIdentity(incoming()) && incoming().loginIdNormalized == loginIdNormalized && incoming().updatedAt == request.time;
+      allow update: if isSuperAdmin() && isValidId(loginIdNormalized) && isValidAuthIdentity(incoming()) && incoming().loginIdNormalized == existing().loginIdNormalized && incoming().updatedAt == request.time && incoming().diff(existing()).affectedKeys().hasOnly(['employeeId', 'authUid', 'updatedAt']);
       allow delete: if false;
     }
 
     match /permissionMatrix/{entryId} {
       allow get: if isSignedIn() && isValidId(entryId);
       allow list: if isAdmin();
-      allow create: if isAdmin() && isValidId(entryId) && isValidPermissionEntry(incoming()) && incoming().updatedByUid == request.auth.uid && incoming().updatedAt == request.time;
-      allow update: if isAdmin() && isValidId(entryId) && isValidPermissionEntry(incoming()) && incoming().role == existing().role && incoming().permissionKey == existing().permissionKey && incoming().updatedByUid == request.auth.uid && incoming().updatedAt == request.time && incoming().diff(existing()).affectedKeys().hasOnly(['allowed', 'updatedByUid', 'updatedAt']);
+      allow create: if isSuperAdmin() && isValidId(entryId) && isValidPermissionEntry(incoming()) && incoming().updatedByUid == request.auth.uid && incoming().updatedAt == request.time;
+      allow update: if isSuperAdmin() && isValidId(entryId) && isValidPermissionEntry(incoming()) && incoming().role == existing().role && incoming().permissionKey == existing().permissionKey && incoming().updatedByUid == request.auth.uid && incoming().updatedAt == request.time && incoming().diff(existing()).affectedKeys().hasOnly(['allowed', 'updatedByUid', 'updatedAt']);
       allow delete: if false;
     }
 
     match /departmentPermissions/{entryId} {
       allow get: if isSignedIn() && isValidId(entryId);
       allow list: if isAdmin();
-      allow create: if isAdmin() && isValidId(entryId) && isValidPermissionEntry(incoming()) && ('departmentId' in incoming()) && incoming().updatedByUid == request.auth.uid && incoming().updatedAt == request.time;
-      allow update: if isAdmin() && isValidId(entryId) && isValidPermissionEntry(incoming()) && incoming().role == existing().role && incoming().permissionKey == existing().permissionKey && incoming().updatedByUid == request.auth.uid && incoming().updatedAt == request.time && incoming().diff(existing()).affectedKeys().hasOnly(['allowed', 'updatedByUid', 'updatedAt']);
+      allow create: if isSuperAdmin() && isValidId(entryId) && isValidPermissionEntry(incoming()) && ('departmentId' in incoming()) && incoming().updatedByUid == request.auth.uid && incoming().updatedAt == request.time;
+      allow update: if isSuperAdmin() && isValidId(entryId) && isValidPermissionEntry(incoming()) && incoming().role == existing().role && incoming().permissionKey == existing().permissionKey && incoming().updatedByUid == request.auth.uid && incoming().updatedAt == request.time && incoming().diff(existing()).affectedKeys().hasOnly(['allowed', 'updatedByUid', 'updatedAt']);
       allow delete: if false;
     }
 
@@ -516,11 +531,12 @@ service cloud.firestore {
         && incoming().creatorUid == existing().creatorUid
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/departments/$(incoming().departmentId))
         && (
           (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'departmentId', 'subDepartment', 'branchId', 'assigneeUid', 'reviewerUid', 'category', 'priority', 'status', 'progressPercent', 'dueDate', 'dueTime', 'archived', 'updatedAt'])) ||
           (!isTerminalTaskStatus(existing().status) && existing().creatorUid == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'assigneeUid', 'reviewerUid', 'priority', 'dueDate', 'dueTime', 'status', 'progressPercent', 'updatedAt'])) ||
-          (!isTerminalTaskStatus(existing().status) && existing().assigneeUid == request.auth.uid && incoming().status in ['Not Started', 'In Progress', 'Waiting', 'Submitted for Review'] && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'progressPercent', 'updatedAt'])) ||
-          (!isTerminalTaskStatus(existing().status) && ('reviewerUid' in existing()) && existing().reviewerUid == request.auth.uid && incoming().status in ['Returned for Correction', 'Completed', 'Closed But Incomplete'] && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+          (!isTerminalTaskStatus(existing().status) && existing().assigneeUid == request.auth.uid && incoming().status in ['Assigned', 'Not Started', 'In Progress', 'On Hold', 'Under Review'] && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'progressPercent', 'updatedAt'])) ||
+          (!isTerminalTaskStatus(existing().status) && ('reviewerUid' in existing()) && existing().reviewerUid == request.auth.uid && incoming().status in ['Changes Requested', 'Completed', 'Closed But Incomplete'] && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
         );
       allow delete: if false;
 
@@ -610,8 +626,8 @@ service cloud.firestore {
     match /systemSettings/{settingId} {
       allow get: if isSignedIn() && isValidId(settingId) && settingId == 'global';
       allow list: if isAdmin();
-      allow create: if isAdmin() && isValidId(settingId) && settingId == 'global' && isValidSystemSettings(incoming()) && incoming().updatedByUid == request.auth.uid && incoming().updatedAt == request.time;
-      allow update: if isAdmin() && isValidId(settingId) && settingId == 'global' && isValidSystemSettings(incoming()) && incoming().updatedByUid == request.auth.uid && incoming().updatedAt == request.time && incoming().diff(existing()).affectedKeys().hasOnly(['companyName', 'timezone', 'defaultLanguage', 'maintenanceMode', 'maintenanceMessage', 'requireReturnReason', 'allowMultiLevelApproval', 'updatedByUid', 'updatedAt']);
+      allow create: if isSuperAdmin() && isValidId(settingId) && settingId == 'global' && isValidSystemSettings(incoming()) && incoming().updatedByUid == request.auth.uid && incoming().updatedAt == request.time;
+      allow update: if isSuperAdmin() && isValidId(settingId) && settingId == 'global' && isValidSystemSettings(incoming()) && incoming().updatedByUid == request.auth.uid && incoming().updatedAt == request.time && incoming().diff(existing()).affectedKeys().hasOnly(['companyName', 'timezone', 'defaultLanguage', 'maintenanceMode', 'maintenanceMessage', 'requireReturnReason', 'allowMultiLevelApproval', 'updatedByUid', 'updatedAt']);
       allow delete: if false;
     }
 

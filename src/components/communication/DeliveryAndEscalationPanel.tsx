@@ -1,19 +1,28 @@
 import { useMemo, useState } from 'react';
 import {
   AlertCircle,
+  Mail,
+  MessageCircle,
   Plus,
   RefreshCw,
   Search,
+  Send,
+  ShieldAlert,
   Trash2,
 } from 'lucide-react';
 import type { NotificationChannel, UserRole } from '../../types/domain';
 import { NOTIFICATION_EVENT_TYPES, type NotificationEventType } from '../../utils/communication';
 import {
   canManageEscalations,
+  canManageNotificationRetries,
+  canToggleNotificationChannels,
+  summarizeChannelDeliveryMetrics,
   type DeliveryStatus,
   type EscalationRuleRecord,
   type EscalationTargetRole,
+  type GmailChannelConfig,
   type NotificationChannelState,
+  type WhatsAppChannelConfig,
 } from '../../utils/notificationChannels';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { Button } from '../ui/Button';
@@ -22,6 +31,9 @@ import { EmptyState, Surface } from '../ui/StateDisplay';
 interface DeliveryAndEscalationPanelProps {
   currentRole: UserRole;
   channelState: NotificationChannelState;
+  onUpdateGmailConfig?: (patch: Partial<GmailChannelConfig>) => void;
+  onUpdateWhatsAppConfig?: (patch: Partial<WhatsAppChannelConfig>) => void;
+  onSendTestNotification?: (channel: 'gmail' | 'whatsapp') => void;
   onRetryDelivery: (deliveryId: string) => void;
   onRetryAllFailed: (channel?: NotificationChannel) => void;
   onToggleEscalation: (ruleId: string, active: boolean) => void;
@@ -30,16 +42,24 @@ interface DeliveryAndEscalationPanelProps {
 }
 
 const STATUS_BADGE: Record<DeliveryStatus, string> = {
+  pending: 'border-dusad-warm-500/40 bg-dusad-warm-100/60 text-dusad-warm-700',
+  sent_accepted: 'border-sage-500 bg-sage-100 text-sage-900',
+  delivered_confirmed: 'border-brand-green/40 bg-dusad-green-100 text-dusad-green-700',
+  read_confirmed: 'border-brand-green bg-dusad-green-100 text-dusad-green-800',
   delivered_local: 'border-brand-green/35 bg-dusad-green-100 text-dusad-green-700',
   demo_preview: 'border-sage-500 bg-sage-100 text-sage-800',
   failed: 'border-status-danger/40 bg-status-danger/10 text-status-danger',
   blocked_consent: 'border-dusad-warm-500/45 bg-dusad-warm-500/10 text-dusad-warm-700',
   skipped_disabled: 'border-sage-400 bg-sage-200/70 text-sage-700',
+  skipped_duplicate: 'border-dusad-warm-500/35 bg-dusad-warm-100/70 text-dusad-warm-700',
 };
 
 export function DeliveryAndEscalationPanel({
   currentRole,
   channelState,
+  onUpdateGmailConfig,
+  onUpdateWhatsAppConfig,
+  onSendTestNotification,
   onRetryDelivery,
   onRetryAllFailed,
   onToggleEscalation,
@@ -48,6 +68,13 @@ export function DeliveryAndEscalationPanel({
 }: DeliveryAndEscalationPanelProps) {
   const { t } = useLanguage();
   const canEditRules = canManageEscalations(currentRole);
+  const canRetry = canManageNotificationRetries(currentRole);
+  const canToggleChannels = canToggleNotificationChannels(currentRole);
+
+  const channelMetrics = useMemo(
+    () => summarizeChannelDeliveryMetrics(channelState.deliveryHistory),
+    [channelState.deliveryHistory]
+  );
 
   const [channelFilter, setChannelFilter] = useState<'all' | NotificationChannel>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | DeliveryStatus>('all');
@@ -116,6 +143,134 @@ export function DeliveryAndEscalationPanel({
 
   return (
     <div className="flex flex-col gap-4">
+      {/* Honest Provider Confirmation Notice */}
+      <div className="flex items-start gap-2.5 rounded-lg border border-dusad-warm-200 bg-brand-orange-soft/75 px-3.5 py-2.5 text-xs text-[#7A3B08]">
+        <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-dusad-warm-700" aria-hidden="true" />
+        <p>
+          <span className="font-semibold">Honest delivery tracking:</span> Accepted/sent messages
+          and local previews are <span className="font-semibold">never</span> counted as Delivered
+          or Read unless confirmed by the provider. Live Gmail OAuth remains paused until you
+          confirm connecting <span className="font-mono">hardikgautam.2002@gmail.com</span>.
+        </p>
+      </div>
+
+      {/* Gmail & WhatsApp Channel Monitoring Cards */}
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+        <Surface className="p-4">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Mail className="h-4 w-4 text-dusad-green-700" aria-hidden="true" />
+              <div>
+                <h3 className="text-sm font-semibold text-sage-900">Gmail Monitoring</h3>
+                <p className="text-[11px] text-sage-700">
+                  {channelState.gmail.enabled ? 'Enabled (Preview / Not Sent)' : 'Paused by Admin'}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              {canToggleChannels && onUpdateGmailConfig && (
+                <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-semibold text-sage-800">
+                  <input
+                    type="checkbox"
+                    checked={channelState.gmail.enabled}
+                    onChange={(e) => onUpdateGmailConfig({ enabled: e.target.checked })}
+                    className="h-4 w-4 accent-brand-green"
+                  />
+                  <span>{channelState.gmail.enabled ? 'On' : 'Off'}</span>
+                </label>
+              )}
+              {canToggleChannels && onSendTestNotification && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  icon={<Send className="h-3 w-3" aria-hidden="true" />}
+                  onClick={() => onSendTestNotification('gmail')}
+                >
+                  Test Preview
+                </Button>
+              )}
+            </div>
+          </div>
+          <div className="mt-3 grid grid-cols-4 gap-2 border-t border-sage-400/50 pt-2.5 text-center text-[11px]">
+            <div>
+              <p className="text-sage-700">Pending</p>
+              <p className="font-mono text-base font-semibold text-sage-900">{channelMetrics.gmail.pending}</p>
+            </div>
+            <div>
+              <p className="text-sage-700">Sent/Prev.</p>
+              <p className="font-mono text-base font-semibold text-sage-900">{channelMetrics.gmail.sentOrPreview}</p>
+            </div>
+            <div>
+              <p className="text-sage-700">Delivered*</p>
+              <p className="font-mono text-base font-semibold text-dusad-green-700">{channelMetrics.gmail.deliveredConfirmed}</p>
+            </div>
+            <div>
+              <p className="text-sage-700">Failed</p>
+              <p className={`font-mono text-base font-semibold ${channelMetrics.gmail.failed > 0 ? 'text-status-danger' : 'text-sage-900'}`}>{channelMetrics.gmail.failed}</p>
+            </div>
+          </div>
+        </Surface>
+
+        <Surface className="p-4">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <MessageCircle className="h-4 w-4 text-dusad-green-700" aria-hidden="true" />
+              <div>
+                <h3 className="text-sm font-semibold text-sage-900">WhatsApp Business Monitoring</h3>
+                <p className="text-[11px] text-sage-700">
+                  {channelState.whatsapp.enabled ? 'Enabled (Preview / Not Sent)' : 'Paused by Admin'}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              {canToggleChannels && onUpdateWhatsAppConfig && (
+                <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-semibold text-sage-800">
+                  <input
+                    type="checkbox"
+                    checked={channelState.whatsapp.enabled}
+                    onChange={(e) => onUpdateWhatsAppConfig({ enabled: e.target.checked })}
+                    className="h-4 w-4 accent-brand-green"
+                  />
+                  <span>{channelState.whatsapp.enabled ? 'On' : 'Off'}</span>
+                </label>
+              )}
+              {canToggleChannels && onSendTestNotification && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  icon={<Send className="h-3 w-3" aria-hidden="true" />}
+                  onClick={() => onSendTestNotification('whatsapp')}
+                >
+                  Test Preview
+                </Button>
+              )}
+            </div>
+          </div>
+          <div className="mt-3 grid grid-cols-5 gap-1.5 border-t border-sage-400/50 pt-2.5 text-center text-[11px]">
+            <div>
+              <p className="text-sage-700">Pending</p>
+              <p className="font-mono text-base font-semibold text-sage-900">{channelMetrics.whatsapp.pending}</p>
+            </div>
+            <div>
+              <p className="text-sage-700">Sent/Prev.</p>
+              <p className="font-mono text-base font-semibold text-sage-900">{channelMetrics.whatsapp.sentOrPreview}</p>
+            </div>
+            <div>
+              <p className="text-sage-700">Delivered*</p>
+              <p className="font-mono text-base font-semibold text-dusad-green-700">{channelMetrics.whatsapp.deliveredConfirmed}</p>
+            </div>
+            <div>
+              <p className="text-sage-700">Read*</p>
+              <p className="font-mono text-base font-semibold text-dusad-green-700">{channelMetrics.whatsapp.readConfirmed}</p>
+            </div>
+            <div>
+              <p className="text-sage-700">Failed</p>
+              <p className={`font-mono text-base font-semibold ${channelMetrics.whatsapp.failed > 0 ? 'text-status-danger' : 'text-sage-900'}`}>{channelMetrics.whatsapp.failed}</p>
+            </div>
+          </div>
+        </Surface>
+      </div>
+
       {/* Delivery History */}
       <Surface className="overflow-hidden">
         <div className="flex flex-col gap-3 border-b border-sage-400/70 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
@@ -125,17 +280,19 @@ export function DeliveryAndEscalationPanel({
             </h3>
             <p className="text-xs text-sage-700">{t('comm.channels.deliveryDesc')}</p>
           </div>
-          <Button
-            variant="secondary"
-            size="sm"
-            disabled={failedCount === 0}
-            icon={<RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />}
-            onClick={() =>
-              onRetryAllFailed(channelFilter === 'all' ? undefined : channelFilter)
-            }
-          >
-            {t('comm.channels.retryAllBtn', { count: failedCount })}
-          </Button>
+          {canRetry && (
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={failedCount === 0}
+              icon={<RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />}
+              onClick={() =>
+                onRetryAllFailed(channelFilter === 'all' ? undefined : channelFilter)
+              }
+            >
+              {t('comm.channels.retryAllBtn', { count: failedCount })}
+            </Button>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2 border-b border-sage-400/50 bg-sage-100/60 px-4 py-2.5">
@@ -170,11 +327,16 @@ export function DeliveryAndEscalationPanel({
             className="h-8 rounded-lg border border-sage-500 bg-white px-2 text-xs text-sage-800 focus:border-brand-green focus:outline-none"
           >
             <option value="all">{t('comm.channels.allStatuses')}</option>
+            <option value="pending">{t('comm.channels.status_pending')}</option>
+            <option value="sent_accepted">{t('comm.channels.status_sent_accepted')}</option>
+            <option value="delivered_confirmed">{t('comm.channels.status_delivered_confirmed')}</option>
+            <option value="read_confirmed">{t('comm.channels.status_read_confirmed')}</option>
             <option value="delivered_local">{t('comm.channels.status_delivered_local')}</option>
             <option value="demo_preview">{t('comm.channels.status_demo_preview')}</option>
             <option value="failed">{t('comm.channels.status_failed')}</option>
             <option value="blocked_consent">{t('comm.channels.status_blocked_consent')}</option>
             <option value="skipped_disabled">{t('comm.channels.status_skipped_disabled')}</option>
+            <option value="skipped_duplicate">{t('comm.channels.status_skipped_duplicate')}</option>
           </select>
         </div>
 
@@ -186,8 +348,8 @@ export function DeliveryAndEscalationPanel({
         ) : (
           <ul className="divide-y divide-sage-400/50">
             {filteredHistory.map((item) => {
-              const canRetry =
-                item.status === 'failed' || item.status === 'blocked_consent';
+              const showRetryBtn =
+                canRetry && (item.status === 'failed' || item.status === 'blocked_consent');
               return (
                 <li
                   key={item.id}
@@ -226,7 +388,7 @@ export function DeliveryAndEscalationPanel({
                     )}
                   </div>
 
-                  {canRetry && (
+                  {showRetryBtn && (
                     <Button
                       variant="secondary"
                       size="sm"

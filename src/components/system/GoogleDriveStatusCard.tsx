@@ -20,7 +20,7 @@ import { Surface } from '../ui/StateDisplay';
 
 const PROVIDER_LABELS: Record<StorageStatusResponse['activeProvider'], string> = {
   google_drive: 'Google Drive (Active)',
-  supabase: 'Supabase Storage (Fallback)',
+  supabase: 'Cloud Storage (Fallback)',
   local_preview: 'Browser-Local Preview',
 };
 
@@ -93,8 +93,8 @@ export function GoogleDriveStatusCard() {
           </h3>
           <p className="mt-1 text-xs text-sage-700">
             {configured
-              ? 'Uploaded task files are routed to the company Google Drive folder through the server; file metadata and audit history stay in Supabase. Employees keep signing in with Company Login ID (no Gmail login required).'
-              : 'Server-side Google Drive credentials are not configured in this environment yet. No fake uploads are performed; files fall back to Supabase Storage when signed in, or browser-local preview.'}
+              ? 'Uploaded task files are routed to the company Google Drive folder through the server; file metadata and audit history stay in Cloud Firestore. Super Admin signs in directly with verified Gmail (hardikgautam.2002@gmail.com).'
+              : 'Server-side Google Drive credentials are not configured in this environment yet. No fake uploads are performed; files use browser-local preview and metadata until cloud storage is enabled.'}
           </p>
         </div>
 
@@ -135,9 +135,9 @@ export function GoogleDriveStatusCard() {
           </p>
           <p className="mt-0.5 text-[10px] text-sage-700">
             {activeProvider === 'google_drive'
-              ? 'Drive binaries + Supabase metadata'
+              ? 'Drive binaries + Firestore metadata'
               : activeProvider === 'supabase'
-                ? 'Private task-attachments bucket'
+                ? 'Private cloud storage bucket'
                 : 'Local browser preview only'}
           </p>
         </div>
@@ -221,9 +221,8 @@ export function GoogleDriveStatusCard() {
           </p>
           <ul className="mt-1 list-disc space-y-0.5 pl-4 text-[11px] text-sage-700">
             <li>
-              Apply database migration{' '}
-              <span className="font-mono font-medium text-sage-900">0007_google_drive_storage.sql</span>{' '}
-              in Supabase so Drive file IDs, folder paths, and soft-delete fields are tracked.
+              Enable Google Drive API in your Firebase / Google Cloud project so file IDs, folder
+              paths, and metadata stay synced with Cloud Firestore.
             </li>
             <li>
               Create a Google Cloud service account and share the company{' '}

@@ -42,3 +42,7 @@ export function useLanguage(): LanguageContextValue {
   }
   return ctx;
 }
+
+export function useOptionalLanguage(): LanguageContextValue | null {
+  return useContext(LanguageContext);
+}

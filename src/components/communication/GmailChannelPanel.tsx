@@ -86,7 +86,10 @@ export function GmailChannelPanel({
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-dusad-warm-700" aria-hidden="true" />
           <p>
             <strong className="font-semibold text-sage-900">{t('comm.channels.demoNotSentBadge')}:</strong>{' '}
-            {t('comm.channels.gmailBanner')}
+            {t('comm.channels.gmailBanner')}{' '}
+            <span className="font-semibold text-dusad-warm-700">
+              Live Gmail sending is paused until you complete your Google account switch (hardikgautam.2002@gmail.com).
+            </span>
           </p>
         </div>
         <span

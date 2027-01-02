@@ -20,7 +20,7 @@ import { isSupabaseClientEnabled } from '../../lib/supabase/client';
 import type { DemoDataset, DemoUser, EmployeeRecord, UserRole } from '../../types/domain';
 import { ROLE_DISPLAY_LABELS, type ActivityRouteId } from '../../utils/activity';
 import type { AdminRouteId } from '../../utils/admin';
-import { PRIMARY_ADMIN_LOGIN_ID, isAccountCurrentlyLocked } from '../../utils/companyAuth';
+import { isAccountCurrentlyLocked } from '../../utils/companyAuth';
 import { Button } from '../ui/Button';
 import { EmptyState, Surface } from '../ui/StateDisplay';
 import {
@@ -31,6 +31,10 @@ import {
 } from './AdminAccountModals';
 import { AdminSubNav } from './AdminSubNav';
 import { GoogleSheetsRegisterCard } from './GoogleSheetsRegisterCard';
+import { EmployeeLoginHistoryCard } from './EmployeeLoginHistoryCard';
+import { EmployeeExitManagementCard } from './EmployeeExitManagementCard';
+import { SessionManagementCard } from './SessionManagementCard';
+import type { SessionRegistryState } from '../../utils/sessionManagement';
 import { SyncControlPanel } from './SyncControlPanel';
 import { SuperAdminControlHub } from './SuperAdminControlHub';
 import {
@@ -53,6 +57,18 @@ interface AdminUsersViewProps {
   onToggleEmployeeActive: (employeeId: string) => void;
   onEmployeeAccountCreated?: (employee: EmployeeRecord) => void;
   onEmployeeAccountUpdated?: (employee: EmployeeRecord, notice: string) => void;
+  todayIso?: string;
+  onProcessEmployeeExit?: (input: {
+    employeeId: string;
+    exitDate: string;
+    reason: string;
+    reassignToEmployeeId?: string | null;
+  }) => { ok: boolean; error?: string };
+  onReactivateEmployee?: (employeeId: string) => { ok: boolean; error?: string };
+  sessionRegistry?: SessionRegistryState;
+  currentSessionId?: string;
+  onTerminateEmployeeSessions?: (employeeId: string, employeeName: string) => void;
+  onLogoutAllDevices?: () => void;
 }
 
 const AUDIT_EVENT_LABELS: Record<string, string> = {
@@ -88,6 +104,13 @@ export function AdminUsersView({
   onToggleEmployeeActive,
   onEmployeeAccountCreated,
   onEmployeeAccountUpdated,
+  todayIso,
+  onProcessEmployeeExit,
+  onReactivateEmployee,
+  sessionRegistry,
+  currentSessionId,
+  onTerminateEmployeeSessions,
+  onLogoutAllDevices,
 }: AdminUsersViewProps) {
   const supabaseEnabled = isSupabaseClientEnabled();
   const canManageAccounts =
@@ -257,16 +280,10 @@ export function AdminUsersView({
       <div className="flex items-start gap-2.5 rounded-lg border border-dusad-warm-200 bg-brand-orange-soft/75 px-3.5 py-2.5 text-xs text-[#7A3B08]">
         <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-dusad-warm-700" aria-hidden="true" />
         <p>
-          <span className="font-semibold">Company-controlled accounts:</span> Employees sign in
-          strictly with their assigned unique Company Login ID and password. Contact email is
+          <span className="font-semibold">Company-controlled accounts:</span> Super Admin signs in
+          directly with verified Gmail (<span className="font-mono font-semibold">hardikgautam.2002@gmail.com</span>).
+          Employees use their assigned Company Login ID inside the workspace. Contact email is
           optional and used only for notifications.
-          {!supabaseEnabled && (
-            <>
-              {' '}
-              Primary Admin Login ID <span className="font-mono font-semibold">{PRIMARY_ADMIN_LOGIN_ID}</span>{' '}
-              and live password resets activate once Supabase Auth is configured on the server.
-            </>
-          )}
         </p>
       </div>
 
@@ -631,6 +648,37 @@ export function AdminUsersView({
               }}
             />
           </div>
+          <div id="login-history-panel">
+            <EmployeeLoginHistoryCard
+              employees={dataset.employees}
+              currentUser={currentUser}
+              auditLogs={auditLogs}
+              liveBackendEnabled={supabaseEnabled}
+            />
+          </div>
+          {onProcessEmployeeExit && onReactivateEmployee && (
+            <div id="employee-exit-panel">
+              <EmployeeExitManagementCard
+                dataset={dataset}
+                currentUser={currentUser}
+                todayIso={todayIso ?? new Date().toISOString().slice(0, 10)}
+                onProcessExit={onProcessEmployeeExit}
+                onReactivate={onReactivateEmployee}
+              />
+            </div>
+          )}
+          {sessionRegistry && onTerminateEmployeeSessions && onLogoutAllDevices && (
+            <div id="session-management-panel">
+              <SessionManagementCard
+                registry={sessionRegistry}
+                currentUser={currentUser}
+                currentSessionId={currentSessionId}
+                liveBackendEnabled={supabaseEnabled}
+                onTerminateEmployee={onTerminateEmployeeSessions}
+                onLogoutAllDevices={onLogoutAllDevices}
+              />
+            </div>
+          )}
         </>
       )}
 

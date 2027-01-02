@@ -66,7 +66,7 @@ const STORAGE_LABEL: Record<
   string
 > = {
   google_drive: 'Google Drive',
-  supabase: 'Supabase Storage',
+  supabase: 'Cloud Storage',
   localstorage: 'LocalStorage',
   indexeddb: 'IndexedDB',
   metadata: 'Metadata only',
@@ -492,7 +492,7 @@ export function TaskAttachmentsLibraryView({
               </p>
               <p className="mt-0.5 text-[11px] text-sage-700">
                 {formatFileSize(cloudBytes)} cloud ({summary.googleDriveCount} Drive ·{' '}
-                {summary.supabaseCount} Supabase) · {summary.localStorageCount + summary.indexedDbCount} local
+                {summary.supabaseCount} Cloud) · {summary.localStorageCount + summary.indexedDbCount} local
               </p>
             </>
           ) : (
@@ -585,7 +585,7 @@ export function TaskAttachmentsLibraryView({
             >
               <option value="All">{t('docs.attachments.allStorage')}</option>
               <option value="google_drive">Google Drive</option>
-              <option value="supabase">Supabase Storage</option>
+              <option value="supabase">Cloud Storage</option>
               <option value="localstorage">LocalStorage</option>
               <option value="indexeddb">IndexedDB</option>
               <option value="metadata">Metadata only</option>

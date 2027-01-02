@@ -868,6 +868,7 @@ export function TaskForm({
                 <button
                   key={option.id}
                   type="button"
+                  aria-pressed={form.assignmentModel === option.id}
                   disabled={Boolean(editingTask) && option.id === 'individual'}
                   onClick={() => updateField('assignmentModel', option.id)}
                   className={`rounded-lg border p-3 text-left transition-colors disabled:opacity-50 ${
@@ -944,6 +945,7 @@ export function TaskForm({
                   <button
                     key={stage}
                     type="button"
+                    aria-pressed={active}
                     onClick={() => toggleApprovalStep(stage)}
                     className={`min-h-9 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
                       active

@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
@@ -16,11 +16,12 @@ import {
 import { APP_NAME, COMPANY_NAME } from '../../constants/foundation';
 import { useLanguage } from '../../contexts/LanguageContext';
 import {
-  fetchPublicAuthPolicy,
-  signInWithCompanyId,
   submitForgotPasswordRequest,
 } from '../../lib/auth/companyAuthClient';
-import { isSupabaseClientEnabled } from '../../lib/supabase/client';
+import {
+  signInSuperAdminWithGmail,
+  SUPER_ADMIN_GMAIL,
+} from '../../lib/firebase/superAdminAuth';
 import type { DemoUser } from '../../types/domain';
 import { authenticateDemoUser } from '../../utils/auth';
 import {
@@ -28,7 +29,6 @@ import {
   PRIMARY_ADMIN_LOGIN_ID,
   normalizeLoginId,
   validateCompanyLoginId,
-  validateCompanyLoginInputs,
   type CompanyAuthPolicyConfig,
 } from '../../utils/companyAuth';
 import { appendFailedLogin } from '../../utils/reliability';
@@ -71,7 +71,6 @@ export function LoginScreen({
   onDismissSessionNotice,
 }: LoginScreenProps) {
   const { t } = useLanguage();
-  const supabaseEnabled = isSupabaseClientEnabled();
 
   const [loginId, setLoginId] = useState('');
   const [password, setPassword] = useState('');
@@ -79,9 +78,9 @@ export function LoginScreen({
   const [fieldErrors, setFieldErrors] = useState<{ loginId?: string; password?: string }>({});
   const [authError, setAuthError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [gmailSubmitting, setGmailSubmitting] = useState(false);
 
-  const [policy, setPolicy] = useState<CompanyAuthPolicyConfig>(DEFAULT_COMPANY_AUTH_POLICY);
-  const [serverAuthConfigured, setServerAuthConfigured] = useState<boolean>(true);
+  const [policy] = useState<CompanyAuthPolicyConfig>(DEFAULT_COMPANY_AUTH_POLICY);
 
   const [mode, setMode] = useState<'login' | 'forgot'>('login');
   const [forgotLoginId, setForgotLoginId] = useState('');
@@ -90,22 +89,26 @@ export function LoginScreen({
   const [forgotSuccess, setForgotSuccess] = useState<string | null>(null);
   const [forgotSubmitting, setForgotSubmitting] = useState(false);
 
-  useEffect(() => {
-    let active = true;
-    void fetchPublicAuthPolicy().then((res) => {
-      if (!active) return;
-      setPolicy({
-        forgotPasswordEnabled: res.forgotPasswordEnabled,
-        employeePasswordChangeEnabled: res.employeePasswordChangeEnabled,
-        maxFailedLoginAttempts: res.maxFailedLoginAttempts,
-        lockoutMinutes: res.lockoutMinutes,
-      });
-      setServerAuthConfigured(res.serverAuthConfigured);
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
+  async function handleSuperAdminGmailLogin() {
+    setAuthError(null);
+    if (onDismissSessionNotice) {
+      onDismissSessionNotice();
+    }
+    setGmailSubmitting(true);
+    const res = await signInSuperAdminWithGmail();
+    setGmailSubmitting(false);
+    if (!res.ok || !res.user) {
+      const reason = res.error ?? 'Gmail sign-in failed.';
+      appendFailedLogin(
+        SUPER_ADMIN_GMAIL,
+        reason,
+        new Date().toISOString().replace('T', ' ').slice(0, 16)
+      );
+      setAuthError(reason);
+      return;
+    }
+    onLoginSuccess(res.user, true);
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -114,65 +117,38 @@ export function LoginScreen({
       onDismissSessionNotice();
     }
 
-    if (!supabaseEnabled) {
-      // Offline preview fallback (no network/Supabase configured)
-      const trimmedId = loginId.trim();
-      if (!trimmedId || !password) {
-        setFieldErrors({
-          loginId: !trimmedId ? t('companyAuth.loginIdRequired') : undefined,
-          password: !password ? t('login.errors.passwordRequired') : undefined,
-        });
-        return;
-      }
-      if (normalizeLoginId(trimmedId) === PRIMARY_ADMIN_LOGIN_ID) {
-        setFieldErrors({});
-        setAuthError(
-          `Admin Login ID ${PRIMARY_ADMIN_LOGIN_ID} requires live Supabase Auth to be configured. No password is stored in frontend code.`
-        );
-        return;
-      }
+    const trimmedId = loginId.trim();
+    if (!trimmedId || !password) {
+      setFieldErrors({
+        loginId: !trimmedId ? t('companyAuth.loginIdRequired') : undefined,
+        password: !password ? t('login.errors.passwordRequired') : undefined,
+      });
+      return;
+    }
+    if (normalizeLoginId(trimmedId) === PRIMARY_ADMIN_LOGIN_ID) {
       setFieldErrors({});
-      setSubmitting(true);
-      window.setTimeout(() => {
-        const result = authenticateDemoUser(trimmedId, password);
-        setSubmitting(false);
-        if (result.error || !result.user) {
-          const reason = result.error ?? t('login.errors.genericSignIn');
-          appendFailedLogin(
-            trimmedId,
-            reason,
-            new Date().toISOString().replace('T', ' ').slice(0, 16)
-          );
-          setAuthError(reason);
-          return;
-        }
-        onLoginSuccess(result.user, true);
-      }, 250);
-      return;
-    }
-
-    const validation = validateCompanyLoginInputs(loginId, password);
-    setFieldErrors(validation.errors);
-    if (!validation.valid) {
-      return;
-    }
-
-    setSubmitting(true);
-    const res = await signInWithCompanyId(validation.normalizedLoginId, password);
-    setSubmitting(false);
-
-    if (!res.ok || !res.user) {
-      const reason = res.message ?? t('companyAuth.invalidCredentials');
-      appendFailedLogin(
-        validation.normalizedLoginId,
-        reason,
-        new Date().toISOString().replace('T', ' ').slice(0, 16)
+      setAuthError(
+        `Super Admin signs in directly with Gmail (${SUPER_ADMIN_GMAIL}). Click "Sign In with Gmail (Super Admin)" above.`
       );
-      setAuthError(reason);
       return;
     }
-
-    onLoginSuccess(res.user, true, { mustChangePassword: Boolean(res.mustChangePassword) });
+    setFieldErrors({});
+    setSubmitting(true);
+    window.setTimeout(() => {
+      const result = authenticateDemoUser(trimmedId, password);
+      setSubmitting(false);
+      if (result.error || !result.user) {
+        const reason = result.error ?? t('login.errors.genericSignIn');
+        appendFailedLogin(
+          trimmedId,
+          reason,
+          new Date().toISOString().replace('T', ' ').slice(0, 16)
+        );
+        setAuthError(reason);
+        return;
+      }
+      onLoginSuccess(result.user, true);
+    }, 250);
   }
 
   async function handleForgotSubmit(event: FormEvent<HTMLFormElement>) {
@@ -284,15 +260,55 @@ export function LoginScreen({
                   </p>
                 </div>
 
-                {supabaseEnabled && !serverAuthConfigured && (
-                  <div
-                    role="status"
-                    className="mt-5 flex items-start gap-2.5 rounded-lg border border-dusad-warm-200 bg-dusad-warm-100 px-3.5 py-2.5 text-xs text-[#7A3B08]"
+                <div className="mt-5 rounded-xl border border-brand-green/30 bg-dusad-green-100/45 p-3.5">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-dusad-green-800">
+                    Super Admin Gmail Access (@gmail.com only)
+                  </p>
+                  <button
+                    type="button"
+                    data-testid="super-admin-gmail-login-btn"
+                    disabled={gmailSubmitting || submitting}
+                    onClick={() => void handleSuperAdminGmailLogin()}
+                    className="mt-2 flex min-h-11 w-full items-center justify-center gap-2.5 rounded-lg border border-sage-400 bg-white px-4 py-2 text-sm font-semibold text-sage-900 shadow-xs transition-colors hover:border-brand-green/60 hover:bg-sage-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green/30 disabled:cursor-not-allowed disabled:opacity-60"
                   >
-                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-dusad-warm-700" aria-hidden="true" />
-                    <span>{t('companyAuth.serverSetupPending')}</span>
-                  </div>
-                )}
+                    <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                      <path
+                        fill="#4285F4"
+                        d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+                      />
+                      <path
+                        fill="#34A853"
+                        d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                      />
+                      <path
+                        fill="#FBBC05"
+                        d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
+                      />
+                      <path
+                        fill="#EA4335"
+                        d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
+                      />
+                    </svg>
+                    <span>
+                      {gmailSubmitting
+                        ? 'Signing in with Gmail...'
+                        : 'Sign In with Gmail (Super Admin)'}
+                    </span>
+                  </button>
+                  <p className="mt-1.5 text-[11px] leading-snug text-sage-700">
+                    Direct full-access login strictly for verified{' '}
+                    <span className="font-mono font-semibold text-sage-900">
+                      {SUPER_ADMIN_GMAIL}
+                    </span>
+                    .
+                  </p>
+                </div>
+
+                <div className="my-5 flex items-center gap-3 text-[11px] font-medium uppercase tracking-wider text-sage-600">
+                  <span className="h-px flex-1 bg-sage-300" aria-hidden="true" />
+                  <span>Or Company Login ID</span>
+                  <span className="h-px flex-1 bg-sage-300" aria-hidden="true" />
+                </div>
 
                 {sessionExpired && (
                   <div
@@ -351,7 +367,7 @@ export function LoginScreen({
                         value={loginId}
                         disabled={submitting}
                         onChange={(e) => {
-                          setLoginId(supabaseEnabled ? normalizeLoginId(e.target.value) : e.target.value);
+                          setLoginId(e.target.value);
                           if (fieldErrors.loginId) {
                             setFieldErrors((prev) => ({ ...prev, loginId: undefined }));
                           }
@@ -361,8 +377,6 @@ export function LoginScreen({
                         aria-describedby={fieldErrors.loginId ? 'login-id-error' : undefined}
                         placeholder={t('companyAuth.loginIdPlaceholder')}
                         className={`min-h-11 w-full rounded-lg border py-2 pl-10 pr-3.5 text-sm text-sage-900 placeholder:text-sage-700/70 placeholder:normal-case placeholder:font-sans placeholder:tracking-normal transition-colors focus-visible:outline-none disabled:cursor-not-allowed disabled:bg-sage-300/60 disabled:text-sage-700 ${
-                          supabaseEnabled ? 'font-mono uppercase tracking-wide' : ''
-                        } ${
                           fieldErrors.loginId
                             ? 'border-status-danger bg-status-danger/5 focus:border-status-danger focus:ring-2 focus:ring-status-danger/20'
                             : 'border-sage-500 bg-sage-100/60 hover:border-brand-green/50 focus:border-brand-green focus:bg-white focus:ring-2 focus:ring-brand-green/20'

@@ -28,7 +28,8 @@ export type NotificationEventType =
   | 'Task rejected'
   | 'Task cancelled'
   | 'Approval pending'
-  | 'New comment';
+  | 'New comment'
+  | 'Company announcement';
 
 export interface NotificationEventMeta {
   type: NotificationEventType;
@@ -122,6 +123,11 @@ export const NOTIFICATION_EVENT_TYPES: NotificationEventMeta[] = [
     description: 'Triggered when someone posts a message, reply, or @mention in a task.',
     tone: 'info',
   },
+  {
+    type: 'Company announcement',
+    description: 'Important company-wide or department-level announcement sent by authorised admins.',
+    tone: 'warning',
+  },
 ];
 
 export const BILINGUAL_STARTERS: { label: string; text: string }[] = [
@@ -166,6 +172,7 @@ export function getDefaultNotificationPrefs(): NotificationPrefs {
     'Task cancelled': true,
     'Approval pending': true,
     'New comment': true,
+    'Company announcement': true,
   };
 }
 

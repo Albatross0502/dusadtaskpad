@@ -28,6 +28,7 @@ import {
   signInGoogleWorkspaceAdmin,
   signOutGoogleWorkspace,
 } from '../../lib/google/workspaceAuth';
+import { isSafeHttpUrl } from '../../utils/documents';
 import type { DepartmentRecord, TaskRecord } from '../../types/domain';
 import { formatFileSize } from '../../utils/taskWorkspace';
 import { Button } from '../ui/Button';
@@ -384,11 +385,11 @@ export function GoogleDriveWorkspaceCard({
                   </td>
                   <td className="px-3.5 py-2 text-right">
                     <div className="inline-flex items-center gap-3">
-                      {file.webViewLink && (
+                      {file.webViewLink && isSafeHttpUrl(file.webViewLink) && (
                         <a
                           href={file.webViewLink}
                           target="_blank"
-                          rel="noreferrer"
+                          rel="noopener noreferrer"
                           className="inline-flex items-center gap-1 font-semibold text-dusad-green-700 hover:underline"
                         >
                           Open

@@ -230,12 +230,26 @@ export function computeEmployeeSummaries(
   todayIso: string
 ): EmployeeSummaryRow[] {
   const deptMap = new Map(departments.map((d) => [d.id, d.name]));
+  const tasksByEmployee = new Map<string, TaskRecord[]>();
+
+  for (const task of tasks) {
+    const seen = new Set<string>();
+    const ids = [task.assigneeId, ...(task.additionalAssigneeIds ?? [])];
+    for (const empId of ids) {
+      if (!empId || seen.has(empId)) continue;
+      seen.add(empId);
+      const bucket = tasksByEmployee.get(empId);
+      if (bucket) {
+        bucket.push(task);
+      } else {
+        tasksByEmployee.set(empId, [task]);
+      }
+    }
+  }
 
   return employees
     .map((emp) => {
-      const assigned = tasks.filter(
-        (t) => t.assigneeId === emp.id || t.additionalAssigneeIds.includes(emp.id)
-      );
+      const assigned = tasksByEmployee.get(emp.id) ?? [];
       const metrics = computeTaskSummary(assigned, todayIso);
       return {
         employeeId: emp.id,

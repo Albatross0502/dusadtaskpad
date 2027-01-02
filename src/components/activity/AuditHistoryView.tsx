@@ -11,9 +11,10 @@ import {
 } from 'lucide-react';
 import { APP_NAME, COMPANY_NAME } from '../../constants/foundation';
 import { useLanguage } from '../../contexts/LanguageContext';
-import type { DemoDataset, TaskRecord, UserRole } from '../../types/domain';
+import type { ActivitySource, DemoDataset, TaskRecord, UserRole } from '../../types/domain';
 import {
   ACTIVITY_CATEGORIES,
+  ACTIVITY_SOURCES,
   AUDIT_SEVERITIES,
   buildAuditLogCsv,
   buildAuditLogMatrix,
@@ -23,6 +24,7 @@ import {
   filterActivityLogs,
   getActivityKpis,
   getDefaultActivityFilters,
+  redactSensitiveAuditText,
   ROLE_DISPLAY_LABELS,
   type ActivityCategory,
   type ActivityLogFilters,
@@ -154,6 +156,7 @@ export function AuditHistoryView({
     filters.departmentId !== 'All' ||
     filters.category !== 'All' ||
     filters.severity !== 'All' ||
+    (filters.source !== undefined && filters.source !== 'All') ||
     filters.action !== 'All' ||
     filters.dateFrom !== '' ||
     filters.dateTo !== '' ||
@@ -222,6 +225,11 @@ export function AuditHistoryView({
         t('audit.cols.department'),
         t('audit.cols.taskId'),
         t('audit.cols.detail'),
+        t('audit.cols.employeeId'),
+        t('audit.cols.affectedRecord'),
+        t('audit.cols.source'),
+        t('audit.cols.previousValue'),
+        t('audit.cols.updatedValue'),
       ],
       rows: matrix.rows,
     };
@@ -383,7 +391,7 @@ export function AuditHistoryView({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-6">
             <select
               aria-label={t('activity.filterCategoryAria')}
               value={filters.category}
@@ -460,6 +468,25 @@ export function AuditHistoryView({
               {dataset.employees.map((emp) => (
                 <option key={emp.id} value={emp.id}>
                   {emp.name}
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label={t('audit.filterSourceAria')}
+              value={filters.source ?? 'All'}
+              onChange={(e) =>
+                updateFilters((p) => ({
+                  ...p,
+                  source: e.target.value as 'All' | ActivitySource,
+                }))
+              }
+              className="h-9 rounded-lg border border-sage-500 bg-white px-2.5 text-xs text-sage-900 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
+            >
+              <option value="All">{t('audit.allSources')}</option>
+              {ACTIVITY_SOURCES.map((src) => (
+                <option key={src} value={src}>
+                  {t(`audit.sources.${src}`)}
                 </option>
               ))}
             </select>
@@ -571,6 +598,10 @@ export function AuditHistoryView({
                                 {entry.actorName}
                               </span>
                               <span className="block text-[11px] text-sage-700">
+                                <span className="font-mono">
+                                  {entry.actorEmployeeCode ?? actor?.employeeCode ?? entry.actorId}
+                                </span>
+                                {' · '}
                                 {actor
                                   ? getRoleLabel(language, actor.role, ROLE_DISPLAY_LABELS[actor.role])
                                   : t('activity.unknownUser')}
@@ -612,7 +643,7 @@ export function AuditHistoryView({
                                     {entry.taskId}
                                   </span>
                                 ))}
-                              <span className="leading-snug">{entry.detail}</span>
+                              <span className="leading-snug">{redactSensitiveAuditText(entry.detail)}</span>
                             </td>
                           )}
                         </tr>
@@ -658,15 +689,68 @@ export function AuditHistoryView({
                                 </div>
                                 <div>
                                   <dt className="text-[11px] font-medium text-sage-700">
+                                    {t('audit.detail.employeeId')}
+                                  </dt>
+                                  <dd className="font-mono text-sage-900">
+                                    {entry.actorEmployeeCode ?? actor?.employeeCode ?? entry.actorId}
+                                  </dd>
+                                </div>
+                                <div>
+                                  <dt className="text-[11px] font-medium text-sage-700">
+                                    {t('audit.detail.affectedRecord')}
+                                  </dt>
+                                  <dd className="font-mono text-sage-900">
+                                    {entry.affectedRecordId ?? entry.taskId ?? '—'}
+                                  </dd>
+                                </div>
+                                <div>
+                                  <dt className="text-[11px] font-medium text-sage-700">
+                                    {t('audit.detail.source')}
+                                  </dt>
+                                  <dd className="text-sage-900">
+                                    {t(`audit.sources.${entry.source ?? 'website'}`)}
+                                  </dd>
+                                </div>
+                                <div>
+                                  <dt className="text-[11px] font-medium text-sage-700">
                                     {t('audit.detail.storageOrigin')}
                                   </dt>
                                   <dd className="text-sage-800">{t('audit.detail.storageValue')}</dd>
                                 </div>
+                                {(entry.previousValue || entry.updatedValue) && (
+                                  <>
+                                    <div className="col-span-2">
+                                      <dt className="text-[11px] font-medium text-sage-700">
+                                        {t('audit.detail.previousValue')}
+                                      </dt>
+                                      <dd className="mt-0.5 break-words rounded bg-white/80 px-2 py-1 font-mono text-[11px] text-sage-800">
+                                        {entry.previousValue
+                                          ? redactSensitiveAuditText(entry.previousValue)
+                                          : '—'}
+                                      </dd>
+                                    </div>
+                                    <div className="col-span-2">
+                                      <dt className="text-[11px] font-medium text-sage-700">
+                                        {t('audit.detail.updatedValue')}
+                                      </dt>
+                                      <dd className="mt-0.5 break-words rounded bg-white/80 px-2 py-1 font-mono text-[11px] text-sage-900">
+                                        {entry.updatedValue
+                                          ? redactSensitiveAuditText(entry.updatedValue)
+                                          : '—'}
+                                      </dd>
+                                    </div>
+                                  </>
+                                )}
                                 <div className="col-span-2 sm:col-span-4">
                                   <dt className="text-[11px] font-medium text-sage-700">
                                     {t('audit.detail.recordedDetail')}
                                   </dt>
-                                  <dd className="mt-0.5 text-sage-800">{entry.detail}</dd>
+                                  <dd className="mt-0.5 text-sage-800">
+                                    {redactSensitiveAuditText(entry.detail)}
+                                  </dd>
+                                  <p className="mt-1 text-[11px] text-sage-600">
+                                    {t('audit.detail.immutableNote')}
+                                  </p>
                                 </div>
                               </dl>
                             </td>
@@ -730,10 +814,15 @@ export function AuditHistoryView({
                             {entry.taskId}
                           </span>
                         ))}
-                      {entry.detail}
+                      {redactSensitiveAuditText(entry.detail)}
                     </p>
                     <p className="text-[11px] text-sage-700">
-                      {entry.actorName} ({deptLabel})
+                      {entry.actorName} (
+                      <span className="font-mono">
+                        {entry.actorEmployeeCode ?? actor?.employeeCode ?? entry.actorId}
+                      </span>
+                      {' · '}
+                      {deptLabel}) · {t(`audit.sources.${entry.source ?? 'website'}`)}
                     </p>
                   </li>
                 );

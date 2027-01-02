@@ -9,6 +9,7 @@ import { generateNextEmployeeId, isSubDepartmentActive } from './organisation';
 
 export type EmployeeImportFieldKey =
   | 'employeeCode'
+  | 'loginId'
   | 'name'
   | 'email'
   | 'phone'
@@ -21,6 +22,7 @@ export type EmployeeImportFieldKey =
 
 export const EMPLOYEE_IMPORT_FIELD_KEYS: EmployeeImportFieldKey[] = [
   'employeeCode',
+  'loginId',
   'name',
   'email',
   'phone',
@@ -49,6 +51,7 @@ export interface EmployeeImportValidationResult {
 
 const EMPLOYEE_HEADER_ALIASES: Record<EmployeeImportFieldKey, string[]> = {
   employeeCode: ['employee code', 'emp code', 'code', 'id', 'emp id', 'employee id', 'staff id', 'कोड'],
+  loginId: ['login id', 'loginid', 'username', 'user id', 'company login id', 'लॉगिन आईडी'],
   name: ['name', 'full name', 'employee name', 'employee', 'staff name', 'नाम'],
   email: [
     'email',
@@ -106,6 +109,7 @@ export function parseEmployeeCsvText(text: string): ParsedImportTable {
 export function autoMapEmployeeColumns(headers: string[]): EmployeeImportColumnMapping {
   const mapping: EmployeeImportColumnMapping = {
     employeeCode: null,
+    loginId: null,
     name: null,
     email: null,
     phone: null,
@@ -199,12 +203,18 @@ export function validateAndBuildEmployeeImportRows(params: {
   const { rows, mapping, dataset } = params;
 
   const existingCodes = new Set(dataset.employees.map((e) => e.employeeCode.trim().toLowerCase()));
+  const existingLoginIds = new Set(
+    dataset.employees
+      .map((e) => (e.loginId ?? '').trim().toLowerCase())
+      .filter((val) => val.length > 0)
+  );
   const existingEmails = new Set(
     dataset.employees
       .map((e) => e.email.trim().toLowerCase())
       .filter((addr) => addr.length > 0)
   );
   const seenCodes = new Set<string>();
+  const seenLoginIds = new Set<string>();
   const seenEmails = new Set<string>();
 
   const maxExistingNumericId = dataset.employees.reduce((max, e) => {
@@ -239,6 +249,7 @@ export function validateAndBuildEmployeeImportRows(params: {
     const email = getCell(raw, mapping.email);
     const phone = getCell(raw, mapping.phone);
     const rawCode = getCell(raw, mapping.employeeCode);
+    const rawLoginId = getCell(raw, mapping.loginId);
     const rawDept = getCell(raw, mapping.department);
     const rawSubDept = getCell(raw, mapping.subDepartment);
     const designation = getCell(raw, mapping.designation) || 'Staff Member';
@@ -301,6 +312,15 @@ export function validateAndBuildEmployeeImportRows(params: {
       }
     }
 
+    if (rawLoginId) {
+      const loginKey = rawLoginId.toLowerCase();
+      if (existingLoginIds.has(loginKey)) {
+        errors.push(`Login ID "${rawLoginId}" already exists.`);
+      } else if (seenLoginIds.has(loginKey)) {
+        errors.push(`Duplicate Login ID "${rawLoginId}" in CSV.`);
+      }
+    }
+
     let managerId: string | null = null;
     if (rawManager) {
       const mgr = empByLookup.get(normalizeKey(rawManager));
@@ -328,10 +348,14 @@ export function validateAndBuildEmployeeImportRows(params: {
 
     const emailKey = email.toLowerCase();
     const codeKey = employeeCode.toLowerCase();
+    const loginKey = rawLoginId.toLowerCase();
     if (emailKey) {
       seenEmails.add(emailKey);
     }
     seenCodes.add(codeKey);
+    if (loginKey) {
+      seenLoginIds.add(loginKey);
+    }
 
     const matchedSub = rawSubDept
       ? dept.subDepartments.find((s) => normalizeKey(s) === normalizeKey(rawSubDept))
@@ -340,6 +364,7 @@ export function validateAndBuildEmployeeImportRows(params: {
     const newEmployee: EmployeeRecord = {
       id: `emp-${String(nextIdNum++).padStart(3, '0')}`,
       employeeCode,
+      loginId: rawLoginId || undefined,
       name,
       email,
       phone,
@@ -418,17 +443,31 @@ export function applyBulkEmployeeImport(
 ): DemoDataset {
   if (newEmployees.length === 0) return dataset;
 
-  // Re-ensure unique IDs against the latest dataset state
+  // Re-ensure unique IDs and never overwrite existing Employee Codes or Login IDs
   const existingIds = new Set(dataset.employees.map((e) => e.id));
+  const existingCodes = new Set(dataset.employees.map((e) => e.employeeCode.trim().toLowerCase()));
+  const existingLoginIds = new Set(
+    dataset.employees
+      .map((e) => (e.loginId ?? '').trim().toLowerCase())
+      .filter((v) => v.length > 0)
+  );
   const prepared: EmployeeRecord[] = [];
   let running = [...dataset.employees];
   for (const emp of newEmployees) {
+    const codeKey = emp.employeeCode.trim().toLowerCase();
+    const loginKey = (emp.loginId ?? '').trim().toLowerCase();
+    if (existingCodes.has(codeKey) || (loginKey && existingLoginIds.has(loginKey))) {
+      continue;
+    }
     const id = existingIds.has(emp.id) ? generateNextEmployeeId(running) : emp.id;
     const record: EmployeeRecord = { ...emp, id };
     existingIds.add(id);
+    existingCodes.add(codeKey);
+    if (loginKey) existingLoginIds.add(loginKey);
     running.push(record);
     prepared.push(record);
   }
+  if (prepared.length === 0) return dataset;
 
   return {
     ...dataset,

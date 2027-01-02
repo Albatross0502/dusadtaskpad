@@ -119,21 +119,11 @@ export function SystemHelpView({
       <div className="flex items-start gap-2.5 rounded-lg border border-sage-500/80 bg-sage-100 px-3.5 py-2.5 text-xs text-sage-800">
         <Info className="mt-0.5 h-4 w-4 shrink-0 text-dusad-green-700" aria-hidden="true" />
         <p>
-          {supabaseEnabled ? (
-            <>
-              <span className="font-semibold text-sage-900">Live Supabase workspace:</span>{' '}
-              Authentication, tasks, organisation records, templates, settings, and private file
-              uploads sync to Supabase under Row Level Security. External Gmail/WhatsApp dispatch
-              and automated cross-user alert jobs still require backend configuration.
-            </>
-          ) : (
-            <>
-              <span className="font-semibold text-sage-900">Frontend demonstration guide:</span>{' '}
-              All examples operate locally inside this browser. Performance metrics remain labelled{' '}
-              <span className="font-semibold">Provisional</span>, and no external email, database,
-              or cloud backup services are connected.
-            </>
-          )}
+          <span className="font-semibold text-sage-900">DUSAD TASKPAD Workspace:</span> Super Admin
+          signs in directly via verified Gmail (
+          <span className="font-mono">hardikgautam.2002@gmail.com</span>) powered by Firebase Auth.
+          Live Firestore rules, Google Sheets sync, and automated backups are managed in Firebase
+          project <span className="font-mono">inlaid-summit-g61wv</span>.
         </p>
       </div>
 

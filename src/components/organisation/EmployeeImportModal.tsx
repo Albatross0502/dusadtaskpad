@@ -39,6 +39,7 @@ type ImportStep = 'upload' | 'map' | 'preview';
 
 const FIELD_LABELS: Record<EmployeeImportFieldKey, string> = {
   employeeCode: 'Employee Code',
+  loginId: 'Login ID (Unique)',
   name: 'Full Name *',
   email: 'Contact Email (Optional)',
   phone: 'Phone Number *',

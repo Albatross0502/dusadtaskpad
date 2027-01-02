@@ -66,6 +66,8 @@ import { Modal, useEscapeKey } from '../ui/Modal';
 import { EmptyState, Surface } from '../ui/StateDisplay';
 import { ApprovalsSubNav } from './ApprovalsSubNav';
 import { ApprovalPreviewDrawer } from './ApprovalPreviewDrawer';
+import { ApprovalEscalationPanel } from './ApprovalEscalationPanel';
+import type { ApprovalEscalationPolicy } from '../../utils/approvalEscalation';
 
 interface ApprovalsQueueViewProps {
   routeId: Exclude<ApprovalRouteId, 'approvals-history'>;
@@ -86,6 +88,11 @@ interface ApprovalsQueueViewProps {
   ) => BulkApprovalDecisionResult;
   onRejectTask: (taskId: string, reason: string) => boolean;
   onReopenRejectedTask: (taskId: string, note: string) => boolean;
+  escalationPolicy?: ApprovalEscalationPolicy;
+  gmailConnected?: boolean;
+  whatsappEnabled?: boolean;
+  onSaveEscalationPolicy?: (next: ApprovalEscalationPolicy) => void;
+  onRunEscalationCycle?: () => void;
 }
 
 const QUEUE_KEY_PREFIX: Record<
@@ -127,6 +134,11 @@ export function ApprovalsQueueView({
   onBulkDecision,
   onRejectTask,
   onReopenRejectedTask,
+  escalationPolicy,
+  gmailConnected = false,
+  whatsappEnabled = false,
+  onSaveEscalationPolicy,
+  onRunEscalationCycle,
 }: ApprovalsQueueViewProps) {
   const { language, t } = useLanguage();
   const [query, setQuery] = useState('');
@@ -801,6 +813,21 @@ export function ApprovalsQueueView({
         currentRole={currentRole}
         onNavigate={onNavigate}
       />
+
+      {(routeId === 'approvals-pending' || routeId === 'approvals-my-reviews') &&
+        escalationPolicy &&
+        onSaveEscalationPolicy &&
+        onRunEscalationCycle && (
+          <ApprovalEscalationPanel
+            dataset={dataset}
+            currentRole={currentRole}
+            policy={escalationPolicy}
+            gmailConnected={gmailConnected}
+            whatsappEnabled={whatsappEnabled}
+            onSavePolicy={onSaveEscalationPolicy}
+            onRunCycle={onRunEscalationCycle}
+          />
+        )}
 
       {/* Filter Toolbar */}
       <Surface className="p-4">

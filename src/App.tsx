@@ -18,6 +18,13 @@ import type {
   UserRole,
 } from './types/domain';
 import { clearSession, loadSavedSession, saveSession } from './utils/auth';
+import { onAuthStateChanged } from 'firebase/auth';
+import { auth } from './lib/firebase/config';
+import {
+  buildSuperAdminUserFromFirebase,
+  isAuthorizedSuperAdminGmail,
+  signOutFirebaseSuperAdmin,
+} from './lib/firebase/superAdminAuth';
 import { isSupabaseClientEnabled } from './lib/supabase/client';
 import {
   fetchLiveOrgSnapshot,
@@ -209,6 +216,7 @@ import {
   retryAllFailedDeliveries,
   retryDeliveryRecord,
   saveNotificationChannelState,
+  updateTemplateBody,
   type EscalationRuleRecord,
   type GmailChannelConfig,
   type NotificationChannelState,
@@ -234,6 +242,8 @@ import { UserActivityView } from './components/activity/UserActivityView';
 import { AuditHistoryView } from './components/activity/AuditHistoryView';
 import {
   appendAdminAuditEvent,
+  diffSystemSettings,
+  formatNowInTimeZone,
   getDefaultPermissionMatrix,
   getDefaultSystemSettings,
   loadPermissionMatrix,
@@ -255,6 +265,39 @@ import { AdminRolesView } from './components/admin/AdminRolesView';
 import { AdminPermissionsView } from './components/admin/AdminPermissionsView';
 import { AdminSettingsView } from './components/admin/AdminSettingsView';
 import {
+  buildTaskSubmissionFingerprint,
+  isRecentDuplicateSubmission,
+  recordSubmissionFingerprint,
+  validateCentralEmployeeRecord,
+} from './utils/dataValidation';
+import { MaintenanceModeScreen } from './components/system/MaintenanceModeScreen';
+import {
+  applyMaintenanceUpdate,
+  isMaintenanceBlockingRole,
+  loadMaintenanceState,
+  saveMaintenanceState,
+  type MaintenanceModeState,
+} from './utils/maintenance';
+import {
+  applyEmployeeExitWorkflow,
+  applyEmployeeReactivation,
+  isEmployeeLoginAllowed,
+} from './utils/employeeExit';
+import {
+  loadSessionRegistry,
+  logoutAllDevices,
+  registerActiveSession,
+  saveSessionRegistry,
+  terminateEmployeeSessions,
+  type SessionRegistryState,
+} from './utils/sessionManagement';
+import {
+  loadApprovalEscalationPolicy,
+  runApprovalEscalationCycle,
+  saveApprovalEscalationPolicy,
+  type ApprovalEscalationPolicy,
+} from './utils/approvalEscalation';
+import {
   buildSystemBackupPayload,
   downloadJsonFile,
   getBackupReminderStatus,
@@ -272,6 +315,7 @@ import { KeyboardShortcutsModal } from './components/system/KeyboardShortcutsMod
 import { PersonalPreferencesModal } from './components/system/PersonalPreferencesPanel';
 import { QuickAccessRail } from './components/tasks/QuickAccessRail';
 import { useLanguage } from './contexts/LanguageContext';
+import { getNavItemLabel } from './utils/i18n';
 import {
   appendClientError,
   loadUserPreferences,
@@ -482,6 +526,19 @@ export default function App() {
   const [systemSettings, setSystemSettings] = useState<SystemSettings>(() =>
     loadSystemSettings()
   );
+  const [maintenanceState, setMaintenanceState] = useState<MaintenanceModeState>(() =>
+    loadMaintenanceState()
+  );
+  const [sessionRegistry, setSessionRegistry] = useState<SessionRegistryState>(() =>
+    loadSessionRegistry()
+  );
+  const [escalationPolicy, setEscalationPolicy] = useState<ApprovalEscalationPolicy>(() =>
+    loadApprovalEscalationPolicy()
+  );
+  const currentSessionIdRef = useRef<string>(
+    `ses-${Date.now()}-${Math.floor(Math.random() * 10000)}`
+  );
+  const taskSubmitGuardRef = useRef<Record<string, number>>({});
   const [lastBackupMeta, setLastBackupMeta] = useState<LastBackupMeta>(() =>
     loadLastBackupMeta()
   );
@@ -500,7 +557,7 @@ export default function App() {
   const [prefsOpen, setPrefsOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [crossTabConflict, setCrossTabConflict] = useState(false);
-  const { t } = useLanguage();
+  const { language, t } = useLanguage();
   const historyIndexRef = useRef<number>(0);
   const navSnapshotRef = useRef({
     currentUser,
@@ -511,7 +568,7 @@ export default function App() {
     visibleGroups: [] as ReturnType<typeof getVisibleNavGroups>,
     lastTaskListRoute,
   });
-  const historyBootstrappedRef = useRef(false);
+  const historySeededUserIdRef = useRef<string | null>(null);
   const topModalCount =
     Number(quickCreateOpen) +
     Number(workloadHubOpen) +
@@ -712,21 +769,26 @@ export default function App() {
     lastTaskListRoute,
   ]);
 
-  // Seed initial history entry once authenticated on mount
+  // Seed initial history entry once each authenticated session starts
   useEffect(() => {
-    if (historyBootstrappedRef.current || typeof window === 'undefined') {
+    if (typeof window === 'undefined') {
       return;
     }
-    historyBootstrappedRef.current = true;
-    if (currentUser) {
-      const existing = parseHistoryState(window.history.state);
-      historyIndexRef.current = existing ? existing.index : 0;
-      syncBrowserHistory(activeRouteId, {
-        taskId: activeRouteId === 'tasks-details' ? selectedTaskId : null,
-        foundation: viewingFoundation,
-        replace: true,
-      });
+    if (!currentUser) {
+      historySeededUserIdRef.current = null;
+      return;
     }
+    if (historySeededUserIdRef.current === currentUser.id) {
+      return;
+    }
+    historySeededUserIdRef.current = currentUser.id;
+    const existing = parseHistoryState(window.history.state);
+    historyIndexRef.current = existing ? existing.index : 0;
+    syncBrowserHistory(activeRouteId, {
+      taskId: activeRouteId === 'tasks-details' ? selectedTaskId : null,
+      foundation: viewingFoundation,
+      replace: true,
+    });
   }, [currentUser, activeRouteId, selectedTaskId, viewingFoundation]);
 
   // Push a single guard entry if a top-level modal opens on the root entry (index 0)
@@ -834,25 +896,25 @@ export default function App() {
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
-  // Sync readable browser tab title with current screen
+  // Sync readable browser tab title with current screen and active language
   useEffect(() => {
     if (typeof document === 'undefined') {
       return;
     }
     if (!currentUser) {
-      document.title = 'DUSAD TASKPAD — Sign In';
+      document.title = `DUSAD TASKPAD — ${t('shell.signInTitle')}`;
       return;
     }
     if (viewingFoundation) {
-      document.title = 'Foundation Archive — DUSAD TASKPAD';
+      document.title = `${t('shell.foundationArchive')} — DUSAD TASKPAD`;
       return;
     }
     if (activeMatch) {
       const taskPrefix =
         activeMatch.item.id === 'tasks-details' && selectedTask ? `${selectedTask.id} · ` : '';
-      document.title = `${taskPrefix}${activeMatch.item.label} — DUSAD TASKPAD`;
+      document.title = `${taskPrefix}${getNavItemLabel(language, activeMatch.item)} — DUSAD TASKPAD`;
     }
-  }, [currentUser, viewingFoundation, activeMatch, selectedTask]);
+  }, [currentUser, viewingFoundation, activeMatch, selectedTask, language, t]);
 
   function performNavigate(
     routeId: string,
@@ -1086,6 +1148,19 @@ export default function App() {
     rememberMe: boolean,
     options?: { mustChangePassword?: boolean }
   ) {
+    const linked = findEmployeeByDemoUserId(dataset, user.id);
+    const loginCheck = isEmployeeLoginAllowed(linked);
+    if (!loginCheck.allowed) {
+      clearSession();
+      setCurrentUser(null);
+      setFeedback({
+        type: 'error',
+        message:
+          loginCheck.reason ??
+          'This account has been deactivated. Contact an administrator.',
+      });
+      return;
+    }
     const defaultRoute = getDefaultRouteForRole(user.role);
     if (supabaseEnabled) {
       clearSession();
@@ -1096,6 +1171,17 @@ export default function App() {
     setAuthChecking(false);
     setMustChangePassword(Boolean(options?.mustChangePassword));
     setCurrentUser(user);
+    const empRecord = findEmployeeByDemoUserId(dataset, user.id);
+    const registered = registerActiveSession(sessionRegistry, {
+      sessionId: currentSessionIdRef.current,
+      employeeId: empRecord?.id ?? user.id,
+      userId: user.id,
+      employeeName: empRecord?.name ?? user.name,
+      role: user.role,
+      deviceLabel: 'This Browser',
+    });
+    setSessionRegistry(registered.registry);
+    saveSessionRegistry(registered.registry);
     setActiveRouteId(defaultRoute);
     resetUserScopedState(user.role);
     historyIndexRef.current = 0;
@@ -1139,7 +1225,28 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [supabaseEnabled]);
 
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (fbUser) => {
+      if (!fbUser) return;
+      const check = isAuthorizedSuperAdminGmail(fbUser.email, fbUser.emailVerified);
+      if (check.allowed) {
+        const superAdminUser = buildSuperAdminUserFromFirebase(fbUser);
+        setCurrentUser((prev) =>
+          prev && prev.id === superAdminUser.id && prev.email === superAdminUser.email
+            ? prev
+            : superAdminUser
+        );
+        saveSession(superAdminUser, true);
+        setAuthChecking(false);
+      }
+    });
+    return () => {
+      unsubscribe();
+    };
+  }, []);
+
   function handleSignOut() {
+    void signOutFirebaseSuperAdmin();
     void signOutSupabaseAuth();
     clearSession();
     setSessionExpired(false);
@@ -1367,6 +1474,30 @@ export default function App() {
       syncBrowserHistory('tasks-details', { taskId: existing.id, foundation: false, replace: true });
       return;
     }
+
+    const submissionFp = buildTaskSubmissionFingerprint(
+      {
+        title: input.title,
+        departmentId: input.departmentId,
+        assigneeIds: [input.assigneeId, ...(input.additionalAssigneeIds ?? [])].filter(Boolean),
+        startDate: input.startDate,
+        dueDate: input.dueDate,
+      },
+      actorId
+    );
+    const nowMs = Date.now();
+    if (isRecentDuplicateSubmission(taskSubmitGuardRef.current, submissionFp, nowMs)) {
+      setFeedback({
+        type: 'error',
+        message: 'Duplicate task submission blocked. This task was already submitted just moments ago.',
+      });
+      return;
+    }
+    taskSubmitGuardRef.current = recordSubmissionFingerprint(
+      taskSubmitGuardRef.current,
+      submissionFp,
+      nowMs
+    );
 
     const rawCreated = createTasksFromForm(input, actorId, dataset.tasks, {
       actorName,
@@ -2890,6 +3021,26 @@ export default function App() {
     if (!currentUser) {
       return false;
     }
+    const centralCheck = validateCentralEmployeeRecord(
+      {
+        employeeCode: input.employeeCode,
+        name: input.name,
+        email: input.email,
+        departmentId: input.departmentId,
+        managerId: input.managerId,
+        teamLeaderId: input.teamLeaderId,
+      },
+      dataset.employees,
+      dataset.departments,
+      editingId
+    );
+    if (!centralCheck.valid) {
+      setFeedback({
+        type: 'error',
+        message: centralCheck.errors[0]?.message ?? 'Employee record failed validation.',
+      });
+      return false;
+    }
     const result = applyEmployeeSave(
       dataset,
       input,
@@ -3043,6 +3194,166 @@ export default function App() {
         void syncEmployeeToSupabase(updated).then((res) => handleOrgSyncResult(res, msg));
       }
     }
+  }
+
+  function handleProcessEmployeeExit(input: {
+    employeeId: string;
+    exitDate: string;
+    reason: string;
+    reassignToEmployeeId?: string | null;
+  }): { ok: boolean; error?: string } {
+    if (!currentUser) return { ok: false, error: 'Sign in required.' };
+    const actorId = activeEmployee?.id ?? currentUser.id;
+    const actorName = activeEmployee?.name ?? currentUser.name;
+    const res = applyEmployeeExitWorkflow(dataset, {
+      ...input,
+      actorId,
+      actorName,
+      actorRole: currentUser.role,
+      timestamp: formatNowStamp(),
+    });
+    if (!res.ok) {
+      return { ok: false, error: res.error };
+    }
+    const emp = dataset.employees.find((e) => e.id === input.employeeId);
+    const msg = `Processed exit for ${emp?.name ?? input.employeeId} (exit ${input.exitDate}). ${
+      res.reassignedCount > 0
+        ? `Reassigned ${res.reassignedCount} pending task(s).`
+        : 'All history and reports preserved.'
+    }`;
+    persistDataset(res.dataset, msg);
+    return { ok: true };
+  }
+
+  function handleReactivateEmployee(employeeId: string): { ok: boolean; error?: string } {
+    if (!currentUser) return { ok: false, error: 'Sign in required.' };
+    const actorId = activeEmployee?.id ?? currentUser.id;
+    const actorName = activeEmployee?.name ?? currentUser.name;
+    const res = applyEmployeeReactivation(dataset, {
+      employeeId,
+      actorId,
+      actorName,
+      actorRole: currentUser.role,
+      timestamp: formatNowStamp(),
+    });
+    if (!res.ok) {
+      return { ok: false, error: res.error };
+    }
+    const emp = dataset.employees.find((e) => e.id === employeeId);
+    persistDataset(
+      res.dataset,
+      `Reactivated ${emp?.name ?? employeeId}. Historical exit metadata preserved.`
+    );
+    return { ok: true };
+  }
+
+  function handleTerminateEmployeeSessions(employeeId: string, employeeName: string) {
+    if (!currentUser) return;
+    const stamp = formatNowStamp();
+    const actorId = activeEmployee?.id ?? currentUser.id;
+    const actorName = activeEmployee?.name ?? currentUser.name;
+    const res = terminateEmployeeSessions(sessionRegistry, {
+      targetEmployeeId: employeeId,
+      targetName: employeeName,
+      actorId,
+      actorName,
+      actorRole: currentUser.role,
+      reason: 'Terminated by administrator',
+      nowIso: stamp,
+    });
+    if (!res.ok) {
+      setFeedback({ type: 'error', message: res.error ?? 'Could not terminate sessions.' });
+      return;
+    }
+    setSessionRegistry(res.registry);
+    saveSessionRegistry(res.registry);
+    const nextDataset = appendAdminAuditEvent(dataset, {
+      action: 'Employee Sessions Terminated',
+      detail: `Terminated ${res.terminatedCount} active session(s) for ${employeeName}.`,
+      actorId,
+      actorName,
+      departmentId: activeEmployee?.departmentId,
+      timestamp: stamp,
+    });
+    persistDataset(
+      nextDataset,
+      `Terminated ${res.terminatedCount} active session(s) for ${employeeName}.`
+    );
+  }
+
+  function handleLogoutAllDevices() {
+    if (!currentUser) return;
+    const stamp = formatNowStamp();
+    const actorId = activeEmployee?.id ?? currentUser.id;
+    const actorName = activeEmployee?.name ?? currentUser.name;
+    const res = logoutAllDevices(sessionRegistry, {
+      actorId,
+      actorName,
+      actorRole: currentUser.role,
+      keepSessionId: currentSessionIdRef.current,
+      reason: 'Global logout from all other devices',
+      nowIso: stamp,
+    });
+    if (!res.ok) {
+      setFeedback({ type: 'error', message: res.error ?? 'Could not log out all devices.' });
+      return;
+    }
+    setSessionRegistry(res.registry);
+    saveSessionRegistry(res.registry);
+    const nextDataset = appendAdminAuditEvent(dataset, {
+      action: 'Logout All Devices',
+      detail: `Revoked ${res.terminatedCount} other active session(s) globally.`,
+      actorId,
+      actorName,
+      departmentId: activeEmployee?.departmentId,
+      timestamp: stamp,
+    });
+    persistDataset(
+      nextDataset,
+      `Logged out ${res.terminatedCount} other active session(s). Your current admin session stays active.`
+    );
+  }
+
+  function handleSaveEscalationPolicy(next: ApprovalEscalationPolicy) {
+    if (!currentUser) return;
+    const stamp = formatNowStamp();
+    const actorId = activeEmployee?.id ?? currentUser.id;
+    const actorName = activeEmployee?.name ?? currentUser.name;
+    const saved: ApprovalEscalationPolicy = {
+      ...next,
+      autoApproveEnabled: false,
+      updatedAt: stamp,
+      updatedBy: actorName,
+    };
+    setEscalationPolicy(saved);
+    saveApprovalEscalationPolicy(saved);
+    const nextDataset = appendAdminAuditEvent(dataset, {
+      action: 'Approval Escalation Rules Updated',
+      detail: `Reminder after ${saved.reminderAfterHours}h, deadline ${saved.approvalDeadlineHours}h, fallback ${saved.escalateToRole}. Auto-approve locked off.`,
+      actorId,
+      actorName,
+      departmentId: activeEmployee?.departmentId,
+      timestamp: stamp,
+    });
+    persistDataset(nextDataset, 'Approval escalation rules saved.');
+  }
+
+  function handleRunEscalationCycle() {
+    if (!currentUser) return;
+    const stamp = formatNowStamp();
+    const actorId = activeEmployee?.id ?? currentUser.id;
+    const actorName = activeEmployee?.name ?? currentUser.name;
+    const res = runApprovalEscalationCycle(dataset, escalationPolicy, {
+      actorId,
+      actorName,
+      gmailConnected: false, // Gmail OAuth is paused until owner requests reconnection
+      whatsappEnabled: false, // Live WhatsApp Business API not yet connected in demo mode
+      timestamp: stamp,
+    });
+    persistDataset(
+      res.dataset,
+      `Checked ${res.evaluatedCount} pending approval(s): ${res.remindersSent} reminder(s), ${res.escalatedCount} escalation(s). Zero tasks auto-approved.`
+    );
   }
 
   function handleArchiveEmployee(employeeId: string, reason?: string): boolean {
@@ -3516,6 +3827,20 @@ export default function App() {
     }));
   }
 
+  function handleUpdateTemplateBody(
+    templateId: string,
+    patch: { bodyEn: string; bodyHi: string }
+  ): { ok: boolean; error?: string } {
+    const res = updateTemplateBody(channelState, templateId, patch);
+    if (!res.ok) {
+      return { ok: false, error: res.error };
+    }
+    setChannelState(res.nextState);
+    saveNotificationChannelState(res.nextState);
+    setFeedback({ type: 'success', message: 'Bilingual notification template saved.' });
+    return { ok: true };
+  }
+
   function handleUpdateConsent(employeeId: string, consent: WhatsAppConsentStatus) {
     updateChannelState((prev) => ({
       ...prev,
@@ -3538,6 +3863,118 @@ export default function App() {
         },
       },
     }));
+  }
+
+  function handleToggleDepartmentChannel(
+    departmentId: string,
+    channel: 'in_app' | 'gmail' | 'whatsapp',
+    enabled: boolean
+  ) {
+    updateChannelState((prev) => {
+      const existing = prev.departmentChannels[departmentId] ?? {
+        in_app: true,
+        gmail: true,
+        whatsapp: true,
+      };
+      return {
+        ...prev,
+        departmentChannels: {
+          ...prev.departmentChannels,
+          [departmentId]: {
+            ...existing,
+            [channel]: enabled,
+          },
+        },
+      };
+    });
+  }
+
+  function handleToggleEmployeeChannelPref(
+    employeeId: string,
+    channel: 'in_app' | 'gmail' | 'whatsapp',
+    enabled: boolean
+  ) {
+    updateChannelState((prev) => {
+      const existing = prev.employeeChannelPrefs[employeeId] ?? {
+        in_app: true,
+        gmail: true,
+        whatsapp: true,
+      };
+      return {
+        ...prev,
+        employeeChannelPrefs: {
+          ...prev.employeeChannelPrefs,
+          [employeeId]: {
+            ...existing,
+            [channel]: enabled,
+          },
+        },
+      };
+    });
+  }
+
+  function handleSendAnnouncement(params: {
+    departmentId: string;
+    message: string;
+    channels: ('in_app' | 'gmail' | 'whatsapp')[];
+  }) {
+    const stamp = formatNowStamp();
+    const recipients = dataset.employees.filter(
+      (e) => e.active && (params.departmentId === 'All' || e.departmentId === params.departmentId)
+    );
+    if (recipients.length === 0) {
+      setFeedback({ type: 'error', message: 'No active employees found for the selected department.' });
+      return;
+    }
+
+    const customKey = `ANN-${params.departmentId}-${params.message.slice(0, 32).replace(/\s+/g, '_')}`;
+    let nextChState = channelState;
+    let totalSent = 0;
+    let totalDup = 0;
+    const newInApp: NotificationRecord[] = [];
+
+    recipients.forEach((emp, idx) => {
+      const res = dispatchNotificationAcrossChannels(nextChState, {
+        eventType: 'Company announcement',
+        recipient: emp,
+        subjectOrTemplate: params.message,
+        channels: params.channels,
+        timestamp: stamp,
+        dedupeKey: customKey,
+      });
+      nextChState = res.nextState;
+      totalSent += res.succeededChannels.length;
+      totalDup += res.skippedDuplicates.length;
+      if (res.succeededChannels.includes('in_app')) {
+        newInApp.push({
+          id: `NTF-ANN-${Date.now()}-${idx}`,
+          userId: emp.id,
+          category: 'Company announcement',
+          message: params.message,
+          createdAt: stamp,
+          read: false,
+        });
+      }
+    });
+
+    setChannelState(nextChState);
+    saveNotificationChannelState(nextChState);
+
+    if (newInApp.length > 0) {
+      const nextDataset: DemoDataset = {
+        ...dataset,
+        notifications: [...newInApp, ...dataset.notifications],
+      };
+      persistDataset(
+        nextDataset,
+        `Announcement logged for ${recipients.length} employee(s) (${totalSent} channel event(s)${totalDup > 0 ? `, ${totalDup} duplicate(s) skipped` : ''}). (Demo / Not Sent)`
+      );
+    } else {
+      setFeedback({
+        type: totalDup > 0 && totalSent === 0 ? 'error' : 'success',
+        message: `Announcement processed for ${recipients.length} employee(s) (${totalSent} logged${totalDup > 0 ? `, ${totalDup} duplicate(s) skipped` : ''}). (Demo / Not Sent)`,
+      });
+    }
   }
 
   function handleSimulateSend(params: {
@@ -3571,6 +4008,9 @@ export default function App() {
     }
     if (result.blockedChannels.length > 0) {
       parts.push(`Blocked: ${result.blockedChannels.join(', ')}`);
+    }
+    if (result.skippedDuplicates.length > 0) {
+      parts.push(`Duplicate skipped: ${result.skippedDuplicates.join(', ')}`);
     }
     setFeedback({
       type: result.failedChannels.length > 0 && result.succeededChannels.length === 0 ? 'error' : 'success',
@@ -3909,14 +4349,19 @@ export default function App() {
     }
     const saved: SystemSettings = {
       ...input,
-      updatedAt: formatNowStamp(),
+      updatedAt: formatNowInTimeZone(input.timeZone ?? 'Asia/Kolkata'),
       updatedBy: activeEmployee?.name ?? currentUser.name,
     };
+    const changes = diffSystemSettings(systemSettings, saved);
     setSystemSettings(saved);
     saveSystemSettings(saved);
+    const diffSummary =
+      changes.length > 0
+        ? changes.map((c) => `${c.field}: "${c.before}" → "${c.after}"`).join('; ')
+        : 'No field values changed.';
     const nextDataset = appendAdminAuditEvent(dataset, {
       action: 'System Settings Updated',
-      detail: `Saved settings (due time ${saved.defaultTaskDueTime}, warning ${saved.dueSoonWarningDays}d, default ${saved.defaultTaskCategory}/${saved.defaultTaskPriority}).`,
+      detail: `Saved central settings (${diffSummary}).`,
       actorId: activeEmployee?.id ?? currentUser.id,
       actorName: activeEmployee?.name ?? currentUser.name,
       departmentId: activeEmployee?.departmentId,
@@ -3954,6 +4399,43 @@ export default function App() {
     if (supabaseEnabled) {
       void syncSystemSettingsToSupabase(defaults).then((res) => handleOrgSyncResult(res, msg));
     }
+  }
+
+  function handleUpdateMaintenance(input: {
+    enabled: boolean;
+    message: string;
+    endsAt?: string | null;
+  }) {
+    if (!currentUser) {
+      return;
+    }
+    const stamp = formatNowStamp();
+    const actorId = activeEmployee?.id ?? currentUser.id;
+    const actorName = activeEmployee?.name ?? currentUser.name;
+    const next = applyMaintenanceUpdate(
+      maintenanceState,
+      input,
+      { id: actorId, name: actorName },
+      stamp
+    );
+    setMaintenanceState(next);
+    saveMaintenanceState(next);
+    const nextDataset = appendAdminAuditEvent(dataset, {
+      action: next.enabled ? 'Maintenance Mode Enabled' : 'Maintenance Mode Disabled',
+      detail: next.enabled
+        ? `Enabled Maintenance Mode (expected end: ${next.endsAt ?? 'open'}). Message: "${next.message}".`
+        : 'Disabled Maintenance Mode. Normal employee access resumed.',
+      actorId,
+      actorName,
+      departmentId: activeEmployee?.departmentId,
+      timestamp: stamp,
+    });
+    persistDataset(
+      nextDataset,
+      next.enabled
+        ? 'Maintenance Mode enabled. Staff access is temporarily restricted; admins retain full access.'
+        : 'Maintenance Mode disabled. Normal employee access resumed.'
+    );
   }
 
   function handleBackupExported(filename: string) {
@@ -4147,6 +4629,41 @@ export default function App() {
     );
   }
 
+  const activeLoginCheck = isEmployeeLoginAllowed(activeEmployee);
+  if (!activeLoginCheck.allowed) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-sage-100 p-4">
+        <div className="w-full max-w-md rounded-2xl border border-status-danger/30 bg-white p-6 shadow-sm">
+          <p className="text-xs font-semibold uppercase tracking-wide text-status-danger">
+            Account Deactivated
+          </p>
+          <h1 className="mt-1 font-display text-xl font-semibold text-sage-900">
+            Access Restricted
+          </h1>
+          <p className="mt-2 text-sm text-sage-700">{activeLoginCheck.reason}</p>
+          <button
+            type="button"
+            onClick={handleSignOut}
+            className="mt-5 inline-flex h-9 items-center justify-center rounded-lg bg-brand-green px-4 text-xs font-semibold text-white hover:bg-dusad-green-800"
+          >
+            Return to Sign In
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (isMaintenanceBlockingRole(maintenanceState, currentUser.role)) {
+    return (
+      <MaintenanceModeScreen
+        state={maintenanceState}
+        userName={activeEmployee?.name ?? currentUser.name}
+        onRetry={() => setMaintenanceState(loadMaintenanceState())}
+        onSignOut={handleSignOut}
+      />
+    );
+  }
+
   const routeId = activeMatch.item.id;
   const isDashboardRoute = DASHBOARD_ROUTE_IDS.has(routeId);
   const isTaskListRoute = TASK_LIST_ROUTE_IDS.has(routeId);
@@ -4271,6 +4788,26 @@ export default function App() {
         handleNavigate('org-employees');
       }}
     >
+      {maintenanceState.enabled && (
+        <div
+          role="status"
+          data-testid="maintenance-admin-banner"
+          className="anim-banner-enter mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dusad-warm-500/45 bg-brand-orange-soft px-4 py-2.5 text-xs text-[#7A3B08]"
+        >
+          <span>
+            <strong className="font-semibold">Maintenance Mode is active.</strong> Ordinary staff
+            access is temporarily restricted; Director and Super Administrator access remains open.
+            {maintenanceState.endsAt ? ` Expected end: ${maintenanceState.endsAt}.` : ''}
+          </span>
+          <button
+            type="button"
+            onClick={() => handleNavigate('admin-settings')}
+            className="shrink-0 font-semibold underline underline-offset-2 hover:text-[#5C2B05]"
+          >
+            Manage in System Settings
+          </button>
+        </div>
+      )}
       {crossTabConflict && (
         <div
           role="alert"
@@ -4613,6 +5150,11 @@ export default function App() {
           onBulkDecision={handleBulkApprovalDecision}
           onRejectTask={handleRejectTask}
           onReopenRejectedTask={handleReopenRejectedTask}
+          escalationPolicy={escalationPolicy}
+          gmailConnected={false}
+          whatsappEnabled={false}
+          onSaveEscalationPolicy={handleSaveEscalationPolicy}
+          onRunEscalationCycle={handleRunEscalationCycle}
         />
       ) : PERFORMANCE_ROUTE_IDS.has(routeId as PerformanceRouteId) ? (
         <PerformanceView
@@ -4663,8 +5205,12 @@ export default function App() {
           onUpdateGmailConfig={handleUpdateGmailConfig}
           onUpdateWhatsAppConfig={handleUpdateWhatsAppConfig}
           onToggleTemplateStatus={handleToggleTemplateStatus}
+          onUpdateTemplateBody={handleUpdateTemplateBody}
           onUpdateConsent={handleUpdateConsent}
           onToggleEventChannel={handleToggleEventChannel}
+          onToggleDepartmentChannel={handleToggleDepartmentChannel}
+          onToggleEmployeeChannelPref={handleToggleEmployeeChannelPref}
+          onSendAnnouncement={handleSendAnnouncement}
           onSimulateSend={handleSimulateSend}
           onRetryDelivery={handleRetryDelivery}
           onRetryAllFailed={handleRetryAllFailed}
@@ -4729,6 +5275,13 @@ export default function App() {
           currentUser={currentUser}
           onNavigate={handleNavigate}
           onToggleEmployeeActive={handleToggleEmployeeActive}
+          todayIso={todayIso}
+          onProcessEmployeeExit={handleProcessEmployeeExit}
+          onReactivateEmployee={handleReactivateEmployee}
+          sessionRegistry={sessionRegistry}
+          currentSessionId={currentSessionIdRef.current}
+          onTerminateEmployeeSessions={handleTerminateEmployeeSessions}
+          onLogoutAllDevices={handleLogoutAllDevices}
           onEmployeeAccountCreated={(newEmp) => {
             setDataset((prev) => ({
               ...prev,
@@ -4767,10 +5320,18 @@ export default function App() {
         <AdminSettingsView
           settings={systemSettings}
           onNavigate={handleNavigate}
+          onOpenRoute={handleNavigate}
           onSaveSettings={handleSaveSystemSettings}
           onResetSettings={handleResetSystemSettings}
           userPrefs={userPrefs}
           onUpdateUserPrefs={handleUpdateUserPrefs}
+          currentRole={currentUser.role}
+          maintenanceState={maintenanceState}
+          pendingJobsCount={
+            channelState.deliveryHistory.filter((item) => item.status === 'pending').length
+          }
+          onUpdateMaintenance={handleUpdateMaintenance}
+          dataset={dataset}
         />
       ) : routeId === 'system-data' ? (
         <SystemDataStatusView

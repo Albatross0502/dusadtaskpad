@@ -25,6 +25,7 @@ export function DataTable({
               {headers.map((col) => (
                 <th
                   key={col.key}
+                  scope="col"
                   className={`whitespace-nowrap px-4 py-3 ${
                     col.align === 'right'
                       ? 'text-right'

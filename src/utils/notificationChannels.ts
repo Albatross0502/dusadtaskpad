@@ -24,11 +24,16 @@ export type ChannelHealthState = 'demo_ready' | 'simulated_failure';
 export type WhatsAppConsentStatus = 'opted_in' | 'pending' | 'opted_out';
 
 export type DeliveryStatus =
+  | 'pending'
+  | 'sent_accepted'
+  | 'delivered_confirmed'
+  | 'read_confirmed'
   | 'delivered_local'
   | 'demo_preview'
   | 'failed'
   | 'blocked_consent'
-  | 'skipped_disabled';
+  | 'skipped_disabled'
+  | 'skipped_duplicate';
 
 export interface GmailChannelConfig {
   enabled: boolean;
@@ -73,6 +78,7 @@ export interface NotificationDeliveryRecord {
   status: DeliveryStatus;
   attemptCount: number;
   errorDetail: string | null;
+  dedupeKey?: string;
   createdAt: string;
   lastAttemptAt: string;
 }
@@ -93,16 +99,17 @@ export interface EscalationRuleRecord {
   active: boolean;
 }
 
-export type EventChannelMatrix = Record<
-  NotificationEventType,
-  Record<NotificationChannel, boolean>
->;
+export type ChannelBooleanMap = Record<NotificationChannel, boolean>;
+
+export type EventChannelMatrix = Record<NotificationEventType, ChannelBooleanMap>;
 
 export interface NotificationChannelState {
   gmail: GmailChannelConfig;
   whatsapp: WhatsAppChannelConfig;
   inAppSimulatedHealth: ChannelHealthState;
   eventChannels: EventChannelMatrix;
+  departmentChannels: Record<string, ChannelBooleanMap>;
+  employeeChannelPrefs: Record<string, ChannelBooleanMap>;
   templates: WhatsAppTemplateRecord[];
   consents: Record<string, WhatsAppConsentStatus>;
   deliveryHistory: NotificationDeliveryRecord[];
@@ -181,6 +188,33 @@ export const DEFAULT_WHATSAPP_TEMPLATES: WhatsAppTemplateRecord[] = [
     bodyEn: 'Notice for {{1}}: task {{2}} ({{3}}) has been cancelled. Original due: {{4}}.',
     bodyHi: 'सूचना {{1}}: कार्य {{2}} ({{3}}) रद्द कर दिया गया है। पूर्व अंतिम तिथि: {{4}}।',
   },
+  {
+    id: 'WA-TPL-07',
+    name: 'task_approved_v1',
+    category: 'UTILITY',
+    eventType: 'Task approved',
+    status: 'approved_demo',
+    bodyEn: 'Good work {{1}}: task {{2}} ({{3}}) has been verified and approved. Ref date: {{4}}.',
+    bodyHi: 'अच्छा काम {{1}}: कार्य {{2}} ({{3}}) सत्यापित और स्वीकृत हो गया है। संदर्भ तिथि: {{4}}।',
+  },
+  {
+    id: 'WA-TPL-08',
+    name: 'task_closed_incomplete_v1',
+    category: 'UTILITY',
+    eventType: 'Task rejected',
+    status: 'approved_demo',
+    bodyEn: 'Notice for {{1}}: task {{2}} ({{3}}) was marked CLOSED BUT INCOMPLETE. Date: {{4}}.',
+    bodyHi: 'सूचना {{1}}: कार्य {{2}} ({{3}}) को CLOSED BUT INCOMPLETE के रूप में बंद किया गया है। तिथि: {{4}}।',
+  },
+  {
+    id: 'WA-TPL-09',
+    name: 'company_announcement_v1',
+    category: 'UTILITY',
+    eventType: 'Company announcement',
+    status: 'approved_demo',
+    bodyEn: 'DUSAD Announcement for {{1}}: {{3}} (Ref: {{2}}, Date: {{4}}). Please check DUSAD TASKPAD.',
+    bodyHi: 'DUSAD सूचना {{1}} के लिए: {{3}} (संदर्भ: {{2}}, तिथि: {{4}})। कृपया DUSAD TASKPAD देखें।',
+  },
 ];
 
 export function buildDefaultEventChannelMatrix(): EventChannelMatrix {
@@ -196,7 +230,11 @@ export function buildDefaultEventChannelMatrix(): EventChannelMatrix {
     matrix[meta.type] = {
       in_app: true,
       gmail: true,
-      whatsapp: isUrgent || meta.type === 'Task assigned' || meta.type === 'Task reassigned',
+      whatsapp:
+        isUrgent ||
+        meta.type === 'Task assigned' ||
+        meta.type === 'Task reassigned' ||
+        meta.type === 'Company announcement',
     };
   }
   return matrix;
@@ -339,6 +377,8 @@ export function getDefaultNotificationChannelState(
     },
     inAppSimulatedHealth: 'demo_ready',
     eventChannels: buildDefaultEventChannelMatrix(),
+    departmentChannels: {},
+    employeeChannelPrefs: {},
     templates: DEFAULT_WHATSAPP_TEMPLATES.map((tpl) => ({ ...tpl })),
     consents: buildDefaultConsents(employees),
     deliveryHistory: getDefaultDeliveryHistory(),
@@ -425,13 +465,54 @@ export function sanitizeNotificationChannelState(
     }
   }
 
+  if (obj.departmentChannels && typeof obj.departmentChannels === 'object' && !Array.isArray(obj.departmentChannels)) {
+    const nextDept: Record<string, ChannelBooleanMap> = {};
+    for (const [deptId, val] of Object.entries(obj.departmentChannels as Record<string, unknown>)) {
+      if (val && typeof val === 'object' && !Array.isArray(val)) {
+        const ch = val as Record<string, unknown>;
+        nextDept[deptId] = {
+          in_app: typeof ch.in_app === 'boolean' ? ch.in_app : true,
+          gmail: typeof ch.gmail === 'boolean' ? ch.gmail : true,
+          whatsapp: typeof ch.whatsapp === 'boolean' ? ch.whatsapp : true,
+        };
+      }
+    }
+    defaults.departmentChannels = nextDept;
+  }
+
+  if (obj.employeeChannelPrefs && typeof obj.employeeChannelPrefs === 'object' && !Array.isArray(obj.employeeChannelPrefs)) {
+    const nextEmp: Record<string, ChannelBooleanMap> = {};
+    for (const [empId, val] of Object.entries(obj.employeeChannelPrefs as Record<string, unknown>)) {
+      if (val && typeof val === 'object' && !Array.isArray(val)) {
+        const ch = val as Record<string, unknown>;
+        nextEmp[empId] = {
+          in_app: typeof ch.in_app === 'boolean' ? ch.in_app : true,
+          gmail: typeof ch.gmail === 'boolean' ? ch.gmail : true,
+          whatsapp: typeof ch.whatsapp === 'boolean' ? ch.whatsapp : true,
+        };
+      }
+    }
+    defaults.employeeChannelPrefs = nextEmp;
+  }
+
   if (Array.isArray(obj.templates) && obj.templates.length > 0) {
-    defaults.templates = obj.templates
+    const existingIds = new Set<string>();
+    const loaded = obj.templates
       .filter((t): t is WhatsAppTemplateRecord => Boolean(t && typeof t === 'object' && 'id' in t))
-      .map((t) => ({
-        ...t,
-        status: t.status === 'paused' ? 'paused' : 'approved_demo',
-      }));
+      .map((t) => {
+        existingIds.add(t.id);
+        return {
+          ...t,
+          status: (t.status === 'paused' ? 'paused' : 'approved_demo') as 'approved_demo' | 'paused',
+        };
+      });
+    // Backfill newly introduced Phase 13A default templates without overwriting saved edits
+    for (const def of DEFAULT_WHATSAPP_TEMPLATES) {
+      if (!existingIds.has(def.id)) {
+        loaded.push({ ...def });
+      }
+    }
+    defaults.templates = loaded;
   }
 
   if (obj.consents && typeof obj.consents === 'object' && !Array.isArray(obj.consents)) {
@@ -555,6 +636,8 @@ export interface DispatchParams {
   subjectOrTemplate?: string;
   channels: NotificationChannel[];
   timestamp: string;
+  dedupeKey?: string;
+  allowDuplicate?: boolean;
 }
 
 export interface DispatchResult {
@@ -563,6 +646,20 @@ export interface DispatchResult {
   succeededChannels: NotificationChannel[];
   failedChannels: NotificationChannel[];
   blockedChannels: NotificationChannel[];
+  skippedDuplicates: NotificationChannel[];
+}
+
+export function buildDeliveryDedupeKey(params: {
+  channel: NotificationChannel;
+  eventType: NotificationEventType;
+  recipientId: string;
+  taskId?: string;
+  timestamp: string;
+  customKey?: string;
+}): string {
+  const day = params.timestamp.slice(0, 10) || 'today';
+  const scope = params.customKey?.trim() || params.taskId || 'general';
+  return `${params.channel}|${params.eventType}|${scope}|${params.recipientId}|${day}`;
 }
 
 /**
@@ -579,16 +676,73 @@ export function dispatchNotificationAcrossChannels(
   const succeededChannels: NotificationChannel[] = [];
   const failedChannels: NotificationChannel[] = [];
   const blockedChannels: NotificationChannel[] = [];
+  const skippedDuplicates: NotificationChannel[] = [];
   let nextGmailError = state.gmail.lastError;
   let nextWaError = state.whatsapp.lastError;
 
   const uniqueChannels = Array.from(new Set(params.channels));
+  const deptId = params.task?.departmentId ?? params.recipient.departmentId;
+  const deptRule = deptId ? state.departmentChannels[deptId] : undefined;
+  const empPref = state.employeeChannelPrefs[params.recipient.id];
 
   uniqueChannels.forEach((channel, idx) => {
     const id = `DLV-${stamp}-${idx + 1}`;
     const eventEnabled = state.eventChannels[params.eventType]?.[channel] ?? true;
+    const deptEnabled = deptRule?.[channel] ?? true;
+    const empEnabled = empPref?.[channel] ?? true;
+    const dedupeKey = buildDeliveryDedupeKey({
+      channel,
+      eventType: params.eventType,
+      recipientId: params.recipient.id,
+      taskId: params.task?.id,
+      timestamp: params.timestamp,
+      customKey: params.dedupeKey,
+    });
+
+    // Duplicate prevention: skip if an identical delivery already succeeded/logged today
+    if (!params.allowDuplicate) {
+      const existingDup = state.deliveryHistory.some(
+        (d) =>
+          d.dedupeKey === dedupeKey &&
+          (d.status === 'delivered_local' || d.status === 'demo_preview')
+      );
+      if (existingDup) {
+        skippedDuplicates.push(channel);
+        entries.push({
+          id,
+          channel,
+          eventType: params.eventType,
+          taskId: params.task?.id,
+          recipientId: params.recipient.id,
+          recipientName: params.recipient.name,
+          recipientTarget:
+            channel === 'in_app'
+              ? 'In-App Inbox'
+              : channel === 'gmail'
+                ? params.recipient.email
+                : params.recipient.phone || 'Missing mobile',
+          subjectOrTemplate: params.subjectOrTemplate ?? params.eventType,
+          status: 'skipped_duplicate',
+          attemptCount: 1,
+          errorDetail: 'Duplicate prevented — matching notification already logged for today.',
+          dedupeKey,
+          createdAt: params.timestamp,
+          lastAttemptAt: params.timestamp,
+        });
+        return;
+      }
+    }
+
+    const disabledReason = !eventEnabled
+      ? `${channel.replace('_', '-')} disabled for this event in Channel Preferences.`
+      : !deptEnabled
+        ? `${channel.replace('_', '-')} disabled for department "${deptId}".`
+        : !empEnabled
+          ? `${channel.replace('_', '-')} opted out in employee notification preferences.`
+          : null;
 
     if (channel === 'in_app') {
+      const allowed = eventEnabled && deptEnabled && empEnabled;
       const entry: NotificationDeliveryRecord = {
         id,
         channel: 'in_app',
@@ -598,9 +752,10 @@ export function dispatchNotificationAcrossChannels(
         recipientName: params.recipient.name,
         recipientTarget: 'In-App Inbox',
         subjectOrTemplate: params.subjectOrTemplate ?? params.eventType,
-        status: eventEnabled ? 'delivered_local' : 'skipped_disabled',
+        status: allowed ? 'delivered_local' : 'skipped_disabled',
         attemptCount: 1,
-        errorDetail: eventEnabled ? null : 'Disabled for this event in Channel Preferences.',
+        errorDetail: allowed ? null : disabledReason,
+        dedupeKey,
         createdAt: params.timestamp,
         lastAttemptAt: params.timestamp,
       };
@@ -612,7 +767,7 @@ export function dispatchNotificationAcrossChannels(
     }
 
     if (channel === 'gmail') {
-      if (!state.gmail.enabled || !eventEnabled) {
+      if (!state.gmail.enabled || disabledReason) {
         entries.push({
           id,
           channel: 'gmail',
@@ -627,8 +782,9 @@ export function dispatchNotificationAcrossChannels(
           status: 'skipped_disabled',
           attemptCount: 1,
           errorDetail: !state.gmail.enabled
-            ? 'Gmail channel is paused in settings.'
-            : 'Gmail disabled for this event in Channel Preferences.',
+            ? 'Gmail channel is paused awaiting account switch.'
+            : disabledReason,
+          dedupeKey,
           createdAt: params.timestamp,
           lastAttemptAt: params.timestamp,
         });
@@ -653,6 +809,7 @@ export function dispatchNotificationAcrossChannels(
           status: 'failed',
           attemptCount: 1,
           errorDetail: err,
+          dedupeKey,
           createdAt: params.timestamp,
           lastAttemptAt: params.timestamp,
         });
@@ -674,6 +831,7 @@ export function dispatchNotificationAcrossChannels(
         status: 'demo_preview',
         attemptCount: 1,
         errorDetail: null,
+        dedupeKey,
         createdAt: params.timestamp,
         lastAttemptAt: params.timestamp,
       });
@@ -686,7 +844,7 @@ export function dispatchNotificationAcrossChannels(
       state.templates.find((tpl) => tpl.eventType === params.eventType)?.name ??
       'task_assigned_v1';
 
-    if (!state.whatsapp.enabled || !eventEnabled) {
+    if (!state.whatsapp.enabled || disabledReason) {
       entries.push({
         id,
         channel: 'whatsapp',
@@ -700,7 +858,8 @@ export function dispatchNotificationAcrossChannels(
         attemptCount: 1,
         errorDetail: !state.whatsapp.enabled
           ? 'WhatsApp channel is paused in settings.'
-          : 'WhatsApp disabled for this event in Channel Preferences.',
+          : disabledReason,
+        dedupeKey,
         createdAt: params.timestamp,
         lastAttemptAt: params.timestamp,
       });
@@ -722,6 +881,7 @@ export function dispatchNotificationAcrossChannels(
         status: 'blocked_consent',
         attemptCount: 1,
         errorDetail: err,
+        dedupeKey,
         createdAt: params.timestamp,
         lastAttemptAt: params.timestamp,
       });
@@ -744,6 +904,7 @@ export function dispatchNotificationAcrossChannels(
         status: 'blocked_consent',
         attemptCount: 1,
         errorDetail: err,
+        dedupeKey,
         createdAt: params.timestamp,
         lastAttemptAt: params.timestamp,
       });
@@ -767,6 +928,7 @@ export function dispatchNotificationAcrossChannels(
         status: 'failed',
         attemptCount: 1,
         errorDetail: err,
+        dedupeKey,
         createdAt: params.timestamp,
         lastAttemptAt: params.timestamp,
       });
@@ -787,6 +949,7 @@ export function dispatchNotificationAcrossChannels(
       status: 'demo_preview',
       attemptCount: 1,
       errorDetail: null,
+      dedupeKey,
       createdAt: params.timestamp,
       lastAttemptAt: params.timestamp,
     });
@@ -805,6 +968,7 @@ export function dispatchNotificationAcrossChannels(
     succeededChannels,
     failedChannels,
     blockedChannels,
+    skippedDuplicates,
   };
 }
 
@@ -892,4 +1056,125 @@ export function retryAllFailedDeliveries(
 
 export function canManageEscalations(role: UserRole): boolean {
   return role === 'director' || role === 'super_admin' || role === 'department_manager';
+}
+
+export function canManageNotificationRetries(role: UserRole): boolean {
+  return role === 'director' || role === 'super_admin' || role === 'department_manager';
+}
+
+export function canToggleNotificationChannels(role: UserRole): boolean {
+  return role === 'director' || role === 'super_admin';
+}
+
+export interface ChannelDeliveryBreakdown {
+  pending: number;
+  sentOrPreview: number;
+  deliveredConfirmed: number;
+  readConfirmed: number;
+  failed: number;
+  blockedConsent: number;
+  skippedDuplicate: number;
+  skippedDisabled: number;
+}
+
+/**
+ * Summarizes Gmail and WhatsApp delivery outcomes honestly:
+ *  - `deliveredConfirmed` only counts provider-confirmed `delivered_confirmed` / `read_confirmed`.
+ *  - `sent_accepted` and `demo_preview` are NEVER counted as delivered or read.
+ */
+export function summarizeChannelDeliveryMetrics(
+  history: NotificationDeliveryRecord[]
+): Record<'gmail' | 'whatsapp', ChannelDeliveryBreakdown> {
+  const empty = (): ChannelDeliveryBreakdown => ({
+    pending: 0,
+    sentOrPreview: 0,
+    deliveredConfirmed: 0,
+    readConfirmed: 0,
+    failed: 0,
+    blockedConsent: 0,
+    skippedDuplicate: 0,
+    skippedDisabled: 0,
+  });
+
+  const result: Record<'gmail' | 'whatsapp', ChannelDeliveryBreakdown> = {
+    gmail: empty(),
+    whatsapp: empty(),
+  };
+
+  for (const item of history) {
+    if (item.channel !== 'gmail' && item.channel !== 'whatsapp') continue;
+    const bucket = result[item.channel];
+    switch (item.status) {
+      case 'pending':
+        bucket.pending += 1;
+        break;
+      case 'sent_accepted':
+      case 'demo_preview':
+        bucket.sentOrPreview += 1;
+        break;
+      case 'delivered_confirmed':
+        bucket.deliveredConfirmed += 1;
+        break;
+      case 'read_confirmed':
+        bucket.deliveredConfirmed += 1;
+        bucket.readConfirmed += 1;
+        break;
+      case 'failed':
+        bucket.failed += 1;
+        break;
+      case 'blocked_consent':
+        bucket.blockedConsent += 1;
+        break;
+      case 'skipped_duplicate':
+        bucket.skippedDuplicate += 1;
+        break;
+      case 'skipped_disabled':
+        bucket.skippedDisabled += 1;
+        break;
+      default:
+        break;
+    }
+  }
+
+  return result;
+}
+
+export function canEditNotificationTemplates(role: UserRole): boolean {
+  return role === 'director' || role === 'super_admin';
+}
+
+export function canManageDepartmentChannels(role: UserRole): boolean {
+  return role === 'director' || role === 'super_admin' || role === 'department_manager';
+}
+
+export function canSendCompanyAnnouncement(role: UserRole): boolean {
+  return role === 'director' || role === 'super_admin' || role === 'department_manager';
+}
+
+export function updateTemplateBody(
+  state: NotificationChannelState,
+  templateId: string,
+  patch: { bodyEn: string; bodyHi: string }
+): { ok: boolean; error?: string; nextState: NotificationChannelState } {
+  const en = patch.bodyEn.trim();
+  const hi = patch.bodyHi.trim();
+  if (!en || !hi) {
+    return { ok: false, error: 'Both English and Hindi template texts are required.', nextState: state };
+  }
+  if (en.length > 1024 || hi.length > 1024) {
+    return { ok: false, error: 'Template text cannot exceed 1024 characters.', nextState: state };
+  }
+  const found = state.templates.some((tpl) => tpl.id === templateId);
+  if (!found) {
+    return { ok: false, error: 'Template not found.', nextState: state };
+  }
+  return {
+    ok: true,
+    nextState: {
+      ...state,
+      templates: state.templates.map((tpl) =>
+        tpl.id === templateId ? { ...tpl, bodyEn: en, bodyHi: hi } : tpl
+      ),
+    },
+  };
 }

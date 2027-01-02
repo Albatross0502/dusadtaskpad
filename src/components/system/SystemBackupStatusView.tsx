@@ -134,23 +134,9 @@ export function SystemBackupStatusView({
       <div className="flex items-start gap-2.5 rounded-lg border border-dusad-warm-200 bg-brand-orange-soft/75 px-3.5 py-2.5 text-xs text-[#7A3B08]">
         <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-dusad-warm-700" aria-hidden="true" />
         <p>
-          {supabaseEnabled ? (
-            <>
-              <span className="font-semibold">Live Supabase connected:</span> Manual JSON exports
-              still work as downloadable snapshots of your current view, but automated PostgreSQL
-              backups and point-in-time recovery (PITR) must be configured in your{' '}
-              <span className="font-semibold">Supabase Dashboard</span>. Local JSON restore is
-              disabled to protect live records.
-            </>
-          ) : (
-            <>
-              <span className="font-semibold">No automated server backups exist:</span> Because
-              DUSAD TASKPAD runs strictly inside the browser with no backend server, scheduled cloud
-              backups, point-in-time recovery, and off-device sync are{' '}
-              <span className="font-semibold">not</span> active. Always download a manual JSON
-              snapshot before clearing browser data.
-            </>
-          )}
+          <span className="font-semibold">Backup &amp; Recovery Notice:</span> Manual JSON
+          snapshots work anytime from this screen. Scheduled cloud Firestore backups activate on
+          the Firebase Blaze plan in project <span className="font-semibold">inlaid-summit-g61wv</span>.
         </p>
       </div>
 
@@ -162,10 +148,10 @@ export function SystemBackupStatusView({
           <span aria-hidden="true" className="absolute inset-x-0 top-0 h-[3px] bg-dusad-warm-500" />
           <p className="text-xs text-sage-700">Automated Backups</p>
           <p className="mt-1 font-display text-lg font-semibold text-sage-900">
-            {supabaseEnabled ? 'Manage in Supabase' : 'Disabled'}
+            Firebase Blaze
           </p>
           <p className="mt-1 text-[11px] text-sage-700">
-            {supabaseEnabled ? 'Enable daily backups / PITR in dashboard' : 'Frontend demo mode only'}
+            Manual JSON snapshots active now
           </p>
         </Surface>
 
@@ -378,47 +364,29 @@ export function SystemBackupStatusView({
             <thead>
               <tr className="border-b border-sage-500/70 bg-sage-100/90 text-[11px] font-semibold uppercase tracking-wide text-sage-800">
                 <th className="px-5 py-2.5">Capability</th>
-                <th className="px-4 py-2.5">
-                  {supabaseEnabled ? 'Current Live Setup' : 'Current Browser Demo'}
-                </th>
+                <th className="px-4 py-2.5">Current Setup</th>
                 <th className="px-5 py-2.5">Live Production Requirement</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-sage-500/45 text-sage-800">
               <tr className="transition-colors hover:bg-sage-100/60">
                 <td className="px-5 py-3 font-semibold text-sage-900">Automated Backups</td>
-                <td className="px-4 py-3">
-                  {supabaseEnabled
-                    ? 'Configure daily backups / PITR in Supabase Dashboard'
-                    : 'Not available (manual JSON download only)'}
-                </td>
+                <td className="px-4 py-3">Manual JSON download (Firebase Blaze ready)</td>
                 <td className="px-5 py-3">Scheduled encrypted server snapshots &amp; retention</td>
               </tr>
               <tr className="transition-colors hover:bg-sage-100/60">
                 <td className="px-5 py-3 font-semibold text-sage-900">File Attachment Safety</td>
-                <td className="px-4 py-3">
-                  {supabaseEnabled
-                    ? 'Private Supabase Storage bucket + local fallback metadata'
-                    : 'Browser IndexedDB (excluded from JSON backups)'}
-                </td>
+                <td className="px-4 py-3">Browser IndexedDB &amp; Google Drive integration</td>
                 <td className="px-5 py-3">Versioned cloud object storage with access rules</td>
               </tr>
               <tr className="transition-colors hover:bg-sage-100/60">
                 <td className="px-5 py-3 font-semibold text-sage-900">Multi-Device Sync</td>
-                <td className="px-4 py-3">
-                  {supabaseEnabled
-                    ? 'Active via Supabase PostgreSQL + RLS'
-                    : 'None — isolated per browser profile'}
-                </td>
-                <td className="px-5 py-3">Central API &amp; relational/document database</td>
+                <td className="px-4 py-3">Firebase Firestore ready (inlaid-summit-g61wv)</td>
+                <td className="px-5 py-3">Central API &amp; document database</td>
               </tr>
               <tr className="transition-colors hover:bg-sage-100/60">
                 <td className="px-5 py-3 font-semibold text-sage-900">Authentication &amp; Audit</td>
-                <td className="px-4 py-3">
-                  {supabaseEnabled
-                    ? 'Verified via Supabase Auth (RLS active; demo switcher disabled)'
-                    : 'Local sign-in mode (disabled when Supabase is connected)'}
-                </td>
+                <td className="px-4 py-3">Firebase Gmail Sign-In for Super Admin</td>
                 <td className="px-5 py-3">Server-verified auth, RBAC, and immutable audit trail</td>
               </tr>
             </tbody>
@@ -428,30 +396,22 @@ export function SystemBackupStatusView({
           {[
             {
               title: 'Automated Backups',
-              demo: supabaseEnabled
-                ? 'Configure daily backups / PITR in Supabase Dashboard'
-                : 'Not available (manual JSON download only)',
+              demo: 'Manual JSON download (Firebase Blaze ready)',
               prod: 'Scheduled encrypted server snapshots & retention',
             },
             {
               title: 'File Attachment Safety',
-              demo: supabaseEnabled
-                ? 'Private Supabase Storage bucket + local fallback metadata'
-                : 'Browser IndexedDB (excluded from JSON backups)',
+              demo: 'Browser IndexedDB & Google Drive integration',
               prod: 'Versioned cloud object storage with access rules',
             },
             {
               title: 'Multi-Device Sync',
-              demo: supabaseEnabled
-                ? 'Active via Supabase PostgreSQL + RLS'
-                : 'None — isolated per browser profile',
-              prod: 'Central API & relational/document database',
+              demo: 'Firebase Firestore ready (inlaid-summit-g61wv)',
+              prod: 'Central API & document database',
             },
             {
               title: 'Authentication & Audit',
-              demo: supabaseEnabled
-                ? 'Verified via Supabase Auth (RLS active; demo switcher disabled)'
-                : 'Local sign-in mode (disabled when Supabase is connected)',
+              demo: 'Firebase Gmail Sign-In for Super Admin',
               prod: 'Server-verified auth, RBAC, and immutable audit trail',
             },
           ].map((row) => (

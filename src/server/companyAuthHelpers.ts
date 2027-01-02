@@ -274,6 +274,33 @@ export function checkAdminActorAllowed(params: {
   return { allowed: true, status: 200 };
 }
 
+/**
+ * Enforces privilege separation between Super Admin and Director / lower roles.
+ * Only a `super_admin` may create, reset passwords for, lock, or deactivate
+ * `super_admin` or `director` accounts.
+ */
+export function canManageTargetRole(
+  actorRole: UserRole,
+  targetRole: UserRole
+): { allowed: boolean; message?: string } {
+  if (actorRole === 'super_admin') {
+    return { allowed: true };
+  }
+  if (targetRole === 'super_admin' || targetRole === 'director') {
+    return {
+      allowed: false,
+      message: 'Only a Super Admin can create or modify Super Admin or Director accounts.',
+    };
+  }
+  if (actorRole !== 'director') {
+    return {
+      allowed: false,
+      message: 'Only authorised administrators may manage employee accounts.',
+    };
+  }
+  return { allowed: true };
+}
+
 export function sanitizeReasonText(raw: unknown, maxLength = 240): string | null {
   if (typeof raw !== 'string') return null;
   const cleaned = raw.trim().replace(/\s+/g, ' ');

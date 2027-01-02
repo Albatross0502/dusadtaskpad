@@ -157,6 +157,31 @@ export function getDriveContentDisposition(fileName: string, asDownload: boolean
   return `${mode}; filename="${safeName}"`;
 }
 
+const SAFE_INLINE_MIME_TYPES: ReadonlySet<string> = new Set([
+  'application/pdf',
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+]);
+
+/**
+ * Computes safe response headers for proxied file downloads so legacy or
+ * unexpected MIME types (such as HTML/SVG) can never render inline on our origin.
+ */
+export function resolveSafeDownloadHeaders(
+  rawMimeType: string | null | undefined,
+  fileName: string,
+  requestedDownload: boolean
+): { contentType: string; contentDisposition: string } {
+  const normalized = String(rawMimeType ?? '').trim().toLowerCase().split(';')[0] ?? '';
+  const isAllowed = ALLOWED_DRIVE_MIME_TYPES.includes(normalized);
+  const canInline = !requestedDownload && SAFE_INLINE_MIME_TYPES.has(normalized);
+  return {
+    contentType: isAllowed ? normalized : 'application/octet-stream',
+    contentDisposition: getDriveContentDisposition(fileName, !canInline),
+  };
+}
+
 export interface DriveUploadValidationResult {
   valid: boolean;
   mimeType: string;

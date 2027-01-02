@@ -133,6 +133,8 @@ export interface SessionRecord {
 export interface DepartmentRecord {
   id: string;
   name: string;
+  /** Optional branch ID for future multi-branch expansion (defaults to HQ branch). */
+  branchId?: string;
   subDepartments: string[];
   subDepartmentRecords?: SubDepartmentRecord[];
   active: boolean;
@@ -156,6 +158,8 @@ export interface EmployeeRecord {
   phone: string;
   departmentId: string;
   subDepartment?: string;
+  /** Optional branch ID for future multi-branch expansion (defaults to HQ branch). */
+  branchId?: string;
   designation: string;
   role: UserRole;
   managerId: string | null;
@@ -179,6 +183,17 @@ export interface EmployeeRecord {
   archiveReason?: string;
   restoredAt?: string;
   restoredByName?: string;
+  exitDate?: string;
+  exitReason?: string;
+  deactivatedAt?: string;
+  deactivatedByName?: string;
+  reportingHistory?: {
+    managerId: string | null;
+    teamLeaderId: string | null;
+    departmentId: string;
+    recordedAt: string;
+    note: string;
+  }[];
   linkedDemoUserId?: string;
   sourceRef?: string;
   sourceRowNumber?: number;
@@ -254,6 +269,8 @@ export interface TaskRecord {
   instructions: string;
   departmentId: string;
   subDepartment?: string;
+  /** Optional branch ID for future multi-branch expansion (defaults to HQ branch). */
+  branchId?: string;
   category: TaskCategory;
   taskType?: string;
   priority: TaskPriority;
@@ -380,15 +397,35 @@ export interface TaskCommentRecord {
   attachmentRefs?: TaskCommentAttachmentRef[];
 }
 
+export type ActivitySource = 'website' | 'integration' | 'migration' | 'system';
+
+export type ActivityAffectedRecordType =
+  | 'employee'
+  | 'account'
+  | 'task'
+  | 'approval'
+  | 'department'
+  | 'permission'
+  | 'document'
+  | 'notification'
+  | 'setting'
+  | 'system';
+
 export interface ActivityLogRecord {
   id: string;
   taskId?: string;
   actorId: string;
   actorName: string;
+  actorEmployeeCode?: string;
   departmentId?: string;
   action: string;
   detail: string;
   timestamp: string;
+  affectedRecordId?: string;
+  affectedRecordType?: ActivityAffectedRecordType;
+  previousValue?: string;
+  updatedValue?: string;
+  source?: ActivitySource;
 }
 
 export interface NotificationRecord {

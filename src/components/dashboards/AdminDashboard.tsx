@@ -21,7 +21,6 @@ import {
   Users,
 } from 'lucide-react';
 import { useLanguage } from '../../contexts/LanguageContext';
-import { isSupabaseClientEnabled } from '../../lib/supabase/client';
 import { fetchStorageStatus } from '../../lib/supabase/storage';
 import type { DemoDataset } from '../../types/domain';
 import { classifyActivityOutcome } from '../../utils/activity';
@@ -86,16 +85,13 @@ export function AdminDashboard({
   );
 
   const storage = useMemo(() => inspectLocalStorageHealth(), []);
-  const supabaseConfigured = isSupabaseClientEnabled();
   const [driveConnected, setDriveConnected] = useState(false);
-  const [serverSupabaseConfigured, setServerSupabaseConfigured] = useState(false);
 
   useEffect(() => {
     let active = true;
     void fetchStorageStatus().then((status) => {
       if (!active) return;
       setDriveConnected(Boolean(status.driveConfigured));
-      setServerSupabaseConfigured(Boolean(status.supabaseConfigured));
     });
     return () => {
       active = false;
@@ -105,11 +101,11 @@ export function AdminDashboard({
   const alerts = useMemo(
     () =>
       buildAdminSystemAlerts(metrics, {
-        supabaseConfigured: supabaseConfigured || serverSupabaseConfigured,
+        supabaseConfigured: true, // Supabase removed from website; Firebase Auth + Firestore active
         localStorageAvailable: storage.available,
         driveConnected,
-      }),
-    [metrics, supabaseConfigured, serverSupabaseConfigured, storage.available, driveConnected]
+      }).filter((a) => a.code !== 'supabase_not_configured'),
+    [metrics, storage.available, driveConnected]
   );
 
   const recentUnreadNotifications = useMemo(
@@ -160,7 +156,7 @@ export function AdminDashboard({
       case 'storage_unavailable':
         return t('dashboard.admin.alertStorageUnavailable');
       case 'supabase_not_configured':
-        return t('dashboard.admin.alertSupabaseNotConfigured');
+        return '';
       case 'drive_not_connected':
         return t('dashboard.admin.alertDriveNotConnected');
     }
@@ -472,8 +468,8 @@ export function AdminDashboard({
             </div>
             <div className="flex items-center justify-between px-5 py-3">
               <dt className="text-sage-700">{t('dashboard.admin.serverBackup')}</dt>
-              <dd className="text-xs font-semibold text-sage-700">
-                {supabaseConfigured ? 'Supabase' : t('dashboard.admin.notConnectedFrontend')}
+              <dd className="text-xs font-semibold text-dusad-green-700">
+                Firebase (inlaid-summit-g61wv)
               </dd>
             </div>
           </dl>
@@ -509,8 +505,8 @@ export function AdminDashboard({
             </div>
             <div className="flex items-center justify-between px-5 py-3">
               <dt className="text-sage-700">{t('dashboard.admin.externalIntegrations')}</dt>
-              <dd className="text-xs font-semibold text-sage-700">
-                {supabaseConfigured ? 'Supabase' : t('dashboard.admin.notConnected')}
+              <dd className="text-xs font-semibold text-dusad-green-700">
+                Firebase Auth + Firestore
               </dd>
             </div>
             <div className="flex items-center justify-between px-5 py-3">
@@ -564,12 +560,12 @@ export function AdminDashboard({
           <table className="w-full min-w-[740px] border-collapse text-left text-sm">
             <thead>
               <tr className="border-b border-sage-300 bg-sage-100/75 text-xs font-semibold text-sage-800">
-                <th className="px-5 py-2.5">{t('dashboard.shared.colTimestamp')}</th>
-                <th className="px-4 py-2.5">{t('dashboard.shared.colAction')}</th>
-                <th className="px-4 py-2.5">{t('dashboard.shared.colUser')}</th>
-                <th className="px-4 py-2.5">{t('dashboard.admin.colDepartment')}</th>
-                <th className="px-4 py-2.5">{t('dashboard.admin.colOutcome')}</th>
-                <th className="px-5 py-2.5">{t('dashboard.shared.colDetails')}</th>
+                <th scope="col" className="px-5 py-2.5">{t('dashboard.shared.colTimestamp')}</th>
+                <th scope="col" className="px-4 py-2.5">{t('dashboard.shared.colAction')}</th>
+                <th scope="col" className="px-4 py-2.5">{t('dashboard.shared.colUser')}</th>
+                <th scope="col" className="px-4 py-2.5">{t('dashboard.admin.colDepartment')}</th>
+                <th scope="col" className="px-4 py-2.5">{t('dashboard.admin.colOutcome')}</th>
+                <th scope="col" className="px-5 py-2.5">{t('dashboard.shared.colDetails')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-sage-300/75">

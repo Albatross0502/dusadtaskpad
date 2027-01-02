@@ -1,3 +1,10 @@
+# Baseline security headers for Cloudflare Pages / Workers
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+
 # Cloudflare Pages headers for reliable PWA manifest, service worker, and icon pickup
 /manifest.webmanifest
   Content-Type: application/manifest+json; charset=utf-8

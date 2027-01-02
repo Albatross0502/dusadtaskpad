@@ -114,3 +114,76 @@ test('generates escaped RFC-4180 CSVs for audit logs and user activity summaries
   assert.equal(userLines.length, summaries.length + 1);
   assert.ok(userLines[0].startsWith('Employee Code,User,Role,Department,Total Events'));
 });
+
+test('Phase 21: redacts secrets, creates immutable entries, classifies all admin events, and filters by source', async () => {
+  const { createSafeActivityEntry, redactSensitiveAuditText, sanitizeAuditValue } = await import(
+    './activity'
+  );
+
+  // Secret/password redaction in text and structured objects
+  assert.equal(
+    redactSensitiveAuditText('Reset completed password=MySecret123 token: abc999 api_key=xyz'),
+    'Reset completed password=[REDACTED] token=[REDACTED] api_key=[REDACTED]'
+  );
+  assert.equal(
+    sanitizeAuditValue({ role: 'employee', passwordHash: 'hash123', token: 'tok' }),
+    '{"role":"employee","passwordHash":"[REDACTED]","token":"[REDACTED]"}'
+  );
+
+  // Expanded classification across Phase 21 admin events
+  assert.equal(classifyActivityCategory('Password Reset Issued'), 'System');
+  assert.equal(classifyAuditSeverity('Password Reset Issued'), 'Sensitive');
+  assert.equal(classifyActivityCategory('Employee Deactivated'), 'Organisation');
+  assert.equal(classifyAuditSeverity('Employee Deactivated'), 'Sensitive');
+  assert.equal(classifyActivityCategory('Notification Config Updated'), 'Collaboration');
+  assert.equal(classifyAuditSeverity('Notification Config Updated'), 'Sensitive');
+  assert.equal(classifyAuditSeverity('Task Reassigned'), 'Standard');
+  assert.equal(classifyActivityCategory('Gmail Sync Triggered'), 'Collaboration');
+
+  // Immutable safe entry creation
+  const entry = createSafeActivityEntry({
+    id: 'ACT-901',
+    actorId: 'emp-001',
+    actorName: 'Hardik Gautam',
+    actorEmployeeCode: 'EMP-001',
+    departmentId: 'dept-admin',
+    action: 'Password Reset Issued',
+    detail: 'Issued reset link with token=secretToken42',
+    timestamp: '2027-01-02 10:15',
+    affectedRecordId: 'EMP-042',
+    affectedRecordType: 'account',
+    previousValue: { active: true, password: 'oldPassword' },
+    updatedValue: { active: true, resetRequired: true },
+    source: 'integration',
+  });
+  assert.equal(Object.isFrozen(entry), true);
+  assert.equal(entry.source, 'integration');
+  assert.equal(entry.affectedRecordId, 'EMP-042');
+  assert.ok(!entry.detail.includes('secretToken42'));
+  assert.ok(!entry.previousValue?.includes('oldPassword'));
+
+  // Filtering by source and affectedRecordId search + CSV columns
+  const dataset = createDemoDataset(new Date('2026-12-21T09:00:00Z'));
+  const combined = [...dataset.activities, entry];
+  const integrationOnly = filterActivityLogs(combined, dataset, {
+    ...getDefaultActivityFilters(),
+    source: 'integration',
+  });
+  assert.equal(integrationOnly.length, 1);
+  assert.equal(integrationOnly[0].id, 'ACT-901');
+
+  const byAffected = filterActivityLogs(combined, dataset, {
+    ...getDefaultActivityFilters(),
+    query: 'EMP-042',
+  });
+  assert.equal(byAffected.length, 1);
+
+  const csv = buildAuditLogCsv(dataset, integrationOnly);
+  const lines = csv.split('\r\n');
+  assert.ok(lines[0].endsWith('Employee ID,Affected Record ID,Source,Previous Value,Updated Value'));
+  assert.ok(lines[1].includes('EMP-001'));
+  assert.ok(lines[1].includes('EMP-042'));
+  assert.ok(!csv.includes('secretToken42'));
+  assert.ok(!csv.includes('oldPassword'));
+});
+

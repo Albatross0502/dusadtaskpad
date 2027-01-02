@@ -24,8 +24,8 @@ const FIXED_TODAY = new Date(2026, 11, 20); // 2026-12-20
 const TODAY_ISO = '2026-12-20';
 const TIMESTAMP = '2026-12-20 12:00';
 
-test('defines all 17 Phase 11 specification notification event types', () => {
-  assert.equal(NOTIFICATION_EVENT_TYPES.length, 17);
+test('defines all 18 Phase 13/13A specification notification event types', () => {
+  assert.equal(NOTIFICATION_EVENT_TYPES.length, 18);
   const names = new Set(NOTIFICATION_EVENT_TYPES.map((e) => e.type));
   assert.ok(names.has('Task reassigned'));
   assert.ok(names.has('Deadline approaching'));
@@ -38,6 +38,7 @@ test('defines all 17 Phase 11 specification notification event types', () => {
   assert.ok(names.has('New comment'));
   assert.ok(names.has('Task overdue'));
   assert.ok(names.has('Due soon'));
+  assert.ok(names.has('Company announcement'));
 });
 
 test('ranks discussion threads with comments first and searches comment text', () => {

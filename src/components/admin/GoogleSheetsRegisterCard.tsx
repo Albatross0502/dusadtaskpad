@@ -324,11 +324,11 @@ export function GoogleSheetsRegisterCard({ employees }: GoogleSheetsRegisterCard
               Signed in as <span className="font-semibold text-sage-900">{adminUser.email}</span> (access token kept in memory only).
             </span>
           </div>
-          {sheetUrl && (
+          {sheetUrl && sheetUrl.startsWith('https://docs.google.com/') && (
             <a
               href={sheetUrl}
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
               className="inline-flex items-center gap-1 font-semibold text-dusad-green-700 hover:underline"
             >
               Open Sheet

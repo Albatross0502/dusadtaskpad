@@ -1,11 +1,15 @@
 import type { ReactNode } from 'react';
 import { AlertCircle, Inbox } from 'lucide-react';
+import { useOptionalLanguage } from '../../contexts/LanguageContext';
 import { Button } from './Button';
 
 export function LoadingState({ rows = 3 }: { rows?: number }) {
+  const lang = useOptionalLanguage();
   return (
     <div role="status" aria-live="polite" className="flex flex-col gap-3 py-4">
-      <span className="sr-only">Loading records</span>
+      <span className="sr-only">
+        {lang ? lang.t('shell.loadingRecords') : 'Loading records'}
+      </span>
       {Array.from({ length: rows }).map((_, index) => (
         <div
           key={index}

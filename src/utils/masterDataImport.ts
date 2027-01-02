@@ -447,11 +447,13 @@ export function buildMasterImportPreview(params: {
     const deptIdx = findColumnIndex(headers, ['department', 'dept', 'department name', 'विभाग']);
     const subIdx = findColumnIndex(headers, ['sub department', 'sub-department', 'subdepartment', 'unit', 'उप-विभाग']);
     const desigIdx = findColumnIndex(headers, ['designation', 'job title', 'title', 'position', 'पद']);
+    const loginIdx = findColumnIndex(headers, ['login id', 'loginid', 'username', 'user id', 'company login id', 'लॉगिन आईडी']);
     const roleIdx = findColumnIndex(headers, ['role', 'access role', 'रोल']);
     const mgrIdx = findColumnIndex(headers, ['reports to', 'manager', 'reporting manager', 'मैनेजर']);
     const statusIdx = findColumnIndex(headers, ['status', 'active', 'state', 'स्थिति']);
 
     const seenCodes = new Set<string>();
+    const seenLoginIds = new Set<string>();
     const seenEmails = new Set<string>();
     const seenNames = new Set<string>();
     const runningEmps = [...dataset.employees];
@@ -465,6 +467,7 @@ export function buildMasterImportPreview(params: {
       });
 
       const rawCode = readRawCell(raw, codeIdx);
+      const rawLoginId = readRawCell(raw, loginIdx);
       const rawName = readRawCell(raw, nameIdx);
       const rawEmail = readRawCell(raw, emailIdx);
       const rawPhone = readRawCell(raw, phoneIdx);
@@ -551,6 +554,23 @@ export function buildMasterImportPreview(params: {
         seenCodes.add(codeKey);
       }
 
+      if (rawLoginId.trim()) {
+        const loginKey = normKey(rawLoginId);
+        if (
+          dataset.employees.some((e) => normKey(e.loginId ?? '') === loginKey) ||
+          seenLoginIds.has(loginKey)
+        ) {
+          issues.push({
+            rowNumber,
+            field: 'Login ID',
+            severity: 'duplicate',
+            originalValue: rawLoginId,
+            message: 'Duplicate Login ID — flagged separately for review and NOT overwritten.',
+          });
+        }
+        seenLoginIds.add(loginKey);
+      }
+
       let deptId = '';
       if (rawDept.trim()) {
         const exactDept = dataset.departments.find(
@@ -633,6 +653,7 @@ export function buildMasterImportPreview(params: {
         previewEmployee = {
           id: nextId,
           employeeCode: rawCode || nextId.toUpperCase(), // VERBATIM if provided
+          loginId: rawLoginId || undefined, // VERBATIM if provided
           name: rawName, // VERBATIM
           email: rawEmail, // VERBATIM
           phone: rawPhone, // VERBATIM

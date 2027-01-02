@@ -23,9 +23,7 @@ import { ReliabilityCenterPanel } from './ReliabilityCenterPanel';
 import { MasterDataImportPanel } from './MasterDataImportPanel';
 import { GoogleDriveStatusCard } from './GoogleDriveStatusCard';
 import { FirebaseMigrationStatusCard } from './FirebaseMigrationStatusCard';
-import { SupabaseStatusCard } from './SupabaseStatusCard';
 import { SystemSubNav } from './SystemSubNav';
-import { isSupabaseClientEnabled } from '../../lib/supabase/client';
 import type { MasterImportPreviewResult } from '../../utils/masterDataImport';
 
 interface SystemDataStatusViewProps {
@@ -146,28 +144,14 @@ export function SystemDataStatusView({
       <div className="flex items-start gap-2.5 rounded-lg border border-dusad-warm-200 bg-brand-orange-soft/75 px-3.5 py-2.5 text-xs text-[#7A3B08]">
         <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-dusad-warm-700" aria-hidden="true" />
         <p>
-          {isSupabaseClientEnabled() ? (
-            <>
-              <span className="font-semibold">Live Supabase connected:</span>{' '}
-              Sign-in, Organisation master data, Tasks, Checklists, Comments, Approvals, Activity
-              Logs, Templates, Linked Documents (new links), Notification read-status &amp;
-              preferences, Permission Matrix, Settings, Master Data Import, and private task file
-              uploads sync to Supabase under RLS. External Gmail/WhatsApp dispatch, server-side
-              alert generation, and local JSON backup exports still run in this browser.
-            </>
-          ) : (
-            <>
-              <span className="font-semibold">{t('systemData.noticeTitle')}</span>{' '}
-              {t('systemData.noticeBody')}
-            </>
-          )}
+          <span className="font-semibold">{t('systemData.noticeTitle')}</span>{' '}
+          {t('systemData.noticeBody')}
         </p>
       </div>
 
       <SystemSubNav activeRouteId="system-data" onNavigate={onNavigate} />
 
       <FirebaseMigrationStatusCard />
-      <SupabaseStatusCard />
       <GoogleDriveStatusCard />
 
       {/* KPI Strip */}
@@ -384,18 +368,10 @@ export function SystemDataStatusView({
         <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-dusad-green-700" aria-hidden="true" />
         <div>
           <p className="font-semibold text-sage-900">
-            {t(
-              isSupabaseClientEnabled()
-                ? 'p15.reliability.attachmentNoticeLiveTitle'
-                : 'p15.reliability.attachmentNoticeTitle'
-            )}
+            {t('p15.reliability.attachmentNoticeTitle')}
           </p>
           <p className="mt-0.5 leading-relaxed">
-            {t(
-              isSupabaseClientEnabled()
-                ? 'p15.reliability.attachmentNoticeLiveBody'
-                : 'p15.reliability.attachmentNoticeBody'
-            )}
+            {t('p15.reliability.attachmentNoticeBody')}
           </p>
         </div>
       </div>
@@ -423,7 +399,7 @@ export function SystemDataStatusView({
       )}
 
       {/* Reset Demo Data Section */}
-      {isSupabaseClientEnabled() ? (
+      {false ? (
         <Surface className="relative overflow-hidden border-dusad-green-600/35 p-5">
           <span aria-hidden="true" className="absolute inset-x-0 top-0 h-[3px] bg-dusad-green-600" />
           <div className="flex items-start gap-2.5">

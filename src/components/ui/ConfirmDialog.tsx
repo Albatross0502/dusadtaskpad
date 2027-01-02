@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useOptionalLanguage } from '../../contexts/LanguageContext';
 import { Button, type ButtonVariant } from './Button';
 import { Modal } from './Modal';
 import { TextArea } from './FormField';
@@ -36,18 +37,29 @@ export function ConfirmDialog({
   title,
   subtitle,
   description,
-  confirmLabel = 'Confirm',
-  cancelLabel = 'Cancel',
+  confirmLabel,
+  cancelLabel,
   tone = 'primary',
   reasonLabel,
-  reasonPlaceholder = 'Add a clear note or reason...',
+  reasonPlaceholder,
   reasonRequired = false,
   loading = false,
   onConfirm,
   onClose,
 }: ConfirmDialogProps) {
+  const lang = useOptionalLanguage();
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
+
+  const resolvedConfirm =
+    confirmLabel ?? (lang ? lang.t('shell.confirmBtn') : 'Confirm');
+  const resolvedCancel =
+    cancelLabel ?? (lang ? lang.t('shell.cancelBtn') : 'Cancel');
+  const resolvedReasonLabel =
+    reasonLabel ?? (lang ? lang.t('shell.reasonLabel') : 'Reason');
+  const resolvedReasonPlaceholder =
+    reasonPlaceholder ??
+    (lang ? lang.t('shell.reasonPlaceholder') : 'Add a clear note or reason...');
 
   useEffect(() => {
     if (open) {
@@ -59,7 +71,11 @@ export function ConfirmDialog({
   function handleConfirm() {
     const trimmed = reason.trim();
     if (reasonRequired && !trimmed) {
-      setError('Please enter a reason before continuing.');
+      setError(
+        lang
+          ? lang.t('shell.reasonRequiredError')
+          : 'Please enter a reason before continuing.'
+      );
       return;
     }
     setError('');
@@ -76,7 +92,7 @@ export function ConfirmDialog({
       footer={
         <>
           <Button variant="secondary" size="sm" onClick={onClose} disabled={loading}>
-            {cancelLabel}
+            {resolvedCancel}
           </Button>
           <Button
             variant={CONFIRM_VARIANT[tone]}
@@ -84,7 +100,7 @@ export function ConfirmDialog({
             onClick={handleConfirm}
             loading={loading}
           >
-            {confirmLabel}
+            {resolvedConfirm}
           </Button>
         </>
       }
@@ -95,11 +111,11 @@ export function ConfirmDialog({
         <div className="mt-4">
           <TextArea
             id="confirm-dialog-reason"
-            label={reasonLabel ?? 'Reason'}
+            label={resolvedReasonLabel}
             required={reasonRequired}
             rows={3}
             value={reason}
-            placeholder={reasonPlaceholder}
+            placeholder={resolvedReasonPlaceholder}
             error={error || null}
             onChange={(e) => {
               setReason(e.target.value);

@@ -130,3 +130,59 @@ test('bulk employee import allows missing or blank optional contact emails witho
   assert.equal(resMixed.errorCount, 1);
   assert.match(resMixed.rows[2].errors.join(' '), /Invalid email/i);
 });
+
+test('Phase 23: detects duplicate Login IDs and never overwrites existing Employee Codes or Login IDs', () => {
+  const ds = createDemoDataset(new Date(TODAY));
+  const withLogin = {
+    ...ds,
+    employees: ds.employees.map((e, i) =>
+      i === 0 ? { ...e, loginId: 'DIRECTOR01' } : e
+    ),
+  };
+
+  const csv = [
+    'Employee Code,Login ID,Full Name,Phone Number,Department,Role',
+    'DUSAD-701,DIRECTOR01,Existing Login Clash,9829000701,Packaging,Employee',
+    'DUSAD-702,STAFF702,First Unique User,9829000702,Packaging,Employee',
+    'DUSAD-703,staff702,Duplicate File Login,9829000703,Quality,Employee',
+  ].join('\n');
+
+  const parsed = parseEmployeeCsvText(csv);
+  const mapping = autoMapEmployeeColumns(parsed.headers);
+  assert.equal(mapping.loginId, 1);
+
+  const res = validateAndBuildEmployeeImportRows({
+    rows: parsed.rows,
+    mapping,
+    dataset: withLogin,
+  });
+
+  assert.equal(res.validEmployees.length, 1);
+  assert.equal(res.validEmployees[0].loginId, 'STAFF702');
+  assert.equal(res.errorCount, 2);
+  assert.match(res.rows[0].errors.join(' '), /Login ID "DIRECTOR01" already exists/i);
+  assert.match(res.rows[2].errors.join(' '), /Duplicate Login ID "staff702"/i);
+
+  // Overwrite guard in applyBulkEmployeeImport
+  const firstApply = applyBulkEmployeeImport(
+    withLogin,
+    res.validEmployees,
+    'emp-001',
+    'Admin',
+    `${TODAY} 11:00`
+  );
+  assert.equal(firstApply.employees.length, withLogin.employees.length + 1);
+  const secondApply = applyBulkEmployeeImport(
+    firstApply,
+    [{ ...res.validEmployees[0], id: 'emp-999', name: 'Attempted Overwrite' }],
+    'emp-001',
+    'Admin',
+    `${TODAY} 11:05`
+  );
+  assert.equal(secondApply.employees.length, firstApply.employees.length);
+  assert.equal(
+    secondApply.employees.find((e) => e.loginId === 'STAFF702')?.name,
+    'First Unique User'
+  );
+});
+

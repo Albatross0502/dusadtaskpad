@@ -1,5 +1,7 @@
 # DUSAD TASKPAD — FINAL REGRESSION & ACCEPTANCE REPORT (Phases 0–10)
 
+> **Phase 20 Handover Update (2027-01-02):** This historical report covers Phases 0–10 (frontend-only snapshot). For the current end-to-end **Phases 0–20** acceptance status, plain-language admin guide, and developer handover, see **`PHASE20_FINAL_HANDOVER_REPORT.md`**, **`ADMINISTRATOR_MANUAL.md`**, and **`TECHNICAL_HANDOVER_GUIDE.md`**.
+
 **Date:** 2026-12-23  
 **Project:** DUSAD TASKPAD — Company Work Management & Employee Performance System (**DUSAD AGROFOOD PVT. LTD.**)  
 **Architecture:** Frontend-Only React 19 + TypeScript 7 + Vite 8 + Tailwind CSS v4 (browser-local `localStorage` & `IndexedDB`, no backend server)

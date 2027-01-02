@@ -658,12 +658,12 @@ export function AppShell({
                 }}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={t('shell.searchPlaceholder')}
-                className="h-9 w-36 rounded-lg border border-sage-500 bg-sage-100 pl-9 pr-3 text-xs text-sage-900 placeholder:text-sage-700/80 transition-colors focus:border-brand-green focus:bg-white focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none lg:w-40 xl:w-52 2xl:w-64"
+                className="h-9 w-36 rounded-lg border border-sage-500 bg-sage-100 pl-9 pr-3 text-xs text-sage-900 placeholder:text-sage-700/80 transition-colors focus:border-brand-green focus:bg-white focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none lg:w-44 xl:w-60 2xl:w-64"
               />
 
               {searchFocused && searchQuery.trim().length > 0 && (
                 <div
-                  role="listbox"
+                  role="region"
                   aria-label={t('shell.searchResultsAria')}
                   className="anim-dropdown-enter absolute right-0 top-11 z-30 w-96 overflow-hidden rounded-xl border border-sage-500 bg-white shadow-[var(--shadow-popover)]"
                 >
@@ -758,7 +758,7 @@ export function AppShell({
                                 >
                                   <span>{dept.name}</span>
                                   <span className="text-[10px] text-sage-600">
-                                    {dept.active ? 'Active' : 'Restricted'}
+                                    {dept.active ? t('shell.deptActive') : t('shell.deptRestricted')}
                                   </span>
                                 </button>
                               </li>
@@ -1173,7 +1173,11 @@ export function AppShell({
               className="h-9 w-full rounded-lg border border-sage-500 bg-sage-100 pl-9 pr-3 text-xs text-sage-900 placeholder:text-sage-700/80 focus:border-brand-green focus:bg-white focus:ring-2 focus:ring-brand-green/20 focus-visible:outline-none"
             />
             {searchFocused && searchQuery.trim().length > 0 && (
-              <div className="anim-dropdown-enter absolute left-0 right-0 top-10 z-30 overflow-hidden rounded-xl border border-sage-500 bg-white shadow-[var(--shadow-popover)]">
+              <div
+                role="region"
+                aria-label={t('shell.searchResultsAria')}
+                className="anim-dropdown-enter absolute left-0 right-0 top-10 z-30 overflow-hidden rounded-xl border border-sage-500 bg-white shadow-[var(--shadow-popover)]"
+              >
                 {totalSearchHits === 0 ? (
                   <p className="px-4 py-3 text-xs text-sage-700">
                     {t('shell.searchEmptyMobile', { query: searchQuery.trim() })}
@@ -1258,7 +1262,7 @@ export function AppShell({
                               >
                                 <span className="truncate">{dept.name}</span>
                                 <span className="shrink-0 text-[10px] text-sage-600">
-                                  {dept.active ? 'Active' : 'Restricted'}
+                                  {dept.active ? t('shell.deptActive') : t('shell.deptRestricted')}
                                 </span>
                               </button>
                             </li>
@@ -1267,7 +1271,11 @@ export function AppShell({
                       </div>
                     )}
                     {searchResults.length > 0 && (
-                      <ul className="divide-y divide-sage-200">
+                      <div>
+                        <p className="bg-sage-100/80 px-3 py-1 text-[10px] font-semibold uppercase tracking-wide text-sage-700">
+                          {t('p13.search.screens')}
+                        </p>
+                        <ul className="divide-y divide-sage-200">
                         {searchResults.map(({ group, item }) => (
                           <li key={item.id}>
                             <button
@@ -1284,7 +1292,8 @@ export function AppShell({
                             </button>
                           </li>
                         ))}
-                      </ul>
+                        </ul>
+                      </div>
                     )}
                   </div>
                 )}

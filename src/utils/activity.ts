@@ -1,5 +1,7 @@
 import type {
+  ActivityAffectedRecordType,
   ActivityLogRecord,
+  ActivitySource,
   CustomDateSelection,
   DemoDataset,
   EmployeeRecord,
@@ -29,6 +31,7 @@ export interface ActivityLogFilters {
   departmentId: string;
   category: 'All' | ActivityCategory;
   severity: 'All' | AuditSeverity;
+  source?: 'All' | ActivitySource;
   action: string;
   dateFrom: string;
   dateTo: string;
@@ -72,6 +75,84 @@ export const ACTIVITY_CATEGORIES: ActivityCategory[] = [
 
 export const AUDIT_SEVERITIES: AuditSeverity[] = ['Info', 'Standard', 'Sensitive'];
 
+export const ACTIVITY_SOURCES: ActivitySource[] = [
+  'website',
+  'integration',
+  'migration',
+  'system',
+];
+
+const SENSITIVE_ASSIGNMENT_PATTERN =
+  /\b(password|passwd|pwd|secret|token|api[_-]?key|service[_-]?account|private[_-]?key)\b\s*[:=]\s*("[^"]*"|'[^']*'|[^\s,;]+)/gi;
+
+const SENSITIVE_KEY_NAME_PATTERN =
+  /(password|passwd|pwd|secret|token|api[_-]?key|service[_-]?account|private[_-]?key)/i;
+
+/**
+ * Redacts credentials/secrets before writing or displaying audit records so
+ * password reset and account changes never expose plaintext secrets.
+ */
+export function redactSensitiveAuditText(text: string): string {
+  return text.replace(SENSITIVE_ASSIGNMENT_PATTERN, '$1=[REDACTED]');
+}
+
+export function sanitizeAuditValue(value: unknown): string | undefined {
+  if (value === undefined || value === null || value === '') {
+    return undefined;
+  }
+  if (typeof value === 'object') {
+    const record = value as Record<string, unknown>;
+    const sanitized: Record<string, unknown> = {};
+    for (const [key, val] of Object.entries(record)) {
+      sanitized[key] = SENSITIVE_KEY_NAME_PATTERN.test(key) ? '[REDACTED]' : val;
+    }
+    return redactSensitiveAuditText(JSON.stringify(sanitized));
+  }
+  return redactSensitiveAuditText(String(value));
+}
+
+export interface CreateSafeActivityInput {
+  id: string;
+  actorId: string;
+  actorName: string;
+  actorEmployeeCode?: string;
+  departmentId?: string;
+  taskId?: string;
+  action: string;
+  detail: string;
+  timestamp: string;
+  affectedRecordId?: string;
+  affectedRecordType?: ActivityAffectedRecordType;
+  previousValue?: unknown;
+  updatedValue?: unknown;
+  source?: ActivitySource;
+}
+
+/**
+ * Builds an immutable, password-redacted ActivityLogRecord with Phase 21 metadata.
+ */
+export function createSafeActivityEntry(
+  input: CreateSafeActivityInput
+): Readonly<ActivityLogRecord> {
+  const entry: ActivityLogRecord = {
+    id: input.id,
+    actorId: input.actorId,
+    actorName: input.actorName,
+    actorEmployeeCode: input.actorEmployeeCode,
+    departmentId: input.departmentId,
+    taskId: input.taskId,
+    action: redactSensitiveAuditText(input.action),
+    detail: redactSensitiveAuditText(input.detail),
+    timestamp: input.timestamp,
+    affectedRecordId: input.affectedRecordId ?? input.taskId,
+    affectedRecordType: input.affectedRecordType,
+    previousValue: sanitizeAuditValue(input.previousValue),
+    updatedValue: sanitizeAuditValue(input.updatedValue),
+    source: input.source ?? 'website',
+  };
+  return Object.freeze(entry);
+}
+
 export const ROLE_DISPLAY_LABELS: Record<UserRole, string> = {
   director: 'Director',
   super_admin: 'Super Admin',
@@ -89,6 +170,7 @@ export function getDefaultActivityFilters(): ActivityLogFilters {
     departmentId: 'All',
     category: 'All',
     severity: 'All',
+    source: 'All',
     action: 'All',
     dateFrom: '',
     dateTo: '',
@@ -109,15 +191,19 @@ export function classifyActivityCategory(action: string): ActivityCategory {
   if (
     a.includes('comment') ||
     a.includes('attachment') ||
-    a.includes('document link') ||
-    a.includes('notification')
+    a.includes('document') ||
+    a.includes('notification') ||
+    a.includes('gmail') ||
+    a.includes('whatsapp')
   ) {
     return 'Collaboration';
   }
   if (
     a.includes('employee') ||
     a.includes('department') ||
-    a.includes('reporting line')
+    a.includes('reporting line') ||
+    a.includes('deactivat') ||
+    a.includes('activat')
   ) {
     return 'Organisation';
   }
@@ -130,7 +216,11 @@ export function classifyActivityCategory(action: string): ActivityCategory {
     a.includes('setting') ||
     a.includes('backup') ||
     a.includes('system') ||
-    a.includes('config')
+    a.includes('config') ||
+    a.includes('password') ||
+    a.includes('account') ||
+    a.includes('integration') ||
+    a.includes('sync')
   ) {
     return 'System';
   }
@@ -151,11 +241,14 @@ export function classifyAuditSeverity(action: string): AuditSeverity {
     a.includes('rejected') ||
     a.includes('deactivated') ||
     a.includes('inactive') ||
+    a.includes('password') ||
     a.includes('role') ||
     a.includes('permission') ||
     a.includes('reporting line') ||
     a.includes('setting') ||
-    a.includes('backup')
+    a.includes('config') ||
+    a.includes('backup') ||
+    a.includes('account')
   ) {
     return 'Sensitive';
   }
@@ -165,11 +258,13 @@ export function classifyAuditSeverity(action: string): AuditSeverity {
     a.includes('reopened') ||
     a.includes('employee') ||
     a.includes('department') ||
+    a.includes('reassign') ||
     a.includes('created') ||
     a.includes('updated') ||
     a.includes('removed') ||
     a.includes('paused') ||
-    a.includes('resumed')
+    a.includes('resumed') ||
+    a.includes('activat')
   ) {
     return 'Standard';
   }
@@ -247,6 +342,10 @@ export function filterActivityLogs(
       if (filters.severity !== 'All' && severity !== filters.severity) {
         return false;
       }
+      const entrySource: ActivitySource = entry.source ?? 'website';
+      if (filters.source && filters.source !== 'All' && entrySource !== filters.source) {
+        return false;
+      }
       if (filters.action !== 'All' && entry.action !== filters.action) {
         return false;
       }
@@ -271,7 +370,8 @@ export function filterActivityLogs(
       if (needle) {
         const deptName = deptById.get(effectiveDeptId) ?? '';
         const roleLabel = actor ? ROLE_DISPLAY_LABELS[actor.role] : '';
-        const hay = `${entry.id} ${entry.taskId ?? ''} ${entry.actorName} ${entry.action} ${entry.detail} ${deptName} ${roleLabel}`.toLowerCase();
+        const empCode = entry.actorEmployeeCode ?? actor?.employeeCode ?? '';
+        const hay = `${entry.id} ${entry.taskId ?? ''} ${entry.affectedRecordId ?? ''} ${entry.actorName} ${empCode} ${entry.action} ${entry.detail} ${entry.previousValue ?? ''} ${entry.updatedValue ?? ''} ${entrySource} ${deptName} ${roleLabel}`.toLowerCase();
         if (!hay.includes(needle)) {
           return false;
         }
@@ -409,6 +509,11 @@ export function buildAuditLogMatrix(
       'Department',
       'Task ID',
       'Detail',
+      'Employee ID',
+      'Affected Record ID',
+      'Source',
+      'Previous Value',
+      'Updated Value',
     ],
     rows: logs.map((entry) => {
       const emp = empById.get(entry.actorId);
@@ -418,12 +523,17 @@ export function buildAuditLogMatrix(
         entry.timestamp,
         classifyActivityCategory(entry.action),
         classifyAuditSeverity(entry.action),
-        entry.action,
+        redactSensitiveAuditText(entry.action),
         entry.actorName,
         emp ? ROLE_DISPLAY_LABELS[emp.role] : 'Unknown',
         deptById.get(deptId) ?? deptId,
         entry.taskId ?? '',
-        entry.detail,
+        redactSensitiveAuditText(entry.detail),
+        entry.actorEmployeeCode ?? emp?.employeeCode ?? entry.actorId,
+        entry.affectedRecordId ?? entry.taskId ?? '',
+        entry.source ?? 'website',
+        entry.previousValue ? redactSensitiveAuditText(entry.previousValue) : '',
+        entry.updatedValue ? redactSensitiveAuditText(entry.updatedValue) : '',
       ];
     }),
   };

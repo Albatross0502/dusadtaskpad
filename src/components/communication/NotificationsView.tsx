@@ -7,6 +7,7 @@ import {
   ExternalLink,
   Info,
   Mail,
+  Megaphone,
   MessageCircle,
   RefreshCw,
   Search,
@@ -32,12 +33,13 @@ import {
   type NotificationReadFilter,
   type NotificationScope,
 } from '../../utils/communication';
-import type {
-  EscalationRuleRecord,
-  GmailChannelConfig,
-  NotificationChannelState,
-  WhatsAppChannelConfig,
-  WhatsAppConsentStatus,
+import {
+  canSendCompanyAnnouncement,
+  type EscalationRuleRecord,
+  type GmailChannelConfig,
+  type NotificationChannelState,
+  type WhatsAppChannelConfig,
+  type WhatsAppConsentStatus,
 } from '../../utils/notificationChannels';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { Button } from '../ui/Button';
@@ -61,12 +63,31 @@ interface NotificationsViewProps {
   onUpdateGmailConfig: (patch: Partial<GmailChannelConfig>) => void;
   onUpdateWhatsAppConfig: (patch: Partial<WhatsAppChannelConfig>) => void;
   onToggleTemplateStatus: (templateId: string) => void;
+  onUpdateTemplateBody: (
+    templateId: string,
+    patch: { bodyEn: string; bodyHi: string }
+  ) => { ok: boolean; error?: string };
   onUpdateConsent: (employeeId: string, consent: WhatsAppConsentStatus) => void;
   onToggleEventChannel: (
     eventType: NotificationEventType,
     channel: NotificationChannel,
     enabled: boolean
   ) => void;
+  onToggleDepartmentChannel: (
+    departmentId: string,
+    channel: NotificationChannel,
+    enabled: boolean
+  ) => void;
+  onToggleEmployeeChannelPref: (
+    employeeId: string,
+    channel: NotificationChannel,
+    enabled: boolean
+  ) => void;
+  onSendAnnouncement: (params: {
+    departmentId: string; // 'All' or departmentId
+    message: string;
+    channels: NotificationChannel[];
+  }) => void;
   onSimulateSend: (params: {
     eventType: NotificationEventType;
     recipientId: string;
@@ -112,8 +133,12 @@ export function NotificationsView({
   onUpdateGmailConfig,
   onUpdateWhatsAppConfig,
   onToggleTemplateStatus,
+  onUpdateTemplateBody,
   onUpdateConsent,
   onToggleEventChannel,
+  onToggleDepartmentChannel,
+  onToggleEmployeeChannelPref,
+  onSendAnnouncement,
   onSimulateSend,
   onRetryDelivery,
   onRetryAllFailed,
@@ -129,12 +154,17 @@ export function NotificationsView({
 }: NotificationsViewProps) {
   const { t } = useLanguage();
   const allowAllScope = canViewAllDemoNotifications(currentRole);
+  const canAnnounce = canSendCompanyAnnouncement(currentRole);
   const [activeTab, setActiveTab] = useState<NotificationsTabId>('feed');
   const [scope, setScope] = useState<NotificationScope>(allowAllScope ? 'all' : 'mine');
   const [query, setQuery] = useState('');
   const [eventType, setEventType] = useState<string>('All');
   const [readFilter, setReadFilter] = useState<NotificationReadFilter>('all');
   const [prefsOpen, setPrefsOpen] = useState(false);
+  const [announceDept, setAnnounceDept] = useState('All');
+  const [announceMsg, setAnnounceMsg] = useState('');
+  const [announceChannels, setAnnounceChannels] = useState<NotificationChannel[]>(['in_app']);
+  const [announceError, setAnnounceError] = useState<string | null>(null);
 
   const failedDeliveryCount = useMemo(
     () =>
@@ -389,21 +419,39 @@ export function NotificationsView({
         <WhatsAppChannelPanel
           dataset={dataset}
           authorisedTasks={authorisedTasks}
+          currentRole={currentRole}
           channelState={channelState}
           onUpdateWhatsAppConfig={onUpdateWhatsAppConfig}
           onToggleTemplateStatus={onToggleTemplateStatus}
+          onUpdateTemplateBody={onUpdateTemplateBody}
           onUpdateConsent={onUpdateConsent}
           onSimulateSend={onSimulateSend}
         />
       ) : activeTab === 'matrix' ? (
         <ChannelPrefsMatrix
           channelState={channelState}
+          currentRole={currentRole}
+          actorId={actorId}
+          departments={dataset.departments}
+          employees={dataset.employees}
           onToggleEventChannel={onToggleEventChannel}
+          onToggleDepartmentChannel={onToggleDepartmentChannel}
+          onToggleEmployeeChannelPref={onToggleEmployeeChannelPref}
         />
       ) : activeTab === 'delivery' ? (
         <DeliveryAndEscalationPanel
           currentRole={currentRole}
           channelState={channelState}
+          onUpdateGmailConfig={onUpdateGmailConfig}
+          onUpdateWhatsAppConfig={onUpdateWhatsAppConfig}
+          onSendTestNotification={(ch) =>
+            onSimulateSend({
+              eventType: 'Company announcement',
+              recipientId: actorId,
+              subjectOrTemplate: `Test ${ch === 'gmail' ? 'Gmail' : 'WhatsApp'} Preview (Not Sent)`,
+              channels: [ch],
+            })
+          }
           onRetryDelivery={onRetryDelivery}
           onRetryAllFailed={onRetryAllFailed}
           onToggleEscalation={onToggleEscalation}
@@ -412,6 +460,102 @@ export function NotificationsView({
         />
       ) : (
       <>
+      {canAnnounce && (
+        <Surface className="p-4">
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Megaphone className="h-4 w-4 text-dusad-warm-700" aria-hidden="true" />
+                <h3 className="text-sm font-semibold text-sage-900">
+                  Important Company Announcement
+                </h3>
+              </div>
+              <span className="text-[11px] text-sage-700">
+                Duplicate alerts prevented automatically per day
+              </span>
+            </div>
+            <div className="grid grid-cols-1 gap-2.5 md:grid-cols-12">
+              <select
+                aria-label="Announcement audience department"
+                value={announceDept}
+                onChange={(e) => setAnnounceDept(e.target.value)}
+                className="h-9 rounded-lg border border-sage-500 bg-white px-2.5 text-xs text-sage-900 focus:border-brand-green focus:outline-none md:col-span-3"
+              >
+                <option value="All">All Active Employees</option>
+                {dataset.departments
+                  .filter((d) => d.active)
+                  .map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.name}
+                    </option>
+                  ))}
+              </select>
+              <input
+                type="text"
+                value={announceMsg}
+                onChange={(e) => {
+                  setAnnounceMsg(e.target.value);
+                  if (announceError) setAnnounceError(null);
+                }}
+                placeholder="Write a concise bilingual announcement (EN / हिंदी)..."
+                aria-label="Announcement message"
+                className="h-9 rounded-lg border border-sage-500 bg-white px-3 text-xs text-sage-900 focus:border-brand-green focus:outline-none md:col-span-9"
+              />
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-3 text-xs text-sage-800">
+                {(['in_app', 'gmail', 'whatsapp'] as NotificationChannel[]).map((ch) => (
+                  <label key={ch} className="inline-flex cursor-pointer items-center gap-1.5">
+                    <input
+                      type="checkbox"
+                      checked={announceChannels.includes(ch)}
+                      onChange={() =>
+                        setAnnounceChannels((prev) =>
+                          prev.includes(ch) ? prev.filter((x) => x !== ch) : [...prev, ch]
+                        )
+                      }
+                      className="h-3.5 w-3.5 accent-brand-green"
+                    />
+                    <span className="capitalize">
+                      {ch === 'in_app' ? 'In-App' : ch === 'gmail' ? 'Gmail (Demo/Paused)' : 'WhatsApp (Demo)'}
+                    </span>
+                  </label>
+                ))}
+              </div>
+              <Button
+                variant="primary"
+                size="sm"
+                icon={<Megaphone className="h-3.5 w-3.5" aria-hidden="true" />}
+                onClick={() => {
+                  const trimmed = announceMsg.trim();
+                  if (!trimmed) {
+                    setAnnounceError('Please enter an announcement message.');
+                    return;
+                  }
+                  if (announceChannels.length === 0) {
+                    setAnnounceError('Select at least one notification channel.');
+                    return;
+                  }
+                  onSendAnnouncement({
+                    departmentId: announceDept,
+                    message: trimmed,
+                    channels: announceChannels,
+                  });
+                  setAnnounceMsg('');
+                  setAnnounceError(null);
+                }}
+              >
+                Send Announcement
+              </Button>
+            </div>
+            {announceError && (
+              <p role="alert" className="text-xs font-medium text-status-danger">
+                {announceError}
+              </p>
+            )}
+          </div>
+        </Surface>
+      )}
       {/* Filters Toolbar */}
       <Surface className="p-4">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">

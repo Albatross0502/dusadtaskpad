@@ -48,9 +48,37 @@ export interface PerformanceScoringConfig {
   reworkPenalty: number;
 }
 
+export type SystemDateFormat = 'DD/MM/YYYY' | 'YYYY-MM-DD' | 'DD MMM YYYY';
+
+export type SystemTimeZone =
+  | 'Asia/Kolkata'
+  | 'UTC'
+  | 'Asia/Dubai'
+  | 'Asia/Singapore'
+  | 'Europe/London'
+  | 'America/New_York';
+
+export const SYSTEM_DATE_FORMAT_OPTIONS: { value: SystemDateFormat; label: string; example: string }[] = [
+  { value: 'DD/MM/YYYY', label: 'DD/MM/YYYY (India Standard)', example: '02/01/2027' },
+  { value: 'YYYY-MM-DD', label: 'YYYY-MM-DD (ISO)', example: '2027-01-02' },
+  { value: 'DD MMM YYYY', label: 'DD MMM YYYY (Readable)', example: '02 Jan 2027' },
+];
+
+export const SYSTEM_TIME_ZONE_OPTIONS: { value: SystemTimeZone; label: string }[] = [
+  { value: 'Asia/Kolkata', label: 'Asia/Kolkata (IST, UTC+05:30)' },
+  { value: 'UTC', label: 'UTC (Coordinated Universal Time)' },
+  { value: 'Asia/Dubai', label: 'Asia/Dubai (GST, UTC+04:00)' },
+  { value: 'Asia/Singapore', label: 'Asia/Singapore (SGT, UTC+08:00)' },
+  { value: 'Europe/London', label: 'Europe/London (GMT/BST)' },
+  { value: 'America/New_York', label: 'America/New_York (EST/EDT)' },
+];
+
 export interface SystemSettings {
   companyName: string;
+  companyDetails?: string;
   appTitle: string;
+  dateFormat?: SystemDateFormat;
+  timeZone?: SystemTimeZone;
   defaultTaskCategory: TaskCategory;
   defaultTaskPriority: TaskPriority;
   defaultTaskDueTime: string;
@@ -62,6 +90,8 @@ export interface SystemSettings {
   employeePasswordChangeEnabled?: boolean;
   maxFailedLoginAttempts?: number;
   lockoutMinutes?: number;
+  backupRetentionDays?: number;
+  auditRetentionDays?: number;
   updatedAt: string;
   updatedBy: string;
 }
@@ -361,7 +391,10 @@ export function getDefaultPerformanceScoring(): PerformanceScoringConfig {
 export function getDefaultSystemSettings(): SystemSettings {
   return {
     companyName: COMPANY_NAME,
+    companyDetails: 'Head Office · Operations & Manufacturing',
     appTitle: APP_NAME,
+    dateFormat: 'DD/MM/YYYY',
+    timeZone: 'Asia/Kolkata',
     defaultTaskCategory: 'Daily',
     defaultTaskPriority: 'Medium',
     defaultTaskDueTime: '17:00',
@@ -373,6 +406,8 @@ export function getDefaultSystemSettings(): SystemSettings {
     employeePasswordChangeEnabled: true,
     maxFailedLoginAttempts: 5,
     lockoutMinutes: 15,
+    backupRetentionDays: 90,
+    auditRetentionDays: 365,
     updatedAt: 'Default Seed',
     updatedBy: 'System',
   };
@@ -380,6 +415,7 @@ export function getDefaultSystemSettings(): SystemSettings {
 
 export interface SystemSettingsErrors {
   companyName?: string;
+  companyDetails?: string;
   appTitle?: string;
   defaultTaskDueTime?: string;
   dueSoonWarningDays?: string;
@@ -387,6 +423,15 @@ export interface SystemSettingsErrors {
   scoringPenalties?: string;
   maxFailedLoginAttempts?: string;
   lockoutMinutes?: string;
+  backupRetentionDays?: string;
+  auditRetentionDays?: string;
+}
+
+const SECRET_LIKE_PATTERN =
+  /(sk-[a-zA-Z0-9]{12,}|AIza[a-zA-Z0-9_-]{20,}|BEGIN\s+(?:RSA\s+)?PRIVATE\s+KEY|eyJ[a-zA-Z0-9_-]{12,}\.[a-zA-Z0-9_-]{12,})/i;
+
+export function hasSecretLikeValue(value: string): boolean {
+  return SECRET_LIKE_PATTERN.test(value);
 }
 
 export function validateSystemSettings(
@@ -395,9 +440,18 @@ export function validateSystemSettings(
   const errors: SystemSettingsErrors = {};
   if (!input.companyName.trim()) {
     errors.companyName = 'Company name is required.';
+  } else if (hasSecretLikeValue(input.companyName)) {
+    errors.companyName = 'Do not enter API keys, tokens, or secrets in Company Name.';
+  }
+  if (input.companyDetails && input.companyDetails.length > 240) {
+    errors.companyDetails = 'Company details must be 240 characters or fewer.';
+  } else if (input.companyDetails && hasSecretLikeValue(input.companyDetails)) {
+    errors.companyDetails = 'Do not enter API keys, tokens, or secrets in Company Details.';
   }
   if (!input.appTitle.trim()) {
     errors.appTitle = 'Application title is required.';
+  } else if (hasSecretLikeValue(input.appTitle)) {
+    errors.appTitle = 'Do not enter API keys, tokens, or secrets in Application Title.';
   }
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(input.defaultTaskDueTime)) {
     errors.defaultTaskDueTime = 'Enter a valid 24-hour time (HH:MM).';
@@ -446,6 +500,22 @@ export function validateSystemSettings(
   ) {
     errors.lockoutMinutes = 'Lockout duration must be between 1 and 1440 minutes.';
   }
+  if (
+    input.backupRetentionDays !== undefined &&
+    (!Number.isInteger(input.backupRetentionDays) ||
+      input.backupRetentionDays < 7 ||
+      input.backupRetentionDays > 3650)
+  ) {
+    errors.backupRetentionDays = 'Backup retention must be between 7 and 3650 days.';
+  }
+  if (
+    input.auditRetentionDays !== undefined &&
+    (!Number.isInteger(input.auditRetentionDays) ||
+      input.auditRetentionDays < 90 ||
+      input.auditRetentionDays > 3650)
+  ) {
+    errors.auditRetentionDays = 'Audit log retention must be between 90 and 3650 days.';
+  }
   return errors;
 }
 
@@ -457,15 +527,36 @@ export function sanitizeSystemSettings(raw: unknown): SystemSettings {
   const parsed = raw as Record<string, unknown>;
   const validCategories = ['Daily', 'Weekly', 'Monthly', 'Other'];
   const validPriorities = ['Low', 'Medium', 'High', 'Critical'];
+  const validDateFormats = SYSTEM_DATE_FORMAT_OPTIONS.map((opt) => opt.value);
+  const validTimeZones = SYSTEM_TIME_ZONE_OPTIONS.map((opt) => opt.value);
+  const rawDetails =
+    typeof parsed.companyDetails === 'string' && !hasSecretLikeValue(parsed.companyDetails)
+      ? parsed.companyDetails.trim().slice(0, 240)
+      : defaults.companyDetails;
   return {
     companyName:
-      typeof parsed.companyName === 'string' && parsed.companyName.trim()
+      typeof parsed.companyName === 'string' &&
+      parsed.companyName.trim() &&
+      !hasSecretLikeValue(parsed.companyName)
         ? parsed.companyName
         : defaults.companyName,
+    companyDetails: rawDetails,
     appTitle:
-      typeof parsed.appTitle === 'string' && parsed.appTitle.trim()
+      typeof parsed.appTitle === 'string' &&
+      parsed.appTitle.trim() &&
+      !hasSecretLikeValue(parsed.appTitle)
         ? parsed.appTitle
         : defaults.appTitle,
+    dateFormat:
+      typeof parsed.dateFormat === 'string' &&
+      validDateFormats.includes(parsed.dateFormat as SystemDateFormat)
+        ? (parsed.dateFormat as SystemDateFormat)
+        : defaults.dateFormat,
+    timeZone:
+      typeof parsed.timeZone === 'string' &&
+      validTimeZones.includes(parsed.timeZone as SystemTimeZone)
+        ? (parsed.timeZone as SystemTimeZone)
+        : defaults.timeZone,
     defaultTaskCategory:
       typeof parsed.defaultTaskCategory === 'string' &&
       validCategories.includes(parsed.defaultTaskCategory)
@@ -519,6 +610,20 @@ export function sanitizeSystemSettings(raw: unknown): SystemSettings {
       parsed.lockoutMinutes <= 1440
         ? parsed.lockoutMinutes
         : defaults.lockoutMinutes,
+    backupRetentionDays:
+      typeof parsed.backupRetentionDays === 'number' &&
+      Number.isInteger(parsed.backupRetentionDays) &&
+      parsed.backupRetentionDays >= 7 &&
+      parsed.backupRetentionDays <= 3650
+        ? parsed.backupRetentionDays
+        : defaults.backupRetentionDays,
+    auditRetentionDays:
+      typeof parsed.auditRetentionDays === 'number' &&
+      Number.isInteger(parsed.auditRetentionDays) &&
+      parsed.auditRetentionDays >= 90 &&
+      parsed.auditRetentionDays <= 3650
+        ? parsed.auditRetentionDays
+        : defaults.auditRetentionDays,
     updatedAt:
       typeof parsed.updatedAt === 'string' && parsed.updatedAt.trim()
         ? parsed.updatedAt
@@ -528,6 +633,87 @@ export function sanitizeSystemSettings(raw: unknown): SystemSettings {
         ? parsed.updatedBy
         : defaults.updatedBy,
   };
+}
+
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+export function formatDateWithSystemSetting(
+  isoDate: string,
+  dateFormat: SystemDateFormat = 'DD/MM/YYYY'
+): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(isoDate.trim());
+  if (!match) return isoDate;
+  const [, yyyy, mm, dd] = match;
+  if (dateFormat === 'YYYY-MM-DD') return `${yyyy}-${mm}-${dd}`;
+  if (dateFormat === 'DD MMM YYYY') {
+    const monthName = SHORT_MONTHS[Number(mm) - 1] ?? mm;
+    return `${dd} ${monthName} ${yyyy}`;
+  }
+  return `${dd}/${mm}/${yyyy}`;
+}
+
+export function formatNowInTimeZone(
+  timeZone: SystemTimeZone = 'Asia/Kolkata',
+  now: Date = new Date()
+): string {
+  try {
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).formatToParts(now);
+    const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '00';
+    return `${get('year')}-${get('month')}-${get('day')} ${get('hour')}:${get('minute')} (${timeZone})`;
+  } catch {
+    return now.toISOString().slice(0, 16).replace('T', ' ');
+  }
+}
+
+export function diffSystemSettings(
+  prev: SystemSettings,
+  next: SystemSettings
+): { field: string; before: string; after: string }[] {
+  const fields: { key: keyof SystemSettings; label: string }[] = [
+    { key: 'companyName', label: 'Company Name' },
+    { key: 'companyDetails', label: 'Company Details' },
+    { key: 'appTitle', label: 'App Title' },
+    { key: 'dateFormat', label: 'Date Format' },
+    { key: 'timeZone', label: 'Time Zone' },
+    { key: 'defaultTaskCategory', label: 'Default Category' },
+    { key: 'defaultTaskPriority', label: 'Default Priority' },
+    { key: 'defaultTaskDueTime', label: 'Default Due Time' },
+    { key: 'dueSoonWarningDays', label: 'Due-Soon Days' },
+    { key: 'requireReturnReason', label: 'Return Reason Required' },
+    { key: 'allowMultiLevelApproval', label: 'Multi-Level Approval' },
+    { key: 'forgotPasswordEnabled', label: 'Forgot Password' },
+    { key: 'employeePasswordChangeEnabled', label: 'Self Password Change' },
+    { key: 'maxFailedLoginAttempts', label: 'Max Failed Logins' },
+    { key: 'lockoutMinutes', label: 'Lockout Minutes' },
+    { key: 'backupRetentionDays', label: 'Backup Retention (Days)' },
+    { key: 'auditRetentionDays', label: 'Audit Retention (Days)' },
+  ];
+  const changes: { field: string; before: string; after: string }[] = [];
+  for (const { key, label } of fields) {
+    const before = String(prev[key] ?? '');
+    const after = String(next[key] ?? '');
+    if (before !== after) {
+      changes.push({ field: label, before: before || '—', after: after || '—' });
+    }
+  }
+  const prevScoring = JSON.stringify(prev.performanceScoring ?? {});
+  const nextScoring = JSON.stringify(next.performanceScoring ?? {});
+  if (prevScoring !== nextScoring) {
+    changes.push({
+      field: 'Performance Scoring',
+      before: `${prev.performanceScoring?.enabled ? 'On' : 'Off'} (${prev.performanceScoring?.completionWeight ?? 40}/${prev.performanceScoring?.onTimeWeight ?? 35}/${prev.performanceScoring?.verificationWeight ?? 15}/${prev.performanceScoring?.earlyWeight ?? 10})`,
+      after: `${next.performanceScoring?.enabled ? 'On' : 'Off'} (${next.performanceScoring?.completionWeight ?? 40}/${next.performanceScoring?.onTimeWeight ?? 35}/${next.performanceScoring?.verificationWeight ?? 15}/${next.performanceScoring?.earlyWeight ?? 10})`,
+    });
+  }
+  return changes;
 }
 
 function sanitizePerformanceScoring(raw: unknown): PerformanceScoringConfig {

@@ -3,9 +3,6 @@ import express, { type Request, type Response } from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createCompanyAuthRouter } from './src/server/companyAuthRoutes.ts';
-import { createDriveStorageRouter } from './src/server/driveStorageRoutes.ts';
-
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = '0.0.0.0';
@@ -14,8 +11,25 @@ async function createApp() {
   const app = express();
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '1mb' }));
-  app.use('/api', createCompanyAuthRouter());
-  app.use('/api', createDriveStorageRouter());
+  app.get('/api/auth/config', (_req: Request, res: Response) => {
+    res.json({
+      ok: true,
+      configured: true,
+      provider: 'firebase_google',
+      superAdminDomain: 'gmail.com',
+    });
+  });
+  app.get('/api/storage/status', (_req: Request, res: Response) => {
+    res.json({
+      ok: true,
+      driveConfigured: false,
+      supabaseConfigured: false,
+      activeProvider: 'local_preview',
+      folderPattern: 'DUSAD TASKPAD/<Department>/<Task ID>',
+      maxFileSizeBytes: 25 * 1024 * 1024,
+      missingDriveConfig: [],
+    });
+  });
   app.use('/api', (_req: Request, res: Response) => {
     res.status(404).json({ ok: false, message: 'API route not found.' });
   });

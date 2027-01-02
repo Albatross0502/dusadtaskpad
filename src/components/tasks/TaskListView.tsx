@@ -884,7 +884,7 @@ export function TaskListView({
                 <thead>
                   <tr className="border-b border-sage-500/70 bg-sage-100/90 text-xs font-semibold text-sage-800">
                     {onBulkAction && (
-                      <th className="w-9 py-3 pl-3 pr-1">
+                      <th scope="col" className="w-9 py-3 pl-3 pr-1">
                         <input
                           type="checkbox"
                           aria-label={t('p13.bulk.selectAllAria')}
@@ -895,11 +895,11 @@ export function TaskListView({
                       </th>
                     )}
                     {isColVisible('id') && (
-                      <th className={`whitespace-nowrap py-3 pr-2 ${onBulkAction ? 'pl-2' : 'pl-4'}`}>
+                      <th scope="col" className={`whitespace-nowrap py-3 pr-2 ${onBulkAction ? 'pl-2' : 'pl-4'}`}>
                         {t('tasks.list.colId')}
                       </th>
                     )}
-                    <th className={`px-3 py-3 ${!isColVisible('id') && !onBulkAction ? 'pl-4' : ''}`}>
+                    <th scope="col" className={`px-3 py-3 ${!isColVisible('id') && !onBulkAction ? 'pl-4' : ''}`}>
                       <button
                         type="button"
                         onClick={() => toggleSort('title')}
@@ -909,15 +909,15 @@ export function TaskListView({
                       </button>
                     </th>
                     {isColVisible('assignee') && (
-                      <th className="whitespace-nowrap px-3 py-3">{t('tasks.list.colAssignee')}</th>
+                      <th scope="col" className="whitespace-nowrap px-3 py-3">{t('tasks.list.colAssignee')}</th>
                     )}
                     {isColVisible('category') && (
-                      <th className="hidden whitespace-nowrap px-3 py-3 lg:table-cell">
+                      <th scope="col" className="hidden whitespace-nowrap px-3 py-3 lg:table-cell">
                         {t('tasks.list.colCategory')}
                       </th>
                     )}
                     {isColVisible('priority') && (
-                      <th className="whitespace-nowrap px-3 py-3">
+                      <th scope="col" className="whitespace-nowrap px-3 py-3">
                         <button
                           type="button"
                           onClick={() => toggleSort('priority')}
@@ -928,7 +928,7 @@ export function TaskListView({
                       </th>
                     )}
                     {isColVisible('status') && (
-                      <th className="whitespace-nowrap px-3 py-3">
+                      <th scope="col" className="whitespace-nowrap px-3 py-3">
                         <button
                           type="button"
                           onClick={() => toggleSort('status')}
@@ -939,7 +939,7 @@ export function TaskListView({
                       </th>
                     )}
                     {isColVisible('due') && (
-                      <th className="whitespace-nowrap px-3 py-3">
+                      <th scope="col" className="whitespace-nowrap px-3 py-3">
                         <button
                           type="button"
                           onClick={() => toggleSort('dueDate')}
@@ -949,7 +949,7 @@ export function TaskListView({
                         </button>
                       </th>
                     )}
-                    <th className="whitespace-nowrap py-3 pl-2 pr-4 text-right">
+                    <th scope="col" className="whitespace-nowrap py-3 pl-2 pr-4 text-right">
                       {t('tasks.list.colActions')}
                     </th>
                   </tr>

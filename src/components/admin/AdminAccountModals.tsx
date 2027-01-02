@@ -416,7 +416,7 @@ export function AdminResetPasswordModal({
 
     if (!supabaseEnabled) {
       setError(
-        'Live password reset requires Supabase server authentication to be configured. No local password was changed.'
+        'Server password resets are managed through Firebase Authentication. Super Admin signs in directly with verified Gmail (hardikgautam.2002@gmail.com).'
       );
       return;
     }
@@ -485,8 +485,8 @@ export function AdminResetPasswordModal({
             >
               <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-dusad-warm-700" aria-hidden="true" />
               <span>
-                Preview mode: Supabase Auth is not connected in this environment. Passwords are
-                never stored or changed in browser storage — connect Supabase to run live resets.
+                Firebase mode: Passwords are never stored in browser storage. Super Admin signs in
+                directly with verified Gmail (<span className="font-mono font-semibold">hardikgautam.2002@gmail.com</span>).
               </span>
             </div>
           )}
@@ -566,8 +566,7 @@ export function AdminResetPasswordModal({
           </label>
 
           <p className="text-[11px] leading-relaxed text-sage-600">
-            Passwords are updated directly through Supabase Auth and are never displayed, emailed,
-            or saved in plain text.
+            Passwords are never displayed, emailed, or saved in plain text.
           </p>
 
           <div className="mt-2 flex items-center justify-end gap-2">
@@ -580,7 +579,7 @@ export function AdminResetPasswordModal({
               size="sm"
               loading={submitting}
               disabled={!supabaseEnabled}
-              title={!supabaseEnabled ? 'Connect Supabase Auth to save a live password reset' : undefined}
+              title={!supabaseEnabled ? 'Use Firebase Gmail sign-in for Super Admin access' : undefined}
             >
               {submitting ? 'Saving...' : 'Save'}
             </Button>

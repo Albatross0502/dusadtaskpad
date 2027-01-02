@@ -34,13 +34,14 @@ export const FIELD_LIMITS = {
 } as const;
 
 export const TASK_STATUSES = [
+  'Assigned',
   'Not Started',
   'In Progress',
-  'Waiting',
-  'Submitted for Review',
-  'Returned for Correction',
-  'Completed',
+  'Under Review',
+  'Changes Requested',
+  'On Hold',
   'Closed But Incomplete',
+  'Completed',
 ] as const;
 
 export const TERMINAL_TASK_STATUSES = ['Completed', 'Closed But Incomplete'] as const;
