@@ -1,0 +1,649 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Core Hardened Primitives
+    // -------------------------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOptString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        request.auth.token.email == 'hardikgautam.2002@gmail.com'
+      );
+    }
+
+    function isTaskParticipant(taskData) {
+      return isSignedIn() && (
+        taskData.creatorUid == request.auth.uid ||
+        taskData.assigneeUid == request.auth.uid ||
+        (('reviewerUid' in taskData) && taskData.reviewerUid == request.auth.uid)
+      );
+    }
+
+    function isTerminalTaskStatus(status) {
+      return status == 'Completed' || status == 'Closed But Incomplete';
+    }
+
+    function canAccessParentTask(taskId) {
+      return isValidId(taskId)
+        && exists(/databases/$(database)/documents/tasks/$(taskId))
+        && (isAdmin() || isTaskParticipant(get(/databases/$(database)/documents/tasks/$(taskId)).data));
+    }
+
+    // -------------------------------------------------------------------------
+    // Validation Blueprints (Synchronised with firebase-blueprint.json)
+    // -------------------------------------------------------------------------
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['uid', 'role', 'active', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'role', 'active', 'createdAt'])
+        && isValidId(data.uid)
+        && data.role in ['director', 'super_admin']
+        && data.active is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidBranch(data) {
+      return data.keys().hasAll(['id', 'name', 'code', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'code', 'active', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.code is string && data.code.size() >= 1 && data.code.size() <= 32 && data.code.matches('^[A-Z0-9_\\-]+$')
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDepartment(data) {
+      return data.keys().hasAll(['id', 'name', 'active', 'restricted', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'branchId', 'managerId', 'active', 'restricted', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && isOptString(data, 'branchId', 128)
+        && isOptString(data, 'managerId', 128)
+        && data.active is bool
+        && data.restricted is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSubDepartment(data) {
+      return data.keys().hasAll(['id', 'departmentId', 'name', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'departmentId', 'name', 'active', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.departmentId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDepartmentTransfer(data) {
+      return data.keys().hasAll(['id', 'employeeId', 'fromDepartmentId', 'toDepartmentId', 'transferredByUid', 'createdAt'])
+        && data.keys().hasOnly(['id', 'employeeId', 'fromDepartmentId', 'toDepartmentId', 'reason', 'transferredByUid', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.employeeId)
+        && data.fromDepartmentId is string && data.fromDepartmentId.size() >= 1 && data.fromDepartmentId.size() <= 128
+        && data.toDepartmentId is string && data.toDepartmentId.size() >= 1 && data.toDepartmentId.size() <= 128
+        && isOptString(data, 'reason', 500)
+        && data.transferredByUid is string && data.transferredByUid.size() >= 1 && data.transferredByUid.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    function isValidEmployee(data) {
+      return data.keys().hasAll(['id', 'authUid', 'employeeCode', 'loginId', 'name', 'departmentId', 'role', 'active', 'archived', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'authUid', 'employeeCode', 'loginId', 'name', 'departmentId', 'subDepartment', 'branchId', 'designation', 'role', 'managerId', 'teamLeaderId', 'active', 'archived', 'passwordStatus', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.authUid is string && data.authUid.size() >= 1 && data.authUid.size() <= 128
+        && data.employeeCode is string && data.employeeCode.size() >= 1 && data.employeeCode.size() <= 40 && data.employeeCode.matches('^[A-Za-z0-9_\\-]+$')
+        && data.loginId is string && data.loginId.size() >= 3 && data.loginId.size() <= 40 && data.loginId.matches('^[A-Z0-9_\\-]+$')
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.departmentId is string && data.departmentId.size() >= 1 && data.departmentId.size() <= 128
+        && isOptString(data, 'subDepartment', 120)
+        && isOptString(data, 'branchId', 128)
+        && isOptString(data, 'designation', 120)
+        && data.role in ['director', 'super_admin', 'department_manager', 'team_leader', 'employee', 'reviewer']
+        && isOptString(data, 'managerId', 128)
+        && isOptString(data, 'teamLeaderId', 128)
+        && data.active is bool
+        && data.archived is bool
+        && (!('passwordStatus' in data) || data.passwordStatus in ['temporary', 'changed_by_employee', 'reset_pending'])
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEmployeePrivateContact(data) {
+      return data.keys().hasAll(['employeeId', 'authUid', 'updatedAt'])
+        && data.keys().hasOnly(['employeeId', 'authUid', 'email', 'phone', 'lastLoginAt', 'passwordChangedAt', 'exitDate', 'exitReason', 'updatedAt'])
+        && data.employeeId is string && data.employeeId.size() >= 1 && data.employeeId.size() <= 128
+        && data.authUid is string && data.authUid.size() >= 1 && data.authUid.size() <= 128
+        && isOptString(data, 'email', 180)
+        && isOptString(data, 'phone', 30)
+        && (!('lastLoginAt' in data) || data.lastLoginAt is timestamp)
+        && (!('passwordChangedAt' in data) || data.passwordChangedAt is timestamp)
+        && isOptString(data, 'exitDate', 32)
+        && isOptString(data, 'exitReason', 300)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAuthIdentity(data) {
+      return data.keys().hasAll(['loginIdNormalized', 'employeeId', 'authUid', 'updatedAt'])
+        && data.keys().hasOnly(['loginIdNormalized', 'employeeId', 'authUid', 'updatedAt'])
+        && data.loginIdNormalized is string && data.loginIdNormalized.size() >= 3 && data.loginIdNormalized.size() <= 40 && data.loginIdNormalized.matches('^[A-Z0-9_\\-]+$')
+        && data.employeeId is string && data.employeeId.size() >= 1 && data.employeeId.size() <= 128
+        && data.authUid is string && data.authUid.size() >= 1 && data.authUid.size() <= 128
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPermissionEntry(data) {
+      return data.keys().hasAll(['role', 'permissionKey', 'allowed', 'updatedByUid', 'updatedAt'])
+        && data.keys().hasOnly(['role', 'permissionKey', 'departmentId', 'allowed', 'updatedByUid', 'updatedAt'])
+        && data.role in ['director', 'super_admin', 'department_manager', 'team_leader', 'employee', 'reviewer']
+        && data.permissionKey in [
+          'view_company_dashboard', 'create_tasks', 'edit_any_task', 'delete_tasks',
+          'manage_recurring', 'approve_tasks', 'reject_incomplete', 'manage_organisation',
+          'export_reports', 'view_user_activity', 'view_audit_history', 'manage_admin_settings'
+        ]
+        && isOptString(data, 'departmentId', 128)
+        && data.allowed is bool
+        && data.updatedByUid is string && data.updatedByUid.size() >= 1 && data.updatedByUid.size() <= 128
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTask(data) {
+      return data.keys().hasAll(['id', 'title', 'departmentId', 'creatorUid', 'assigneeUid', 'category', 'priority', 'status', 'progressPercent', 'archived', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'title', 'description', 'departmentId', 'subDepartment', 'branchId', 'creatorUid', 'assigneeUid', 'reviewerUid', 'category', 'priority', 'status', 'progressPercent', 'dueDate', 'dueTime', 'archived', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 240
+        && isOptString(data, 'description', 4000)
+        && data.departmentId is string && data.departmentId.size() >= 1 && data.departmentId.size() <= 128
+        && isOptString(data, 'subDepartment', 120)
+        && isOptString(data, 'branchId', 128)
+        && data.creatorUid is string && data.creatorUid.size() >= 1 && data.creatorUid.size() <= 128
+        && data.assigneeUid is string && data.assigneeUid.size() >= 1 && data.assigneeUid.size() <= 128
+        && isOptString(data, 'reviewerUid', 128)
+        && data.category in ['Daily', 'Weekly', 'Monthly', 'Other']
+        && data.priority in ['High', 'Medium', 'Low']
+        && data.status in ['Not Started', 'In Progress', 'Waiting', 'Submitted for Review', 'Returned for Correction', 'Completed', 'Closed But Incomplete']
+        && data.progressPercent is number && data.progressPercent >= 0 && data.progressPercent <= 100
+        && isOptString(data, 'dueDate', 32)
+        && isOptString(data, 'dueTime', 16)
+        && data.archived is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTaskComment(data) {
+      return data.keys().hasAll(['id', 'taskId', 'authorUid', 'authorName', 'body', 'createdAt'])
+        && data.keys().hasOnly(['id', 'taskId', 'authorUid', 'authorName', 'body', 'createdAt'])
+        && isValidId(data.id)
+        && data.taskId is string && data.taskId.size() >= 1 && data.taskId.size() <= 128
+        && data.authorUid is string && data.authorUid.size() >= 1 && data.authorUid.size() <= 128
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 120
+        && data.body is string && data.body.size() >= 1 && data.body.size() <= 3000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidTaskChecklistItem(data) {
+      return data.keys().hasAll(['id', 'taskId', 'text', 'done', 'updatedByUid', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'taskId', 'text', 'done', 'updatedByUid', 'updatedAt'])
+        && isValidId(data.id)
+        && data.taskId is string && data.taskId.size() >= 1 && data.taskId.size() <= 128
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 300
+        && data.done is bool
+        && data.updatedByUid is string && data.updatedByUid.size() >= 1 && data.updatedByUid.size() <= 128
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTaskAttachment(data) {
+      return data.keys().hasAll(['id', 'taskId', 'name', 'mimeType', 'sizeBytes', 'storageProvider', 'uploadedByUid', 'archived', 'createdAt'])
+        && data.keys().hasOnly(['id', 'taskId', 'name', 'mimeType', 'sizeBytes', 'storageProvider', 'driveFileId', 'driveFolderPath', 'uploadedByUid', 'archived', 'createdAt'])
+        && isValidId(data.id)
+        && data.taskId is string && data.taskId.size() >= 1 && data.taskId.size() <= 128
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 255
+        && data.mimeType is string && data.mimeType.size() >= 1 && data.mimeType.size() <= 120
+        && data.sizeBytes is number && data.sizeBytes >= 0 && data.sizeBytes <= 26214400
+        && data.storageProvider in ['google_drive', 'supabase_legacy']
+        && isOptString(data, 'driveFileId', 200)
+        && isOptString(data, 'driveFolderPath', 400)
+        && data.uploadedByUid is string && data.uploadedByUid.size() >= 1 && data.uploadedByUid.size() <= 128
+        && data.archived is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidTaskHistoryEntry(data) {
+      return data.keys().hasAll(['id', 'taskId', 'eventType', 'actorUid', 'createdAt'])
+        && data.keys().hasOnly(['id', 'taskId', 'eventType', 'actorUid', 'note', 'createdAt'])
+        && isValidId(data.id)
+        && data.taskId is string && data.taskId.size() >= 1 && data.taskId.size() <= 128
+        && data.eventType is string && data.eventType.size() >= 1 && data.eventType.size() <= 64
+        && data.actorUid is string && data.actorUid.size() >= 1 && data.actorUid.size() <= 128
+        && isOptString(data, 'note', 1000)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidRecurringTemplate(data) {
+      return data.keys().hasAll(['id', 'title', 'departmentId', 'assigneeUid', 'category', 'frequency', 'active', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'title', 'departmentId', 'assigneeUid', 'category', 'frequency', 'nextOccurrence', 'active', 'createdByUid', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 240
+        && data.departmentId is string && data.departmentId.size() >= 1 && data.departmentId.size() <= 128
+        && data.assigneeUid is string && data.assigneeUid.size() >= 1 && data.assigneeUid.size() <= 128
+        && data.category in ['Daily', 'Weekly', 'Monthly', 'Other']
+        && data.frequency in ['Daily', 'Weekly', 'Monthly', 'Yearly']
+        && isOptString(data, 'nextOccurrence', 32)
+        && data.active is bool
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTaskTemplate(data) {
+      return data.keys().hasAll(['id', 'title', 'departmentId', 'category', 'active', 'createdByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'title', 'departmentId', 'category', 'active', 'createdByUid', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 240
+        && data.departmentId is string && data.departmentId.size() >= 1 && data.departmentId.size() <= 128
+        && data.category in ['Daily', 'Weekly', 'Monthly', 'Other']
+        && data.active is bool
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLinkedDocument(data) {
+      return data.keys().hasAll(['id', 'taskId', 'title', 'url', 'addedByUid', 'createdAt'])
+        && data.keys().hasOnly(['id', 'taskId', 'title', 'url', 'addedByUid', 'createdAt'])
+        && isValidId(data.id)
+        && data.taskId is string && data.taskId.size() >= 1 && data.taskId.size() <= 128
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.url is string && data.url.size() >= 8 && data.url.size() <= 1000 && data.url.matches('^https://.*')
+        && data.addedByUid is string && data.addedByUid.size() >= 1 && data.addedByUid.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['id', 'recipientUid', 'eventType', 'title', 'message', 'read', 'createdAt'])
+        && data.keys().hasOnly(['id', 'recipientUid', 'eventType', 'title', 'message', 'read', 'createdAt'])
+        && isValidId(data.id)
+        && data.recipientUid is string && data.recipientUid.size() >= 1 && data.recipientUid.size() <= 128
+        && data.eventType is string && data.eventType.size() >= 1 && data.eventType.size() <= 64
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 180
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 600
+        && data.read is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidNotificationLog(data) {
+      return data.keys().hasAll(['id', 'channel', 'recipientUid', 'eventType', 'status', 'createdAt'])
+        && data.keys().hasOnly(['id', 'channel', 'recipientUid', 'eventType', 'status', 'errorMessage', 'createdAt'])
+        && isValidId(data.id)
+        && data.channel in ['in_app', 'gmail', 'whatsapp']
+        && data.recipientUid is string && data.recipientUid.size() >= 1 && data.recipientUid.size() <= 128
+        && data.eventType is string && data.eventType.size() >= 1 && data.eventType.size() <= 64
+        && data.status in ['pending', 'sent', 'delivered', 'read', 'failed']
+        && isOptString(data, 'errorMessage', 500)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidActivityLog(data) {
+      return data.keys().hasAll(['id', 'actorUid', 'action', 'source', 'createdAt'])
+        && data.keys().hasOnly(['id', 'actorUid', 'departmentId', 'action', 'targetId', 'detail', 'source', 'createdAt'])
+        && isValidId(data.id)
+        && data.actorUid is string && data.actorUid.size() >= 1 && data.actorUid.size() <= 128
+        && isOptString(data, 'departmentId', 128)
+        && data.action is string && data.action.size() >= 1 && data.action.size() <= 120
+        && isOptString(data, 'targetId', 128)
+        && isOptString(data, 'detail', 1000)
+        && data.source in ['website', 'server', 'sheets_sync', 'drive_sync']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidLoginHistory(data) {
+      return data.keys().hasAll(['id', 'eventType', 'success', 'createdAt'])
+        && data.keys().hasOnly(['id', 'employeeId', 'loginId', 'eventType', 'success', 'reason', 'createdAt'])
+        && isValidId(data.id)
+        && isOptString(data, 'employeeId', 128)
+        && isOptString(data, 'loginId', 40)
+        && data.eventType in ['login_success', 'login_failed', 'login_blocked', 'password_changed', 'password_reset', 'session_revoked']
+        && data.success is bool
+        && isOptString(data, 'reason', 240)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSystemSettings(data) {
+      return data.keys().hasAll(['companyName', 'timezone', 'defaultLanguage', 'maintenanceMode', 'updatedByUid', 'updatedAt'])
+        && data.keys().hasOnly(['companyName', 'timezone', 'defaultLanguage', 'maintenanceMode', 'maintenanceMessage', 'requireReturnReason', 'allowMultiLevelApproval', 'updatedByUid', 'updatedAt'])
+        && data.companyName is string && data.companyName.size() >= 1 && data.companyName.size() <= 160
+        && data.timezone is string && data.timezone.size() >= 1 && data.timezone.size() <= 64
+        && data.defaultLanguage in ['en', 'hi']
+        && data.maintenanceMode is bool
+        && isOptString(data, 'maintenanceMessage', 500)
+        && (!('requireReturnReason' in data) || data.requireReturnReason is bool)
+        && (!('allowMultiLevelApproval' in data) || data.allowMultiLevelApproval is bool)
+        && data.updatedByUid is string && data.updatedByUid.size() >= 1 && data.updatedByUid.size() <= 128
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSyncQueueJob(data) {
+      return data.keys().hasAll(['id', 'target', 'recordId', 'idempotencyKey', 'status', 'attempts', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'target', 'recordId', 'idempotencyKey', 'status', 'attempts', 'lastError', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.target in ['google_sheets', 'google_drive', 'gmail', 'whatsapp']
+        && data.recordId is string && data.recordId.size() >= 1 && data.recordId.size() <= 128
+        && data.idempotencyKey is string && data.idempotencyKey.size() >= 1 && data.idempotencyKey.size() <= 200
+        && data.status in ['pending', 'processing', 'completed', 'failed']
+        && data.attempts is number && data.attempts >= 0 && data.attempts <= 50
+        && isOptString(data, 'lastError', 500)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRecycleBinItem(data) {
+      return data.keys().hasAll(['id', 'entityType', 'originalId', 'deletedByUid', 'deletedAt'])
+        && data.keys().hasOnly(['id', 'entityType', 'originalId', 'deletedByUid', 'reason', 'deletedAt'])
+        && isValidId(data.id)
+        && data.entityType in ['employee', 'task', 'department', 'sub_department', 'attachment']
+        && data.originalId is string && data.originalId.size() >= 1 && data.originalId.size() <= 128
+        && data.deletedByUid is string && data.deletedByUid.size() >= 1 && data.deletedByUid.size() <= 128
+        && isOptString(data, 'reason', 500)
+        && data.deletedAt is timestamp;
+    }
+
+    function isValidBackupRecord(data) {
+      return data.keys().hasAll(['id', 'status', 'scope', 'createdByUid', 'createdAt'])
+        && data.keys().hasOnly(['id', 'status', 'scope', 'createdByUid', 'createdAt'])
+        && isValidId(data.id)
+        && data.status in ['completed', 'failed', 'verified']
+        && data.scope is string && data.scope.size() >= 1 && data.scope.size() <= 120
+        && data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    function isValidImportBatch(data) {
+      return data.keys().hasAll(['id', 'entityType', 'sourceFilename', 'status', 'rowCount', 'importedByUid', 'createdAt'])
+        && data.keys().hasOnly(['id', 'entityType', 'sourceFilename', 'status', 'rowCount', 'importedByUid', 'createdAt'])
+        && isValidId(data.id)
+        && data.entityType in ['departments', 'employees', 'tasks', 'mixed']
+        && data.sourceFilename is string && data.sourceFilename.size() >= 1 && data.sourceFilename.size() <= 255
+        && data.status in ['preview', 'committed', 'failed']
+        && data.rowCount is number && data.rowCount >= 0 && data.rowCount <= 10000
+        && data.importedByUid is string && data.importedByUid.size() >= 1 && data.importedByUid.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Rules (Every collection in firebase-blueprint.json covered)
+    // -------------------------------------------------------------------------
+    match /test/{docId} {
+      allow get: if isSignedIn() && docId == 'connection';
+    }
+
+    match /admins/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(uid) && isValidAdminUser(incoming()) && incoming().uid == uid && incoming().createdAt == request.time;
+      allow update: if isAdmin() && isValidId(uid) && isValidAdminUser(incoming()) && incoming().uid == existing().uid && incoming().createdAt == existing().createdAt && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'active']);
+      allow delete: if false;
+    }
+
+    match /branches/{branchId} {
+      allow get: if isSignedIn() && isValidId(branchId) && (isAdmin() || existing().active == true);
+      allow list: if isSignedIn() && (isAdmin() || resource.data.active == true);
+      allow create: if isAdmin() && isValidId(branchId) && isValidBranch(incoming()) && incoming().id == branchId && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(branchId) && isValidBranch(incoming()) && incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'code', 'active', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /departments/{departmentId} {
+      allow get: if isSignedIn() && isValidId(departmentId) && (isAdmin() || existing().active == true);
+      allow list: if isSignedIn() && (isAdmin() || resource.data.active == true);
+      allow create: if isAdmin() && isValidId(departmentId) && isValidDepartment(incoming()) && incoming().id == departmentId && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(departmentId) && isValidDepartment(incoming()) && incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'branchId', 'managerId', 'active', 'restricted', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /subDepartments/{subDepartmentId} {
+      allow get: if isSignedIn() && isValidId(subDepartmentId) && (isAdmin() || existing().active == true);
+      allow list: if isSignedIn() && (isAdmin() || resource.data.active == true);
+      allow create: if isAdmin() && isValidId(subDepartmentId) && isValidSubDepartment(incoming()) && incoming().id == subDepartmentId && exists(/databases/$(database)/documents/departments/$(incoming().departmentId)) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(subDepartmentId) && isValidSubDepartment(incoming()) && incoming().id == existing().id && incoming().departmentId == existing().departmentId && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'active', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /departmentTransfers/{transferId} {
+      allow get: if isAdmin() && isValidId(transferId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(transferId) && isValidDepartmentTransfer(incoming()) && incoming().id == transferId && exists(/databases/$(database)/documents/employees/$(incoming().employeeId)) && incoming().transferredByUid == request.auth.uid && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /employees/{employeeId} {
+      allow get: if isSignedIn() && isValidId(employeeId) && (isAdmin() || existing().authUid == request.auth.uid || existing().active == true);
+      allow list: if isSignedIn() && (isAdmin() || resource.data.authUid == request.auth.uid);
+      allow create: if isAdmin() && isValidId(employeeId) && isValidEmployee(incoming()) && incoming().id == employeeId && exists(/databases/$(database)/documents/departments/$(incoming().departmentId)) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isSignedIn() && isVerified() && isValidId(employeeId) && isValidEmployee(incoming())
+        && incoming().id == existing().id
+        && incoming().authUid == existing().authUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['employeeCode', 'loginId', 'name', 'departmentId', 'subDepartment', 'branchId', 'designation', 'role', 'managerId', 'teamLeaderId', 'active', 'archived', 'passwordStatus', 'updatedAt'])) ||
+          (existing().authUid == request.auth.uid && incoming().passwordStatus == 'changed_by_employee' && incoming().diff(existing()).affectedKeys().hasOnly(['passwordStatus', 'updatedAt']))
+        );
+      allow delete: if false;
+
+      match /private/{docId} {
+        allow get: if isSignedIn() && isValidId(employeeId) && isValidId(docId) && (isAdmin() || (docId == 'contact' && existing().authUid == request.auth.uid));
+        allow list: if isAdmin();
+        allow create: if isAdmin() && isValidId(employeeId) && isValidId(docId) && docId == 'contact' && exists(/databases/$(database)/documents/employees/$(employeeId)) && isValidEmployeePrivateContact(incoming()) && incoming().employeeId == employeeId && incoming().updatedAt == request.time;
+        allow update: if isVerified() && isValidId(employeeId) && isValidId(docId) && docId == 'contact' && isValidEmployeePrivateContact(incoming())
+          && incoming().employeeId == existing().employeeId
+          && incoming().authUid == existing().authUid
+          && incoming().updatedAt == request.time
+          && (
+            (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'phone', 'lastLoginAt', 'passwordChangedAt', 'exitDate', 'exitReason', 'updatedAt'])) ||
+            (existing().authUid == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['phone', 'updatedAt']))
+          );
+        allow delete: if false;
+      }
+    }
+
+    match /authIdentities/{loginIdNormalized} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin() && isValidId(loginIdNormalized) && isValidAuthIdentity(incoming()) && incoming().loginIdNormalized == loginIdNormalized && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(loginIdNormalized) && isValidAuthIdentity(incoming()) && incoming().loginIdNormalized == existing().loginIdNormalized && incoming().updatedAt == request.time && incoming().diff(existing()).affectedKeys().hasOnly(['employeeId', 'authUid', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /permissionMatrix/{entryId} {
+      allow get: if isSignedIn() && isValidId(entryId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(entryId) && isValidPermissionEntry(incoming()) && incoming().updatedByUid == request.auth.uid && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(entryId) && isValidPermissionEntry(incoming()) && incoming().role == existing().role && incoming().permissionKey == existing().permissionKey && incoming().updatedByUid == request.auth.uid && incoming().updatedAt == request.time && incoming().diff(existing()).affectedKeys().hasOnly(['allowed', 'updatedByUid', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /departmentPermissions/{entryId} {
+      allow get: if isSignedIn() && isValidId(entryId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(entryId) && isValidPermissionEntry(incoming()) && ('departmentId' in incoming()) && incoming().updatedByUid == request.auth.uid && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(entryId) && isValidPermissionEntry(incoming()) && incoming().role == existing().role && incoming().permissionKey == existing().permissionKey && incoming().updatedByUid == request.auth.uid && incoming().updatedAt == request.time && incoming().diff(existing()).affectedKeys().hasOnly(['allowed', 'updatedByUid', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /tasks/{taskId} {
+      allow get: if isSignedIn() && isValidId(taskId) && (isAdmin() || isTaskParticipant(existing()));
+      allow list: if isSignedIn() && (isAdmin() || resource.data.creatorUid == request.auth.uid || resource.data.assigneeUid == request.auth.uid || (('reviewerUid' in resource.data) && resource.data.reviewerUid == request.auth.uid));
+      allow create: if isVerified() && isValidId(taskId) && isValidTask(incoming())
+        && incoming().id == taskId
+        && incoming().creatorUid == request.auth.uid
+        && incoming().archived == false
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/departments/$(incoming().departmentId));
+      allow update: if isVerified() && isValidId(taskId) && isValidTask(incoming())
+        && incoming().id == existing().id
+        && incoming().creatorUid == existing().creatorUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'departmentId', 'subDepartment', 'branchId', 'assigneeUid', 'reviewerUid', 'category', 'priority', 'status', 'progressPercent', 'dueDate', 'dueTime', 'archived', 'updatedAt'])) ||
+          (!isTerminalTaskStatus(existing().status) && existing().creatorUid == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'assigneeUid', 'reviewerUid', 'priority', 'dueDate', 'dueTime', 'status', 'progressPercent', 'updatedAt'])) ||
+          (!isTerminalTaskStatus(existing().status) && existing().assigneeUid == request.auth.uid && incoming().status in ['Not Started', 'In Progress', 'Waiting', 'Submitted for Review'] && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'progressPercent', 'updatedAt'])) ||
+          (!isTerminalTaskStatus(existing().status) && ('reviewerUid' in existing()) && existing().reviewerUid == request.auth.uid && incoming().status in ['Returned for Correction', 'Completed', 'Closed But Incomplete'] && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+        );
+      allow delete: if false;
+
+      match /comments/{commentId} {
+        allow get: if isValidId(commentId) && canAccessParentTask(taskId);
+        allow list: if canAccessParentTask(taskId);
+        allow create: if isVerified() && isValidId(commentId) && canAccessParentTask(taskId) && isValidTaskComment(incoming()) && incoming().id == commentId && incoming().taskId == taskId && incoming().authorUid == request.auth.uid && incoming().createdAt == request.time;
+        allow update, delete: if false;
+      }
+
+      match /checklists/{itemId} {
+        allow get: if isValidId(itemId) && canAccessParentTask(taskId);
+        allow list: if canAccessParentTask(taskId);
+        allow create: if isVerified() && isValidId(itemId) && canAccessParentTask(taskId) && isValidTaskChecklistItem(incoming()) && incoming().id == itemId && incoming().taskId == taskId && incoming().updatedByUid == request.auth.uid && incoming().updatedAt == request.time;
+        allow update: if isVerified() && isValidId(itemId) && canAccessParentTask(taskId) && isValidTaskChecklistItem(incoming()) && incoming().id == existing().id && incoming().taskId == existing().taskId && incoming().updatedByUid == request.auth.uid && incoming().updatedAt == request.time && incoming().diff(existing()).affectedKeys().hasOnly(['text', 'done', 'updatedByUid', 'updatedAt']);
+        allow delete: if isAdmin() && isValidId(itemId) && canAccessParentTask(taskId);
+      }
+
+      match /attachments/{attachmentId} {
+        allow get: if isValidId(attachmentId) && canAccessParentTask(taskId);
+        allow list: if canAccessParentTask(taskId);
+        allow create: if isVerified() && isValidId(attachmentId) && canAccessParentTask(taskId) && isValidTaskAttachment(incoming()) && incoming().id == attachmentId && incoming().taskId == taskId && incoming().uploadedByUid == request.auth.uid && incoming().archived == false && incoming().createdAt == request.time;
+        allow update: if isVerified() && isValidId(attachmentId) && canAccessParentTask(taskId) && isValidTaskAttachment(incoming()) && incoming().id == existing().id && incoming().taskId == existing().taskId && incoming().uploadedByUid == existing().uploadedByUid && incoming().createdAt == existing().createdAt && (isAdmin() || existing().uploadedByUid == request.auth.uid) && incoming().diff(existing()).affectedKeys().hasOnly(['archived']);
+        allow delete: if false;
+      }
+
+      match /history/{entryId} {
+        allow get: if isValidId(entryId) && canAccessParentTask(taskId);
+        allow list: if canAccessParentTask(taskId);
+        allow create: if isVerified() && isValidId(entryId) && canAccessParentTask(taskId) && isValidTaskHistoryEntry(incoming()) && incoming().id == entryId && incoming().taskId == taskId && incoming().actorUid == request.auth.uid && incoming().createdAt == request.time;
+        allow update, delete: if false;
+      }
+    }
+
+    match /recurringTemplates/{templateId} {
+      allow get: if isSignedIn() && isValidId(templateId) && (isAdmin() || existing().createdByUid == request.auth.uid || existing().assigneeUid == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || resource.data.createdByUid == request.auth.uid || resource.data.assigneeUid == request.auth.uid);
+      allow create: if isAdmin() && isValidId(templateId) && isValidRecurringTemplate(incoming()) && incoming().id == templateId && incoming().createdByUid == request.auth.uid && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(templateId) && isValidRecurringTemplate(incoming()) && incoming().id == existing().id && incoming().createdByUid == existing().createdByUid && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'departmentId', 'assigneeUid', 'category', 'frequency', 'nextOccurrence', 'active', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /taskTemplates/{templateId} {
+      allow get: if isSignedIn() && isValidId(templateId) && (isAdmin() || existing().active == true);
+      allow list: if isSignedIn() && (isAdmin() || resource.data.active == true);
+      allow create: if isAdmin() && isValidId(templateId) && isValidTaskTemplate(incoming()) && incoming().id == templateId && incoming().createdByUid == request.auth.uid && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(templateId) && isValidTaskTemplate(incoming()) && incoming().id == existing().id && incoming().createdByUid == existing().createdByUid && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'departmentId', 'category', 'active', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /linkedDocuments/{docId} {
+      allow get: if isSignedIn() && isValidId(docId) && canAccessParentTask(existing().taskId);
+      allow list: if isSignedIn() && (isAdmin() || resource.data.addedByUid == request.auth.uid);
+      allow create: if isVerified() && isValidId(docId) && isValidLinkedDocument(incoming()) && incoming().id == docId && incoming().addedByUid == request.auth.uid && canAccessParentTask(incoming().taskId) && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /notifications/{notificationId} {
+      allow get: if isSignedIn() && isValidId(notificationId) && (isAdmin() || existing().recipientUid == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || resource.data.recipientUid == request.auth.uid);
+      allow create: if isAdmin() && isValidId(notificationId) && isValidNotification(incoming()) && incoming().id == notificationId && incoming().createdAt == request.time;
+      allow update: if isVerified() && isValidId(notificationId) && isValidNotification(incoming()) && incoming().id == existing().id && incoming().recipientUid == existing().recipientUid && incoming().createdAt == existing().createdAt && (isAdmin() || existing().recipientUid == request.auth.uid) && incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+      allow delete: if false;
+    }
+
+    match /notificationLogs/{logId} {
+      allow get: if isAdmin() && isValidId(logId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(logId) && isValidNotificationLog(incoming()) && incoming().id == logId && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /activityLogs/{logId} {
+      allow get: if isAdmin() && isValidId(logId);
+      allow list: if isAdmin();
+      allow create: if isVerified() && isValidId(logId) && isValidActivityLog(incoming()) && incoming().id == logId && incoming().actorUid == request.auth.uid && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /loginHistory/{logId} {
+      allow get: if isAdmin() && isValidId(logId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(logId) && isValidLoginHistory(incoming()) && incoming().id == logId && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /systemSettings/{settingId} {
+      allow get: if isSignedIn() && isValidId(settingId) && settingId == 'global';
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(settingId) && settingId == 'global' && isValidSystemSettings(incoming()) && incoming().updatedByUid == request.auth.uid && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(settingId) && settingId == 'global' && isValidSystemSettings(incoming()) && incoming().updatedByUid == request.auth.uid && incoming().updatedAt == request.time && incoming().diff(existing()).affectedKeys().hasOnly(['companyName', 'timezone', 'defaultLanguage', 'maintenanceMode', 'maintenanceMessage', 'requireReturnReason', 'allowMultiLevelApproval', 'updatedByUid', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /syncQueue/{jobId} {
+      allow get: if isAdmin() && isValidId(jobId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(jobId) && isValidSyncQueueJob(incoming()) && incoming().id == jobId && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(jobId) && isValidSyncQueueJob(incoming()) && incoming().id == existing().id && incoming().idempotencyKey == existing().idempotencyKey && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'attempts', 'lastError', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /recycleBin/{itemId} {
+      allow get: if isAdmin() && isValidId(itemId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(itemId) && isValidRecycleBinItem(incoming()) && incoming().id == itemId && incoming().deletedByUid == request.auth.uid && incoming().deletedAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(itemId);
+    }
+
+    match /backups/{backupId} {
+      allow get: if isAdmin() && isValidId(backupId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(backupId) && isValidBackupRecord(incoming()) && incoming().id == backupId && incoming().createdByUid == request.auth.uid && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /importBatches/{batchId} {
+      allow get: if isAdmin() && isValidId(batchId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(batchId) && isValidImportBatch(incoming()) && incoming().id == batchId && incoming().importedByUid == request.auth.uid && incoming().createdAt == request.time;
+      allow update: if isAdmin() && isValidId(batchId) && isValidImportBatch(incoming()) && incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'rowCount']);
+      allow delete: if false;
+    }
+  }
+}

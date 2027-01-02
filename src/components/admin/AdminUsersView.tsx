@@ -30,6 +30,7 @@ import {
   CreateCompanyAccountModal,
 } from './AdminAccountModals';
 import { AdminSubNav } from './AdminSubNav';
+import { GoogleSheetsRegisterCard } from './GoogleSheetsRegisterCard';
 
 interface AdminUsersViewProps {
   dataset: DemoDataset;
@@ -563,6 +564,10 @@ export function AdminUsersView({
           </>
         )}
       </Surface>
+
+      {canManageAccounts && (
+        <GoogleSheetsRegisterCard employees={dataset.employees} />
+      )}
 
       <CreateCompanyAccountModal
         open={createOpen}

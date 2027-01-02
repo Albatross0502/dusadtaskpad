@@ -1,0 +1,22 @@
+{
+  "backupId": "phase2-pre-firebase-20270102T032553Z",
+  "createdAtUtc": "2027-01-02T03:25:54Z",
+  "archiveFile": ".backups/dusad-taskpad-phase2-pre-firebase-20270102T032553Z.tar.gz",
+  "checksumFile": ".backups/dusad-taskpad-phase2-pre-firebase-20270102T032553Z.sha256",
+  "archiveSizeBytes": 5120029,
+  "archivedEntries": 350,
+  "productionVersion": {
+    "appName": "DUSAD TASKPAD",
+    "packageVersion": "0.0.0",
+    "cloudflareWorkerName": "dusadtaskopad",
+    "cloudflareProductionUrl": "https://dusadtaskopad.hardikgautam-2002.workers.dev",
+    "supabaseProjectRef": "wfhfybleqtvfzohswosa",
+    "supabaseMigrationsCount": 8,
+    "supabaseTablesCount": 39,
+    "supabaseStorageBucket": "task-attachments",
+    "gitCommit": "no-git-repo-in-container"
+  },
+  "secretsIncluded": false,
+  "liveDatabaseExportIncluded": false,
+  "liveDatabaseExportNote": "Live Supabase export requires project owner access (no SUPABASE_SERVICE_ROLE_KEY in workspace). See BACKUP_AND_RECOVERY_GUIDE.md."
+}

@@ -1,0 +1,474 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "Admin User",
+      "description": "Trusted administrator marker document keyed by Firebase Auth UID for zero-claim RBAC.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["director", "super_admin"] },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "role", "active", "createdAt"]
+    },
+    "Branch": {
+      "title": "Branch",
+      "description": "Future multi-branch organisation unit (Phase 32 readiness).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "code": { "type": "string", "minLength": 1, "maxLength": 32, "pattern": "^[A-Z0-9_\\-]+$" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "code", "active", "createdAt", "updatedAt"]
+    },
+    "Department": {
+      "title": "Department",
+      "description": "Company department record preserving exact verbatim master names.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "branchId": { "type": "string", "maxLength": 128 },
+        "managerId": { "type": "string", "maxLength": 128 },
+        "active": { "type": "boolean" },
+        "restricted": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "active", "restricted", "createdAt", "updatedAt"]
+    },
+    "SubDepartment": {
+      "title": "Sub-Department",
+      "description": "Sub-department belonging to a parent department (e.g., Accounts sub-departments).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "departmentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "departmentId", "name", "active", "createdAt", "updatedAt"]
+    },
+    "DepartmentTransfer": {
+      "title": "Department Transfer",
+      "description": "Immutable history record of employee department transfers.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "employeeId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fromDepartmentId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "toDepartmentId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "reason": { "type": "string", "maxLength": 500 },
+        "transferredByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "employeeId", "fromDepartmentId", "toDepartmentId", "transferredByUid", "createdAt"]
+    },
+    "Employee": {
+      "title": "Employee Profile",
+      "description": "Non-PII organisational employee profile (PII contact data isolated in private subcollection).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "employeeCode": { "type": "string", "minLength": 1, "maxLength": 40, "pattern": "^[A-Za-z0-9_\\-]+$" },
+        "loginId": { "type": "string", "minLength": 3, "maxLength": 40, "pattern": "^[A-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "departmentId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "subDepartment": { "type": "string", "maxLength": 120 },
+        "branchId": { "type": "string", "maxLength": 128 },
+        "designation": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["director", "super_admin", "department_manager", "team_leader", "employee", "reviewer"] },
+        "managerId": { "type": "string", "maxLength": 128 },
+        "teamLeaderId": { "type": "string", "maxLength": 128 },
+        "active": { "type": "boolean" },
+        "archived": { "type": "boolean" },
+        "passwordStatus": { "type": "string", "enum": ["temporary", "changed_by_employee", "reset_pending"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "authUid", "employeeCode", "loginId", "name", "departmentId", "role", "active", "archived", "createdAt", "updatedAt"]
+    },
+    "EmployeePrivateContact": {
+      "title": "Employee Private Contact (PII)",
+      "description": "Isolated PII document containing email, phone, and account security metadata.",
+      "type": "object",
+      "properties": {
+        "employeeId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "authUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 180 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "lastLoginAt": { "type": "string", "format": "date-time" },
+        "passwordChangedAt": { "type": "string", "format": "date-time" },
+        "exitDate": { "type": "string", "maxLength": 32 },
+        "exitReason": { "type": "string", "maxLength": 300 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["employeeId", "authUid", "updatedAt"]
+    },
+    "AuthIdentity": {
+      "title": "Auth Identity Mapping",
+      "description": "Private mapping from normalised Company Login ID to internal Auth account (never readable by browsers).",
+      "type": "object",
+      "properties": {
+        "loginIdNormalized": { "type": "string", "minLength": 3, "maxLength": 40, "pattern": "^[A-Z0-9_\\-]+$" },
+        "employeeId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "authUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["loginIdNormalized", "employeeId", "authUid", "updatedAt"]
+    },
+    "PermissionEntry": {
+      "title": "Permission Matrix Entry",
+      "description": "Role-level or department-override permission setting (12 canonical permission keys).",
+      "type": "object",
+      "properties": {
+        "role": { "type": "string", "enum": ["director", "super_admin", "department_manager", "team_leader", "employee", "reviewer"] },
+        "permissionKey": {
+          "type": "string",
+          "enum": [
+            "view_company_dashboard",
+            "create_tasks",
+            "edit_any_task",
+            "delete_tasks",
+            "manage_recurring",
+            "approve_tasks",
+            "reject_incomplete",
+            "manage_organisation",
+            "export_reports",
+            "view_user_activity",
+            "view_audit_history",
+            "manage_admin_settings"
+          ]
+        },
+        "departmentId": { "type": "string", "maxLength": 128 },
+        "allowed": { "type": "boolean" },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["role", "permissionKey", "allowed", "updatedByUid", "updatedAt"]
+    },
+    "Task": {
+      "title": "Task",
+      "description": "Authoritative company task record preserving the exact Closed But Incomplete status.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "description": { "type": "string", "maxLength": 4000 },
+        "departmentId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "subDepartment": { "type": "string", "maxLength": 120 },
+        "branchId": { "type": "string", "maxLength": 128 },
+        "creatorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "assigneeUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "reviewerUid": { "type": "string", "maxLength": 128 },
+        "category": { "type": "string", "enum": ["Daily", "Weekly", "Monthly", "Other"] },
+        "priority": { "type": "string", "enum": ["High", "Medium", "Low"] },
+        "status": {
+          "type": "string",
+          "enum": ["Not Started", "In Progress", "Waiting", "Submitted for Review", "Returned for Correction", "Completed", "Closed But Incomplete"]
+        },
+        "progressPercent": { "type": "number" },
+        "dueDate": { "type": "string", "maxLength": 32 },
+        "dueTime": { "type": "string", "maxLength": 16 },
+        "archived": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "departmentId", "creatorUid", "assigneeUid", "category", "priority", "status", "progressPercent", "archived", "createdAt", "updatedAt"]
+    },
+    "TaskComment": {
+      "title": "Task Comment",
+      "description": "Discussion comment inside a task subcollection.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "taskId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "body": { "type": "string", "minLength": 1, "maxLength": 3000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "taskId", "authorUid", "authorName", "body", "createdAt"]
+    },
+    "TaskChecklistItem": {
+      "title": "Task Checklist Item",
+      "description": "Subtask/checklist entry belonging to a task.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "taskId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "done": { "type": "boolean" },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "taskId", "text", "done", "updatedByUid", "updatedAt"]
+    },
+    "TaskAttachment": {
+      "title": "Task Attachment Metadata",
+      "description": "Google Drive file reference metadata stored under a task (no binary blobs in Firestore).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "taskId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 255 },
+        "mimeType": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "sizeBytes": { "type": "number" },
+        "storageProvider": { "type": "string", "enum": ["google_drive", "supabase_legacy"] },
+        "driveFileId": { "type": "string", "maxLength": 200 },
+        "driveFolderPath": { "type": "string", "maxLength": 400 },
+        "uploadedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "archived": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "taskId", "name", "mimeType", "sizeBytes", "storageProvider", "uploadedByUid", "archived", "createdAt"]
+    },
+    "TaskHistoryEntry": {
+      "title": "Task History Entry",
+      "description": "Append-only approval, closure, field-change, handover, or evidence event.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "taskId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "eventType": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "note": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "taskId", "eventType", "actorUid", "createdAt"]
+    },
+    "RecurringTemplate": {
+      "title": "Recurring Template",
+      "description": "Schedule blueprint for recurring Daily/Weekly/Monthly/Yearly tasks.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "departmentId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "assigneeUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "category": { "type": "string", "enum": ["Daily", "Weekly", "Monthly", "Other"] },
+        "frequency": { "type": "string", "enum": ["Daily", "Weekly", "Monthly", "Yearly"] },
+        "nextOccurrence": { "type": "string", "maxLength": 32 },
+        "active": { "type": "boolean" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "departmentId", "assigneeUid", "category", "frequency", "active", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "TaskTemplate": {
+      "title": "Task Template",
+      "description": "Reusable task template for fast creation.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "departmentId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "category": { "type": "string", "enum": ["Daily", "Weekly", "Monthly", "Other"] },
+        "active": { "type": "boolean" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "departmentId", "category", "active", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "LinkedDocument": {
+      "title": "Linked Document",
+      "description": "Validated HTTPS reference link associated with a task.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "taskId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "url": { "type": "string", "minLength": 8, "maxLength": 1000, "pattern": "^https://.*" },
+        "addedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "taskId", "title", "url", "addedByUid", "createdAt"]
+    },
+    "Notification": {
+      "title": "In-App Notification",
+      "description": "Recipient-scoped notification message.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipientUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "eventType": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 600 },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "recipientUid", "eventType", "title", "message", "read", "createdAt"]
+    },
+    "NotificationLog": {
+      "title": "Notification Delivery Log",
+      "description": "Gmail and official WhatsApp delivery tracking record (pending/sent/delivered/failed).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "channel": { "type": "string", "enum": ["in_app", "gmail", "whatsapp"] },
+        "recipientUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "eventType": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "status": { "type": "string", "enum": ["pending", "sent", "delivered", "read", "failed"] },
+        "errorMessage": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "channel", "recipientUid", "eventType", "status", "createdAt"]
+    },
+    "ActivityLog": {
+      "title": "Activity / Admin Audit Log",
+      "description": "Append-only operational and admin audit log (never stores passwords).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "departmentId": { "type": "string", "maxLength": 128 },
+        "action": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "detail": { "type": "string", "maxLength": 1000 },
+        "source": { "type": "string", "enum": ["website", "server", "sheets_sync", "drive_sync"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "actorUid", "action", "source", "createdAt"]
+    },
+    "LoginHistory": {
+      "title": "Employee Login History",
+      "description": "Admin-only sign-in and account security event record (zero passwords).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "employeeId": { "type": "string", "maxLength": 128 },
+        "loginId": { "type": "string", "maxLength": 40 },
+        "eventType": { "type": "string", "enum": ["login_success", "login_failed", "login_blocked", "password_changed", "password_reset", "session_revoked"] },
+        "success": { "type": "boolean" },
+        "reason": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "eventType", "success", "createdAt"]
+    },
+    "SystemSettings": {
+      "title": "System Settings",
+      "description": "Global application configuration (company profile, Asia/Kolkata timezone, Maintenance Mode, policies).",
+      "type": "object",
+      "properties": {
+        "companyName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "timezone": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "defaultLanguage": { "type": "string", "enum": ["en", "hi"] },
+        "maintenanceMode": { "type": "boolean" },
+        "maintenanceMessage": { "type": "string", "maxLength": 500 },
+        "requireReturnReason": { "type": "boolean" },
+        "allowMultiLevelApproval": { "type": "boolean" },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["companyName", "timezone", "defaultLanguage", "maintenanceMode", "updatedByUid", "updatedAt"]
+    },
+    "SyncQueueJob": {
+      "title": "Synchronisation Queue Job",
+      "description": "Idempotent background sync job for Google Sheets, Google Drive, Gmail, or WhatsApp.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "target": { "type": "string", "enum": ["google_sheets", "google_drive", "gmail", "whatsapp"] },
+        "recordId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "idempotencyKey": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "status": { "type": "string", "enum": ["pending", "processing", "completed", "failed"] },
+        "attempts": { "type": "number" },
+        "lastError": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "target", "recordId", "idempotencyKey", "status", "attempts", "createdAt", "updatedAt"]
+    },
+    "RecycleBinItem": {
+      "title": "Recycle Bin Item",
+      "description": "Soft-deleted recoverable record pointer with deletion metadata.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "entityType": { "type": "string", "enum": ["employee", "task", "department", "sub_department", "attachment"] },
+        "originalId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "deletedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "reason": { "type": "string", "maxLength": 500 },
+        "deletedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "entityType", "originalId", "deletedByUid", "deletedAt"]
+    },
+    "BackupRecord": {
+      "title": "Backup Record",
+      "description": "Metadata log of automated and manual backups (never stores secrets).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": { "type": "string", "enum": ["completed", "failed", "verified"] },
+        "scope": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "status", "scope", "createdByUid", "createdAt"]
+    },
+    "ImportBatch": {
+      "title": "Import Batch",
+      "description": "Provenance audit record for bulk Excel/CSV/Paste imports.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "entityType": { "type": "string", "enum": ["departments", "employees", "tasks", "mixed"] },
+        "sourceFilename": { "type": "string", "minLength": 1, "maxLength": 255 },
+        "status": { "type": "string", "enum": ["preview", "committed", "failed"] },
+        "rowCount": { "type": "number" },
+        "importedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "entityType", "sourceFilename", "status", "rowCount", "importedByUid", "createdAt"]
+    },
+    "HealthCheck": {
+      "title": "Connection Health Check",
+      "description": "Read-only connectivity probe document for startup verification.",
+      "type": "object",
+      "properties": {
+        "ok": { "type": "boolean" }
+      },
+      "required": ["ok"]
+    }
+  },
+  "firestore": {
+    "/test/{docId}": { "schema": { "$ref": "#/entities/HealthCheck" }, "description": "Startup Firestore connectivity probe (test/connection)." },
+    "/admins/{uid}": { "schema": { "$ref": "#/entities/AdminUser" }, "description": "Trusted admin marker docs for zero-claim RBAC." },
+    "/branches/{branchId}": { "schema": { "$ref": "#/entities/Branch" }, "description": "Future multi-branch locations." },
+    "/departments/{departmentId}": { "schema": { "$ref": "#/entities/Department" }, "description": "Company departments (32 exact seeded records)." },
+    "/subDepartments/{subDepartmentId}": { "schema": { "$ref": "#/entities/SubDepartment" }, "description": "Sub-departments linked to parent departments." },
+    "/departmentTransfers/{transferId}": { "schema": { "$ref": "#/entities/DepartmentTransfer" }, "description": "Immutable employee department transfer audit log." },
+    "/employees/{employeeId}": { "schema": { "$ref": "#/entities/Employee" }, "description": "Non-PII employee directory profiles." },
+    "/employees/{employeeId}/private/{docId}": { "schema": { "$ref": "#/entities/EmployeePrivateContact" }, "description": "Isolated PII contact and exit info (owner/admin only)." },
+    "/authIdentities/{loginIdNormalized}": { "schema": { "$ref": "#/entities/AuthIdentity" }, "description": "Protected Company Login ID mapping (server/admin only)." },
+    "/permissionMatrix/{entryId}": { "schema": { "$ref": "#/entities/PermissionEntry" }, "description": "Global 6-role x 12-permission matrix." },
+    "/departmentPermissions/{entryId}": { "schema": { "$ref": "#/entities/PermissionEntry" }, "description": "Department-specific permission overrides." },
+    "/tasks/{taskId}": { "schema": { "$ref": "#/entities/Task" }, "description": "Authoritative company tasks." },
+    "/tasks/{taskId}/comments/{commentId}": { "schema": { "$ref": "#/entities/TaskComment" }, "description": "Task discussion comments." },
+    "/tasks/{taskId}/checklists/{itemId}": { "schema": { "$ref": "#/entities/TaskChecklistItem" }, "description": "Task checklist / subtask items." },
+    "/tasks/{taskId}/attachments/{attachmentId}": { "schema": { "$ref": "#/entities/TaskAttachment" }, "description": "Google Drive attachment metadata references." },
+    "/tasks/{taskId}/history/{entryId}": { "schema": { "$ref": "#/entities/TaskHistoryEntry" }, "description": "Append-only task workflow/approval/closure history." },
+    "/recurringTemplates/{templateId}": { "schema": { "$ref": "#/entities/RecurringTemplate" }, "description": "Recurring task schedule templates." },
+    "/taskTemplates/{templateId}": { "schema": { "$ref": "#/entities/TaskTemplate" }, "description": "Reusable task creation templates." },
+    "/linkedDocuments/{docId}": { "schema": { "$ref": "#/entities/LinkedDocument" }, "description": "HTTPS document reference links." },
+    "/notifications/{notificationId}": { "schema": { "$ref": "#/entities/Notification" }, "description": "User-scoped in-app notifications." },
+    "/notificationLogs/{logId}": { "schema": { "$ref": "#/entities/NotificationLog" }, "description": "Gmail/WhatsApp delivery logs." },
+    "/activityLogs/{logId}": { "schema": { "$ref": "#/entities/ActivityLog" }, "description": "Append-only operational and admin activity logs." },
+    "/loginHistory/{logId}": { "schema": { "$ref": "#/entities/LoginHistory" }, "description": "Admin-only employee login history." },
+    "/systemSettings/{settingId}": { "schema": { "$ref": "#/entities/SystemSettings" }, "description": "Global company & Maintenance Mode settings." },
+    "/syncQueue/{jobId}": { "schema": { "$ref": "#/entities/SyncQueueJob" }, "description": "Idempotent Google Sheets/Drive/Comms sync queue." },
+    "/recycleBin/{itemId}": { "schema": { "$ref": "#/entities/RecycleBinItem" }, "description": "Soft-deleted recoverable records." },
+    "/backups/{backupId}": { "schema": { "$ref": "#/entities/BackupRecord" }, "description": "Backup execution & verification records." },
+    "/importBatches/{batchId}": { "schema": { "$ref": "#/entities/ImportBatch" }, "description": "Bulk Excel/CSV/Paste import audit batches." }
+  }
+}

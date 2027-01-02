@@ -1,0 +1,1129 @@
+I am going to structure this as one SUPER MASTER PROMPT with multiple mandatory phases. You can give the entire prompt to your AI website development agent.
+The most important thing is that the agent must first understand your existing DUSAD TASKPAD website, then carefully simplify and migrate it. It must not start rebuilding everything from scratch or randomly delete existing functionality.
+This prompt is designed around your requirements: 150 employees initially, 500 in the future, Firebase, Google Sheets, Google Drive, simple administration and complete functionality preservation.
+DUSAD TASKPAD – SUPER MASTER DEVELOPMENT PROMPT
+Project configuration
+Master instructions
+DUSAD TASKPAD
+Backend Simplification · Migration · Security · Complete Administration
+Setting	Requirement
+Existing website	Preserve
+Existing hosting	Cloudflare
+Main backend	Firebase
+Main database	Firestore
+File storage	Google Drive
+Reporting	Google Sheets
+Initial users	150
+Future target	500
+Task target	1,000/day
+SQL management	Not required
+Administrator	Non-technical person
+Execution method: Phase by phase, with approval checkpoints.
+PART 1 – MASTER INSTRUCTIONS
+DUSAD TASKPAD – SUPER MASTER DEVELOPMENT PROMPT
+PROJECT OBJECTIVE
+You are working on my existing DUSAD TASKPAD website.
+Your responsibility is to simplify, repair, restructure and migrate the existing application into a reliable, secure and easy-to-manage business management system.
+I do NOT want an unnecessarily complicated backend.
+The existing system has become too difficult for a normal administrator to understand and operate. I want to hand this website over to another person who does not know SQL, Supabase, database management or backend programming.
+The final website must allow that person to manage the entire business application through the DUSAD TASKPAD interface.
+MY FINAL TECHNOLOGY REQUIREMENTS
+•	Firebase for the main application backend.
+•	Cloud Firestore for application data.
+•	Firebase Authentication or another explicitly approved authentication implementation.
+•	Google Sheets for synchronised administrative records and reports.
+•	Google Drive for documents, Excel files, PDFs, images and attachments.
+•	Google Apps Script only where genuinely useful for Google Workspace automation.
+•	Firebase Cloud Functions or another secure server-side service where necessary.
+•	Existing Cloudflare hosting should be preserved unless a technical reason requires changing it.
+Do not introduce Supabase, SQL databases, unnecessary backend platforms or complicated infrastructure into the final architecture.
+Existing Supabase dependencies must be removed only after successful migration and verification.
+CAPACITY TARGETS
+•	Initial target: 150 employees.
+•	Future expansion target: 500 employees.
+•	Initial performance-testing target: 1,000 tasks per day.
+•	Support simultaneous employee activity.
+•	Support bulk task creation and updates.
+•	Support live task updates.
+•	Support department-wise reporting.
+These are performance targets, not automatic capacity guarantees. Test and document actual results.
+MOST IMPORTANT RULE
+DO NOT DESTROY MY EXISTING WEBSITE.
+Do not rebuild it from scratch unless a specific component genuinely requires replacement.
+Do not remove existing screens, navigation, dashboards, features, workflows, historical records or business logic without identifying them and receiving approval.
+Preserve all working functionality.
+Your goal is to simplify the backend and administration, not reduce the capabilities of the website.
+PART 2 – PHASE-BY-PHASE DEVELOPMENT
+The following phases must be executed in order. Do not skip a phase.
+Phase 0 – Project understanding and agent preparation
+Mandatory first phase
+Before making any changes:
+1.	Read all project files.
+2.	Identify the frontend framework and build system.
+3.	Identify the current backend architecture.
+4.	Identify every Supabase integration.
+5.	Identify every Firebase integration, if present.
+6.	Identify every Google Drive and Google Sheets integration.
+7.	Identify all authentication methods.
+8.	Identify all database tables and relationships.
+9.	Identify all storage buckets and uploaded files.
+10.	Identify all API endpoints and server functions.
+11.	Identify all environment variables and secrets.
+12.	Identify existing mock data and local browser storage.
+13.	Identify all existing user roles.
+14.	Identify all permissions and access restrictions.
+15.	Identify all incomplete features.
+16.	Identify all existing bugs.
+17.	Identify duplicate or unnecessary code.
+18.	Identify all external integrations.
+19.	Identify existing deployment and hosting configuration.
+20.	Prepare a complete project architecture report.
+Do not modify, delete, migrate or replace anything during this phase.
+DELIVERABLE:
+•	Existing architecture report.
+•	Complete feature inventory.
+•	Backend dependency map.
+•	Security assessment.
+•	List of missing functionality.
+•	List of risks and migration requirements.
+STOP and wait for my approval.
+Phase 1 – Complete website audit
+Audit the complete DUSAD TASKPAD website.
+Inspect every screen, navigation item, submenu, button, dropdown, form, modal, table, filter, search field, dashboard, report and settings page.
+Inspect all 51 documented screens and 13 navigation groups, and discover any additional screens in the actual code.
+Audit the six existing user roles and their permissions.
+For each feature, classify it as:
+•	KEEP: Working and required.
+•	FIX: Required but broken.
+•	IMPROVE: Required but difficult to use.
+•	REPLACE: Required but based on unsuitable technology.
+•	REMOVE: Unnecessary, duplicate or unwanted.
+For every screen, record:
+•	Current behaviour.
+•	Expected behaviour.
+•	Backend dependency.
+•	Data required.
+•	Permissions required.
+•	Existing problems.
+•	Proposed correction.
+Do not remove anything merely because it looks unnecessary.
+DELIVERABLE:
+A complete screen-by-screen audit and KEEP/FIX/IMPROVE/REPLACE/REMOVE report.
+STOP and wait for approval.
+Phase 2 – Backup and disaster protection
+Before any development or migration:
+1.	Create a complete source-code backup.
+2.	Export all existing database records.
+3.	Back up existing employee records.
+4.	Back up all task records.
+5.	Back up departments and sub-departments.
+6.	Back up user roles and permissions.
+7.	Back up activity history.
+8.	Back up available attachments and files.
+9.	Preserve existing configuration and environment documentation.
+10.	Record the current production version.
+11.	Create a separate development environment.
+12.	Create a staging environment.
+13.	Verify that backups can actually be restored.
+14.	Document the recovery procedure.
+15.	Never overwrite the only copy of production data.
+Do not expose API keys, service-account credentials or passwords in source code, logs or reports.
+DELIVERABLE:
+Verified backups, recovery instructions and a migration rollback plan.
+STOP and wait for approval.
+Phase 3 – Final backend architecture
+Design the new backend architecture.
+Use:
+FIREBASE:
+•	Authentication where compatible with the approved login requirements.
+•	Firestore as the main application database.
+•	Cloud Functions for protected server-side operations.
+•	Firebase Security Rules.
+•	Firebase App Check where appropriate.
+•	Monitoring and error logging.
+GOOGLE:
+•	Google Sheets for approved administrative records and reporting.
+•	Google Drive for company files and attachments.
+•	Google Apps Script for limited Workspace automation.
+•	Google APIs for secure file and spreadsheet operations.
+CLOUDFLARE:
+•	Preserve the existing website deployment.
+•	Preserve the existing public website URL.
+•	Preserve existing deployment workflow where practical.
+Establish clear ownership of every data type.
+Firestore must remain the authoritative application database.
+Google Sheets must be a synchronised administrative/reporting layer, not an independent competing database.
+Google Drive must store files rather than act as the main application database.
+Do not make direct privileged Firebase or Google API calls from the public frontend.
+All sensitive operations must go through properly authenticated and authorised server-side services.
+DELIVERABLE:
+•	Architecture diagram.
+•	Data flow diagram.
+•	Service responsibility table.
+•	Security design.
+•	Estimated running costs.
+STOP and wait for approval.
+Phase 4 – Firebase setup
+Prepare Firebase for DUSAD TASKPAD.
+1.	Create or configure the correct Firebase project.
+2.	Configure Firestore.
+3.	Configure the required authentication methods.
+4.	Design employee records.
+5.	Design task records.
+6.	Design department records.
+7.	Design sub-department records.
+8.	Design user roles.
+9.	Design permissions.
+10.	Design activity logs.
+11.	Design notifications.
+12.	Design file metadata.
+13.	Design report records.
+14.	Design application settings.
+15.	Design indexing requirements.
+16.	Configure secure database rules.
+17.	Configure server-side validation.
+18.	Configure backups.
+19.	Configure monitoring.
+20.	Test the connection using staging data.
+Use permanent document IDs and stable relationships.
+Avoid unnecessary duplicated data.
+Do not make the administrator manage Firestore manually.
+DELIVERABLE:
+A working and tested Firebase development environment.
+STOP and wait for approval.
+Phase 5 – Authentication and employee accounts
+Implement the employee account system.
+Every employee must have:
+•	Unique Employee ID.
+•	Unique Login ID.
+•	Employee name.
+•	Department.
+•	Designation.
+•	Role.
+•	Account status.
+•	Authentication reference.
+•	Account creation date.
+•	Last login date.
+•	Password update date.
+Requirements:
+1.	Super Admin can create employee accounts.
+2.	Super Admin can edit employee information.
+3.	Super Admin can activate accounts.
+4.	Super Admin can suspend accounts.
+5.	Super Admin can reset passwords.
+6.	Employees can change their own passwords.
+7.	Employees must not change their own permissions.
+8.	Employees must not access another employee's private account information.
+9.	Password reset must invalidate or replace the previous credential as appropriate.
+10.	Account deletion must follow the approved retention and recovery policy.
+Use secure authentication and password handling.
+IMPORTANT PASSWORD REQUIREMENT:
+The owner requests a Google Sheet showing employee IDs, names, login IDs and clear-text current passwords, including passwords changed by employees.
+Firebase Authentication does not permit retrieving existing passwords.
+Do not falsely claim that Firebase can provide them.
+Before implementing this requirement, present a separate security and architecture proposal. Explain the risks of plaintext password storage, especially credential theft and employee impersonation.
+Do not silently substitute a different password design or claim that the requested plaintext synchronisation has been achieved when it has not.
+Obtain explicit approval before implementing any recoverable-password storage system.
+DELIVERABLE:
+A complete working employee authentication and account-management system, with the password-storage decision clearly documented.
+STOP and wait for approval.
+Phase 6 – Google Sheets integration
+Create the Google Sheets integration.
+Create a private employee register with the following columns:
+1.	Employee ID.
+2.	Employee Name.
+3.	Login ID.
+4.	Password, subject to the separately approved credential architecture.
+5.	Password Status.
+6.	Last Updated.
+Requirements:
+•	Automatically synchronise approved employee information.
+•	Use Employee ID as the permanent matching identifier.
+•	Update existing employee cells when details change.
+•	Do not unnecessarily append duplicate employee records.
+•	Create a new row when a genuinely new employee is created.
+•	Update the corresponding employee row when a password is reset, if the approved credential design supports it.
+•	Update password status.
+•	Update last-modified date and time.
+•	Use Asia/Kolkata timezone.
+•	Restrict access to authorised Google accounts.
+•	Never expose the private register to ordinary employees.
+•	Never place Google service-account credentials in frontend code.
+•	Handle API failures.
+•	Retry failed synchronisation safely.
+•	Prevent duplicate records.
+•	Record synchronisation status.
+•	Provide a manual retry option in the Admin Panel.
+Use fixed, validated column mappings and permanent employee IDs.
+Do not depend solely on spreadsheet row numbers.
+Do not let accidental spreadsheet deletion destroy the main Firebase database.
+DELIVERABLE:
+A tested Google Sheets integration with controlled synchronisation.
+STOP and wait for approval.
+Phase 7 – Google Drive integration
+Make Google Drive the official file-storage destination.
+Support:
+•	PDF files.
+•	Excel files.
+•	Word documents.
+•	Images.
+•	Other approved attachments.
+Requirements:
+1.	Upload files through the website.
+2.	Download files through the website.
+3.	Preview supported files.
+4.	Replace existing files where authorised.
+5.	Organise files by department and document category.
+6.	Store Drive file IDs in Firestore.
+7.	Maintain links between tasks and attachments.
+8.	Apply role-based file access.
+9.	Prevent unauthorised public sharing.
+10.	Record upload and deletion history.
+11.	Handle large uploads safely.
+12.	Provide upload progress.
+13.	Handle failed uploads.
+14.	Avoid duplicate file records.
+15.	Support authorised file recovery.
+The administrator must not need to open Google Drive for normal file management.
+DELIVERABLE:
+A working website-based Google Drive document manager.
+STOP and wait for approval.
+Phase 8 – Two-way synchronisation and deletion rules
+Implement controlled synchronisation between the website, Firestore and Google Sheets.
+WEBSITE TO SHEETS:
+•	New employee: create corresponding Sheet row.
+•	Employee edit: update matching cells.
+•	Approved password update: update corresponding password cell if supported.
+•	Employee deletion: delete corresponding Sheet record according to the approved deletion policy.
+•	Task creation: synchronise only if included in the approved reporting design.
+•	Task updates: update the matching reporting record.
+•	Task deletion: apply the configured task-record deletion or archival rule.
+SHEETS TO WEBSITE:
+•	Spreadsheet edits must not automatically change critical Firebase records.
+•	Only explicitly authorised fields may be imported.
+•	Validate every imported change.
+•	Reject invalid employee IDs.
+•	Prevent unauthorised permission changes.
+•	Never allow a spreadsheet edit to grant Super Admin access.
+•	Provide a preview and approval step for sensitive imports.
+DELETION RULES:
+•	Deleting a Google Sheet row must not automatically delete a Firebase account.
+•	Deleting a Google Sheet column must not delete Firestore fields.
+•	Deleting the spreadsheet must not delete Firestore records.
+•	Website deletion must apply only the specifically configured synchronisation rule.
+•	Support archival and restoration where required.
+Use reliable event processing, idempotency and error tracking.
+DELIVERABLE:
+A tested synchronisation and deletion system.
+STOP and wait for approval.
+Phase 9 – Super Admin and complete administration panel
+Build a complete Super Admin experience.
+The Super Admin must manage the entire website through one administration interface.
+Include:
+1.	Employee management.
+2.	Account management.
+3.	Department management.
+4.	Sub-department management.
+5.	Role management.
+6.	Permission management.
+7.	Task management.
+8.	Bulk task management.
+9.	Templates.
+10.	Recurring tasks.
+11.	Reports.
+12.	Document management.
+13.	Notifications.
+14.	Activity history.
+15.	Audit logs.
+16.	Backup management.
+17.	Synchronisation monitoring.
+18.	Application settings.
+19.	Security settings.
+20.	Error reporting.
+Make the interface simple.
+Use normal business language.
+Do not display technical database terms to ordinary administrators.
+Do not require the administrator to open Firebase, SQL, Google Sheets or Google Drive for routine operations.
+Use confirmation dialogs for sensitive actions.
+DELIVERABLE:
+A fully functional website-based administration panel.
+STOP and wait for approval.
+Phase 10 – Six-role permission system
+Preserve and audit the six existing user roles.
+Do not rename, remove or merge roles without approval.
+Create a permission matrix covering:
+•	Screen access.
+•	Department access.
+•	Employee access.
+•	Task creation.
+•	Task assignment.
+•	Task editing.
+•	Task closure.
+•	Task reopening.
+•	Approval and rejection.
+•	File access.
+•	Report access.
+•	Export permissions.
+•	Administrative actions.
+Enforce permissions in the backend.
+Hiding a button is not sufficient security.
+The backend must independently verify permissions for every sensitive operation.
+Admin and Director must be able to manage department and sub-department restrictions according to their authorised permissions.
+Never delete historical records when changing organisational structures.
+DELIVERABLE:
+A complete tested permission matrix and secure enforcement.
+STOP and wait for approval.
+Phase 11 – Complete task management
+Preserve and improve all existing task-management functionality.
+Support:
+•	Individual tasks.
+•	Department tasks.
+•	Multiple employee assignments.
+•	Bulk task creation.
+•	Recurring tasks.
+•	Task templates.
+•	Subtasks.
+•	Checklists.
+•	Priority.
+•	Due dates.
+•	Custom Dates.
+•	Attachments.
+•	Comments.
+•	Task reassignment.
+•	Approval workflows.
+•	Task closure.
+•	Reopening.
+•	Task history.
+•	Notifications.
+•	Workload monitoring.
+Record who created, assigned, edited, approved and closed each task.
+Preserve the exact status label:
+CLOSED BUT INCOMPLETE
+Allow authorised people to edit existing task details.
+Do not silently erase task history.
+DELIVERABLE:
+A complete and reliable task-management system.
+STOP and wait for approval.
+Phase 12 – Dashboards, reports and exports
+Preserve all existing dashboards and reporting functionality.
+Review and repair:
+•	Main dashboard.
+•	Employee dashboard.
+•	Department dashboard.
+•	Task dashboard.
+•	Workload dashboard.
+•	Performance dashboard.
+•	Approval dashboard.
+•	Administrative reports.
+Support:
+•	Daily reports.
+•	Weekly reports.
+•	Monthly reports.
+•	Custom date ranges.
+•	Individual dates.
+•	Department filters.
+•	Employee filters.
+•	Status filters.
+•	Priority filters.
+•	Excel exports.
+•	PDF exports.
+•	Print-friendly reports.
+Every relevant date filter and printout must support Custom Dates.
+Ensure reports use correct data and permissions.
+DELIVERABLE:
+Fully working dashboards, reports and exports.
+STOP and wait for approval.
+Phase 13 – Notifications and integrations
+Audit and repair all existing communication features.
+Preserve approved Gmail and WhatsApp integration workflows.
+Support notifications for:
+•	New task assignments.
+•	Task updates.
+•	Approvals.
+•	Rejections.
+•	Due dates.
+•	Overdue tasks.
+•	Task closures.
+•	Reassignments.
+•	Important announcements.
+Do not send duplicate notifications.
+Provide delivery status where supported.
+Do not expose private employee data in notifications unnecessarily.
+Use secure and authorised integration methods.
+DELIVERABLE:
+Working and tested communication features.
+STOP and wait for approval.
+
+
+YES. The master prompt already includes WhatsApp and Gmail integration in Phase 13 – Notifications and Integrations.
+It includes:
+•	New task assignment notifications.
+•	Task updates and reassignment.
+•	Task approvals and rejections.
+•	Due-date and overdue reminders.
+•	Task closure notifications.
+•	Important announcements.
+•	Duplicate notification prevention.
+However, I recommend adding these explicit requirements to make sure the agent doesn't overlook them.
+ADDITIONAL REQUIREMENTS – WHATSAPP AND GMAIL NOTIFICATIONS
+1.	Provide WhatsApp and Gmail notification options.
+2.	Allow Super Admin to enable or disable each notification channel.
+3.	Allow notification settings separately for each department.
+4.	Allow authorised users to select WhatsApp, Gmail or both.
+5.	Send task assignment notifications.
+6.	Send task update notifications.
+7.	Send approval and rejection notifications.
+8.	Send overdue task reminders.
+9.	Send upcoming deadline reminders.
+10.	Send task closure notifications.
+11.	Send reassignment notifications.
+12.	Send important company announcements.
+13.	Support employee-specific notification preferences where permitted.
+14.	Maintain notification delivery history.
+15.	Prevent duplicate notifications.
+16.	Display failed notification status.
+17.	Provide retry functionality.
+18.	Keep notification templates editable by Super Admin.
+19.	Support English and Hindi notification templates.
+20.	Allow testing notifications from the Admin Panel.
+Use authorised Gmail integration and the official WhatsApp Business Platform or an approved provider. Do not use unofficial WhatsApp automation.
+All integrations must be securely configured and tested before being marked complete.
+Add this as Phase 13A, immediately after the existing Phase 13. This makes WhatsApp and Gmail explicit requirements rather than optional features.
+
+Phase 14 – Design and user experience simplification
+Improve usability without unnecessarily redesigning the existing website.
+Preserve the established DUSAD TASKPAD identity.
+Requirements:
+•	Simple navigation.
+•	Consistent layouts.
+•	Working dropdowns.
+•	Working search.
+•	Working filters.
+•	Clear forms.
+•	Readable tables.
+•	Useful error messages.
+•	Loading indicators.
+•	Success confirmations.
+•	Mobile responsiveness.
+•	Desktop responsiveness.
+•	Accessible controls.
+•	Proper browser back navigation.
+•	Appropriate mobile navigation behaviour.
+Use simple English.
+Use clear, natural Hindi where language support exists.
+Avoid overly technical language.
+Do not make the website visually complicated.
+Every visible button must perform its advertised action.
+DELIVERABLE:
+A consistent and easy-to-use interface.
+STOP and wait for approval.
+Phase 15 – Data migration from Supabase
+High-risk phase – explicit approval required
+Migrate existing application data from Supabase into Firebase.
+Before migration:
+1.	Verify the live Supabase project.
+2.	Identify every production table.
+3.	Identify relationships.
+4.	Identify existing users.
+5.	Identify task records.
+6.	Identify department records.
+7.	Identify historical records.
+8.	Identify attachments and storage files.
+9.	Identify authentication dependencies.
+10.	Identify triggers and server functions.
+Create a detailed source-to-destination mapping.
+Migrate in controlled batches.
+Preserve original record identifiers where practical.
+Preserve dates, timestamps and historical relationships.
+Validate record counts and sample records.
+Validate user access and permissions.
+Do not assume that a successful import means the migration is correct.
+Maintain a rollback path.
+Keep the old production system available until the replacement passes acceptance testing.
+Do not remove Supabase credentials, migrations, storage buckets or production services before formal approval of the migration.
+DELIVERABLE:
+A verified migration report and rollback plan.
+STOP and wait for approval.
+Phase 16 – Security and privacy audit
+Perform a complete security assessment.
+Check:
+•	Authentication.
+•	Authorisation.
+•	Firestore Security Rules.
+•	Cloud Functions.
+•	Google API access.
+•	Google Drive permissions.
+•	Google Sheets permissions.
+•	File upload security.
+•	Session management.
+•	Password reset security.
+•	Two-step verification.
+•	Audit logs.
+•	Secrets management.
+•	API abuse protection.
+•	Data exposure.
+•	Cross-department access.
+•	Employee privacy.
+•	Backup access.
+Test whether an employee can access another employee's information.
+Test whether a department head can access unauthorised departments.
+Test whether a normal administrator can perform Super Admin actions.
+Test whether unauthorised spreadsheet edits can change application permissions.
+Treat the plaintext-password register as a separate high-risk security decision. Do not represent restricted Google access as a complete security solution.
+Fix critical and high-risk vulnerabilities before production.
+DELIVERABLE:
+Security audit report and remediation evidence.
+STOP and wait for approval.
+Phase 17 – Performance and capacity testing
+Test the complete application against the required performance targets.
+Initial target:
+150 simultaneous employees.
+Future target:
+500 employees.
+Task generation:
+1,000 tasks per day.
+Test:
+•	Simultaneous login.
+•	Simultaneous task creation.
+•	Bulk task creation.
+•	Simultaneous task updates.
+•	Live notifications.
+•	File uploads.
+•	File downloads.
+•	Report generation.
+•	Google Sheets synchronisation.
+•	Google Drive operations.
+•	Database reads and writes.
+•	Dashboard loading.
+•	Search and filtering.
+Measure:
+•	Response time.
+•	Failure rate.
+•	Database usage.
+•	API usage.
+•	Storage usage.
+•	Synchronisation delays.
+•	Estimated monthly cost.
+Do not claim a capacity target has been achieved without actual testing.
+DELIVERABLE:
+A performance report with measured results.
+STOP and wait for approval.
+Phase 18 – Complete functional testing
+Test every screen and user workflow.
+Create a test checklist covering:
+1.	Login.
+2.	Logout.
+3.	Password change.
+4.	Password reset.
+5.	Employee creation.
+6.	Employee editing.
+7.	Employee suspension.
+8.	Employee deletion.
+9.	Department creation.
+10.	Department editing.
+11.	Permission changes.
+12.	Task creation.
+13.	Task assignment.
+14.	Task editing.
+15.	Task approval.
+16.	Task rejection.
+17.	Task closure.
+18.	Task reopening.
+19.	Subtasks.
+20.	Templates.
+21.	Recurring tasks.
+22.	Notifications.
+23.	File uploads.
+24.	File downloads.
+25.	Google Sheets synchronisation.
+26.	Google Drive access.
+27.	Dashboard calculations.
+28.	Excel exports.
+29.	PDF exports.
+30.	Custom date filters.
+Also test every existing screen and navigation item.
+No feature may be marked complete merely because its screen loads.
+Verify the actual operation and saved data.
+DELIVERABLE:
+Complete test report with passed, failed and pending items.
+STOP and wait for approval.
+Phase 19 – Production migration and Supabase removal
+Only after all migration and acceptance checks pass:
+1.	Confirm the new production backend is ready.
+2.	Confirm backups are available.
+3.	Confirm all data has been migrated.
+4.	Confirm authentication works.
+5.	Confirm employee permissions work.
+6.	Confirm task workflows work.
+7.	Confirm Google Sheets synchronisation works.
+8.	Confirm Google Drive storage works.
+9.	Confirm reports work.
+10.	Confirm monitoring works.
+11.	Confirm rollback procedures work.
+12.	Prepare the production cutover.
+13.	Schedule a controlled migration window.
+14.	Prevent conflicting writes during the final data transfer.
+15.	Verify final record counts.
+16.	Switch production traffic.
+17.	Test the production website.
+18.	Monitor errors.
+19.	Keep Supabase available during the agreed rollback period.
+20.	Remove Supabase dependencies only after successful production acceptance.
+Do not delete the old Supabase project or its data merely because the new website has been deployed.
+DELIVERABLE:
+Successful production migration and documented Supabase retirement approval.
+STOP and wait for approval.
+Phase 20 – Final handover and administrator training
+Prepare DUSAD TASKPAD for handover to a non-technical administrator.
+Create a complete administrator manual.
+Explain in simple language:
+•	How to log in.
+•	How to add employees.
+•	How to edit employees.
+•	How to reset passwords.
+•	How to manage departments.
+•	How to manage permissions.
+•	How to create tasks.
+•	How to assign tasks.
+•	How to approve tasks.
+•	How to generate reports.
+•	How to upload documents.
+•	How to manage Google Drive files.
+•	How to check Google Sheets synchronisation.
+•	How to recover accidentally deleted information.
+•	How to manage backups.
+•	How to troubleshoot common problems.
+•	How to contact technical support.
+Provide a separate technical handover document for the future developer.
+Document all required accounts, ownership transfers, billing arrangements and recovery procedures without exposing secrets.
+The final administrator must be able to perform routine operations entirely through the website.
+DELIVERABLE:
+•	Administrator guide.
+•	Technical handover guide.
+•	Backup and recovery guide.
+•	Final architecture diagram.
+•	Deployment instructions.
+•	Known limitations list.
+•	Final acceptance report.
+STOP and wait for approval.
+PART 3 – MANDATORY DEVELOPMENT RULES
+These rules apply to every phase, without exception.
+NON-NEGOTIABLE DEVELOPMENT RULES
+1.	Never delete existing working functionality without approval.
+2.	Never rebuild the entire application unnecessarily.
+3.	Never delete production data during development.
+4.	Never assume a backend connection is working without testing it.
+5.	Never use fake data to claim a production feature works.
+6.	Never expose API keys or service-account credentials.
+7.	Never trust frontend-only permission checks.
+8.	Never allow ordinary employees to access private administrative records.
+9.	Never create duplicate employee records during synchronisation.
+10.	Never rely exclusively on spreadsheet row numbers.
+11.	Never let spreadsheet deletion automatically destroy the main database.
+12.	Never migrate without verified backups.
+13.	Never remove Supabase before successful migration.
+14.	Never claim a feature is complete without testing it.
+15.	Never silently change approved business rules.
+16.	Never remove historical task records without approval.
+17.	Never change the six existing user roles without approval.
+18.	Never change the existing website URL without approval.
+19.	Never replace Cloudflare hosting without a technical reason and approval.
+20.	Never introduce unnecessary paid services.
+21.	Explain any required paid service and its estimated cost before adoption.
+22.	Keep the backend as simple as technically possible.
+23.	Keep administration inside the website.
+24.	Use clear and understandable error messages.
+25.	Test on desktop and mobile.
+26.	Make all visible buttons functional.
+27.	Make all forms validate their input.
+28.	Record important administrative actions.
+29.	Provide a recovery plan for destructive operations.
+30.	Maintain a clear project changelog.
+DEVELOPMENT REPORT FORMAT
+At the end of every phase, report:
+PHASE NUMBER:
+PHASE NAME:
+1.	What was inspected?
+2.	What was changed?
+3.	What was preserved?
+4.	What was fixed?
+5.	What is still incomplete?
+6.	What risks were identified?
+7.	What tests were performed?
+8.	What were the test results?
+9.	Were any paid services introduced?
+10.	What approval is required next?
+Do not move to the next phase until I explicitly approve it.
+If a phase cannot be completed, explain the actual reason. Do not pretend it is complete.
+If you encounter a problem that could destroy data, expose credentials or break production, STOP immediately and ask for approval.
+FINAL SUCCESS CONDITION
+DUSAD TASKPAD must become a complete, reliable, secure and easy-to-operate business application.
+A non-technical administrator must be able to manage employees, departments, tasks, permissions, reports and documents from the website.
+The backend must use Firebase and the Google ecosystem without unnecessary Supabase or SQL management.
+All existing required business functionality must be preserved.
+The system must be tested for 150 simultaneous users, designed for future expansion to 500 and performance-tested against 1,000 tasks per day.
+Do not declare the project complete until all critical functionality, migration, security, recovery and handover requirements have been verified.
+PART 4 – HOW YOU SHOULD RUN THIS PROMPT
+I strongly recommend that you do not ask the agent to execute all 21 phases in one uninterrupted operation.
+Use this execution procedure:
+Development control
+1.	Give the complete master prompt
+Paste all 21 phases and mandatory rules into your development agent.
+2.	Start Phase 0 only
+Tell the agent to inspect the project and produce its report. No modifications.
+3.	Review the report
+Check what it found before allowing changes.
+4.	Approve one phase at a time
+The agent completes the approved phase and reports its results.
+5.	Test before migration
+Keep the old application and data available until the replacement is verified.
+6.	Final handover
+Only after acceptance should Supabase be retired.
+Your first command to the development agent
+After pasting the entire master prompt, send this separately:
+BEGIN DUSAD TASKPAD SUPER MASTER DEVELOPMENT PROJECT.
+Start with PHASE 0 ONLY.
+Read and understand the entire existing project before making any changes.
+Do not edit code, delete files, change the database, modify authentication, change hosting or alter production settings.
+I want a complete and truthful audit of the existing website.
+Identify exactly what is working, what is broken, what is incomplete, what is unnecessarily complicated and what needs migration.
+Give me the Phase 0 report in simple language.
+After completing Phase 0, STOP and wait for my approval.
+Do not start Phase 1 automatically.
+Five-line final summary
+1.	Keep the existing DUSAD TASKPAD website and preserve all required functionality.
+2.	Carefully remove Supabase dependency and migrate to Firebase without losing data.
+3.	Use Google Sheets for synchronised records and Google Drive for company documents.
+4.	Make the entire administration process simple enough for a non-technical person.
+5.	Deliver a secure, tested and fully documented system for 150 employees, with a future target of 500.
+One important thing I want you to remember: The clear-text password register is still a separate unresolved security and technical decision. The development agent must not pretend Firebase can automatically retrieve passwords or silently implement unsafe storage. Everything else can be designed around your approved requirements.
+This is the master prompt I would use as the foundation of your DUSAD TASKPAD simplification project.
+PHASE 18 ONWARDS – SYSTEM CONTROL, SECURITY AND FUTURE READINESS
+PHASE 18 – SYSTEM HEALTH MONITOR
+Create a fully functional System Health Monitor inside the Super Admin Panel.
+Requirements:
+1.	Show Firebase connection status.
+2.	Show Google Sheets synchronisation status.
+3.	Show Google Drive connection status.
+4.	Show Gmail notification status.
+5.	Show WhatsApp notification status.
+6.	Show last successful synchronisation date and time.
+7.	Show failed connections and exact error messages.
+8.	Provide a test connection option for each integration.
+9.	Show pending background jobs and failed operations.
+10.	Never display a service as connected unless it has been successfully tested.
+STOP: Test every connection and submit the report.
+PHASE 19 – FAILED SYNCHRONISATION MANAGEMENT
+Build a proper synchronisation failure management system.
+Requirements:
+1.	Automatically retry failed synchronisation.
+2.	Maintain a record of every failed operation.
+3.	Show the reason for each failure.
+4.	Provide a manual retry option for authorised administrators.
+5.	Prevent duplicate employee, task and department records.
+6.	Do not overwrite newer data with older data.
+7.	Maintain permanent Employee IDs and Task IDs.
+8.	Show pending, successful and failed synchronisation records.
+9.	Alert Super Admin about serious synchronisation failures.
+10.	Never silently discard data.
+STOP: Test successful synchronisation, failure handling and recovery.
+PHASE 20 – RECYCLE BIN AND DATA RECOVERY
+Create a Recycle Bin inside the Super Admin Panel.
+Requirements:
+1.	Deleted employees should be recoverable.
+2.	Deleted tasks should be recoverable.
+3.	Deleted departments and sub-departments should be recoverable.
+4.	Deleted documents and files should be recoverable where technically supported.
+5.	Show who deleted each record and when.
+6.	Provide Restore and Permanently Delete options.
+7.	Set a configurable retention period.
+8.	Restrict permanent deletion to authorised administrators.
+9.	Preserve historical records and relationships.
+10.	Do not permanently delete records automatically without a clearly configured retention policy and backup protection.
+STOP: Test deletion, restoration and permanent deletion permissions.
+PHASE 21 – COMPLETE ADMIN ACTIVITY LOG
+Create a central Admin Activity Log.
+Record:
+1.	Employee creation and updates.
+2.	Employee activation and deactivation.
+3.	Password reset and account changes, without recording passwords.
+4.	Task creation, editing and deletion.
+5.	Task assignment and reassignment.
+6.	Approvals and rejections.
+7.	Department and permission changes.
+8.	Document uploads and deletions.
+9.	Notification configuration changes.
+10.	Important system settings changes.
+Each activity must record:
+•	User name and Employee ID.
+•	Action performed.
+•	Date and time.
+•	Affected record ID.
+•	Previous and updated values where appropriate.
+•	Source of action, such as website or authorised integration.
+Activity logs must be protected from unauthorised editing or deletion.
+STOP: Verify the activity log for all important actions.
+PHASE 22 – EMPLOYEE LOGIN HISTORY
+Create an Employee Login History section.
+Requirements:
+1.	Show last successful login.
+2.	Show failed login attempts.
+3.	Show account activation status.
+4.	Show active sessions and devices where supported.
+5.	Show password change date.
+6.	Provide filters by employee and date.
+7.	Allow authorised administrators to investigate suspicious activity.
+8.	Do not expose employee passwords.
+9.	Protect login history from ordinary employees.
+10.	Apply appropriate retention and access controls.
+STOP: Test login history and access permissions.
+PHASE 23 – BULK IMPORT AND EXPORT
+Create a complete Bulk Import and Export system.
+Requirements:
+1.	Import employees using Excel templates.
+2.	Import departments and sub-departments.
+3.	Import tasks where permitted.
+4.	Export employee records.
+5.	Export task records and reports.
+6.	Provide downloadable standard Excel templates.
+7.	Show a preview before importing.
+8.	Detect duplicate Employee IDs and Login IDs.
+9.	Show invalid or incomplete rows with exact reasons.
+10.	Allow correction and re-upload.
+11.	Provide an import summary showing successful, skipped and failed records.
+12.	Never overwrite existing records without an authorised update operation.
+STOP: Test import and export using sample files.
+PHASE 24 – GMAIL AND WHATSAPP NOTIFICATION FAILURE DASHBOARD
+Create a dedicated notification monitoring dashboard.
+Requirements:
+1.	Show Gmail notifications as pending, sent, delivered where confirmed, or failed.
+2.	Show WhatsApp notifications as pending, sent, delivered, read where the provider reports it, or failed.
+3.	Show recipient and notification type.
+4.	Show date and time.
+5.	Display failure reasons.
+6.	Provide authorised retry options.
+7.	Prevent duplicate notifications.
+8.	Maintain notification delivery history.
+9.	Allow Super Admin to enable or disable notification channels.
+10.	Provide test notification options.
+11.	Support approved Gmail and official WhatsApp Business integrations.
+12.	Never claim delivery when the provider only confirms acceptance or sending.
+STOP: Test both notification channels, including failure and retry scenarios.
+PHASE 25 – DATA OWNERSHIP AND BACKUP
+Ensure all company data remains under company-controlled accounts.
+Requirements:
+1.	Use company-controlled Firebase and Google accounts.
+2.	Keep Google Drive files under the authorised company account.
+3.	Keep Google Sheets under the authorised company account.
+4.	Maintain scheduled database backups.
+5.	Maintain appropriate file backups.
+6.	Protect backup access.
+7.	Record backup date, time and status.
+8.	Provide an authorised recovery procedure.
+9.	Test actual restoration, not just backup creation.
+10.	Document account ownership and recovery procedures.
+11.	Avoid dependence on a developer's personal account.
+12.	Do not remove existing data until migration and backup verification are complete.
+STOP: Demonstrate a successful backup and restoration test.
+PHASE 26 – MAINTENANCE MODE
+Create a Maintenance Mode feature.
+Requirements:
+1.	Super Admin can enable or disable Maintenance Mode.
+2.	Show a clear maintenance message to employees.
+3.	Restrict ordinary employee access during maintenance.
+4.	Allow authorised administrators to access the system.
+5.	Preserve all existing data.
+6.	Do not interrupt running background jobs without a safe procedure.
+7.	Show maintenance start and end information.
+8.	Record who enabled or disabled Maintenance Mode.
+9.	Ensure employees can access the website normally after maintenance ends.
+STOP: Test maintenance mode on desktop and mobile.
+PHASE 27 – CENTRAL SYSTEM SETTINGS
+Create a central System Settings section.
+Super Admin should be able to manage:
+1.	Company name and details.
+2.	Date format.
+3.	Time zone, initially Asia/Kolkata.
+4.	English and Hindi language settings.
+5.	Notification preferences.
+6.	Gmail and WhatsApp configuration.
+7.	Employee account settings.
+8.	Department and sub-department configuration.
+9.	Task status and workflow settings.
+10.	Backup and retention settings.
+11.	Maintenance settings.
+12.	Other approved application configurations.
+Requirements:
+•	Changes must take effect correctly.
+•	Protect sensitive configuration values.
+•	Do not expose API keys or secrets in the frontend.
+•	Maintain a record of important configuration changes.
+•	Do not require code editing for routine administration.
+STOP: Test every setting and its effect.
+PHASE 28 – EMPLOYEE EXIT MANAGEMENT
+Create an Employee Exit Management system.
+Requirements:
+1.	Super Admin can deactivate an employee.
+2.	Deactivated employees cannot log in.
+3.	Preserve their previous tasks and activity history.
+4.	Allow pending tasks to be reassigned.
+5.	Preserve department and reporting history.
+6.	Allow authorised reactivation.
+7.	Prevent accidental permanent deletion.
+8.	Record exit date and deactivation reason.
+9.	Maintain reports for former employees.
+10.	Ensure employee deactivation does not delete company records.
+STOP: Test employee deactivation, task reassignment and reactivation.
+PHASE 29 – SESSION MANAGEMENT
+Create a Session Management section.
+Requirements:
+1.	Show active employee sessions where supported.
+2.	Allow Super Admin to terminate a selected employee's sessions.
+3.	Provide logout-from-all-devices functionality.
+4.	Apply secure session expiry.
+5.	Require authentication for sensitive operations.
+6.	Record session termination events.
+7.	Prevent unauthorised session access.
+8.	Ensure terminated sessions cannot continue using protected APIs.
+STOP: Test session termination and security enforcement.
+PHASE 30 – APPROVAL ESCALATION
+Create an Approval Escalation system.
+Requirements:
+1.	Identify pending approvals.
+2.	Allow configurable approval deadlines.
+3.	Notify the responsible approver.
+4.	Send reminders for overdue approvals.
+5.	Escalate to the next authorised person when the deadline passes.
+6.	Allow Super Admin to configure escalation rules.
+7.	Maintain approval history.
+8.	Prevent unauthorised approval or rejection.
+9.	Support Gmail and WhatsApp notifications where enabled.
+10.	Do not automatically approve tasks unless an explicitly authorised business rule requires it.
+STOP: Test normal approvals, overdue reminders and escalation.
+PHASE 31 – DATA VALIDATION AND DUPLICATE PREVENTION
+Create central data validation rules.
+Requirements:
+1.	Employee IDs must be unique.
+2.	Login IDs must be unique.
+3.	Task IDs must be unique.
+4.	Validate dates and date ranges.
+5.	Prevent invalid or incomplete mandatory records.
+6.	Validate department and employee references.
+7.	Prevent accidental duplicate submissions.
+8.	Validate Excel imports before saving.
+9.	Show clear error messages.
+10.	Enforce validation on the backend, not only in the interface.
+STOP: Test valid, invalid and duplicate records.
+PHASE 32 – FUTURE EXPANSION AND MULTI-BRANCH SUPPORT
+Prepare the system for future expansion.
+Requirements:
+1.	Initially support approximately 150 employees.
+2.	Keep architecture ready for 500 employees.
+3.	Support future branches and locations.
+4.	Allow branch-specific departments.
+5.	Support branch-level reporting.
+6.	Allow authorised cross-branch administration.
+7.	Maintain separate permissions where required.
+8.	Keep employee and task IDs unique across the organisation.
+9.	Avoid unnecessary redesign when adding new branches.
+10.	Test performance and data isolation before enabling multi-branch operations.
+STOP: Submit the future expansion architecture and testing report.
+PHASE 33 – COMPLETE INTEGRATION AND ACCEPTANCE TESTING
+After completing Phases 18–32, perform a complete end-to-end test.
+Requirements:
+1.	Test every new feature.
+2.	Test all existing website features.
+3.	Test every button, dropdown, form, filter and menu.
+4.	Test desktop and mobile layouts.
+5.	Test all six existing user roles and their permissions.
+6.	Test Firebase, Google Sheets and Google Drive.
+7.	Test Gmail and WhatsApp notifications.
+8.	Test synchronisation failures and recovery.
+9.	Test backup restoration.
+10.	Test employee deactivation and session termination.
+11.	Test approval escalation.
+12.	Test import and export.
+13.	Test performance with the agreed capacity targets.
+14.	Fix all critical and high-priority defects before production release.
+15.	Do not mark a feature complete merely because its interface exists.
+FINAL STOP: Submit a complete testing report. List all passed tests, failed tests, unresolved issues, risks and pending approvals. Wait for Super Admin approval before production deployment or further changes.
+________________________________________
+MANDATORY RULES FOR ALL ADDITIONAL PHASES
+•	Preserve all existing DUSAD TASKPAD functionality.
+•	Do not redesign or remove working features without approval.
+•	Do not delete existing employee, task, department or historical records.
+•	Do not expose passwords, API keys, tokens or other secrets.
+•	Never store passwords in plain text without a separately reviewed and explicitly approved security architecture.
+•	Do not claim a feature works until it has been tested.
+•	All permissions must be enforced by the backend.
+•	All integrations must use authorised APIs.
+•	Keep the existing Cloudflare deployment unless a change is approved.
+•	Use simple administration for non-technical users.
+•	Keep Google Sheets and Google Drive synchronisation reliable.
+•	Maintain backup and recovery protection.
+•	Every phase must be completed, reported and approved separately.
+•	Never automatically start the next phase.
+FINAL OBJECTIVE: DUSAD TASKPAD must become a reliable, secure, easy-to-administer company management system in which Super Admin can manage employees, tasks, departments, documents, notifications, integrations, settings, backups and system operations from the website itself.
+PHASE 34 – FINAL HANDOVER AND ADMINISTRATOR TRAINING
+The objective is to hand over a fully working DUSAD TASKPAD system that can be operated by a non-technical Super Admin without depending on the developer for routine work.
+1. Super Admin Guide
+Create a simple step-by-step guide covering:
+•	Employee creation and account management.
+•	Password reset and account deactivation.
+•	Department and permission management.
+•	Task creation, assignment and monitoring.
+•	Reports and dashboards.
+•	Google Sheets synchronisation.
+•	Google Drive document management.
+•	Gmail and WhatsApp notifications.
+•	Backup and recovery.
+•	System settings and maintenance mode.
+2. Technical Documentation
+Provide:
+•	Complete system architecture.
+•	Firebase collections and data structure.
+•	Google Sheets structure and synchronisation rules.
+•	Google Drive folder structure.
+•	API and integration documentation.
+•	User roles and permission matrix.
+•	Backup and recovery procedure.
+•	Cloudflare deployment instructions.
+3. Final Project Handover
+Provide:
+•	Complete updated source code.
+•	Required configuration documentation.
+•	Environment variable list without exposing secret values.
+•	Deployment instructions.
+•	Database backup.
+•	Testing report.
+•	Known issues and limitations.
+•	List of paid services and expected recurring costs.
+4. Ownership and Access
+•	Confirm company ownership of Firebase, Google Drive, Google Sheets and Cloudflare accounts.
+•	Confirm Super Admin access.
+•	Remove unnecessary developer access after approval.
+•	Never remove essential service accounts or integrations without verification.
+5. Final Demonstration
+Demonstrate:
+•	Creating and managing an employee.
+•	Creating and assigning a task.
+•	Sending Gmail and WhatsApp notifications.
+•	Viewing reports.
+•	Managing permissions.
+•	Recovering deleted records.
+•	Restoring a backup.
+•	Managing failed synchronisation.
+6. Final Acceptance
+Do not declare the project complete until:
+•	All approved features work.
+•	All critical tests pass.
+•	No critical unresolved security issues remain.
+•	Data migration is verified.
+•	Backup restoration is demonstrated.
+•	Documentation is delivered.
+•	Super Admin has tested and approved the system.
+FINAL RULE: Do not shut down the old backend, remove old data, revoke developer access or make irreversible production changes until the Super Admin has approved the final handover.
+STOP: Submit all deliverables and wait for final approval.
+
+
+
