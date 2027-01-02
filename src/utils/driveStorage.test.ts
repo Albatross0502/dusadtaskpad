@@ -71,22 +71,8 @@ describe('Google Drive server storage helpers', () => {
   });
 
   it('computes active storage provider honestly from server configuration', () => {
-    assert.equal(
-      computeActiveStorageProvider({ driveConfigured: true, supabaseConfigured: true }),
-      'google_drive'
-    );
-    assert.equal(
-      computeActiveStorageProvider({ driveConfigured: true, supabaseConfigured: false }),
-      'local_preview'
-    );
-    assert.equal(
-      computeActiveStorageProvider({ driveConfigured: false, supabaseConfigured: true }),
-      'supabase'
-    );
-    assert.equal(
-      computeActiveStorageProvider({ driveConfigured: false, supabaseConfigured: false }),
-      'local_preview'
-    );
+    assert.equal(computeActiveStorageProvider({ driveConfigured: true }), 'google_drive');
+    assert.equal(computeActiveStorageProvider({ driveConfigured: false }), 'local_preview');
   });
 
   it('validates upload metadata, size caps, task IDs, and blocks dangerous extensions', () => {

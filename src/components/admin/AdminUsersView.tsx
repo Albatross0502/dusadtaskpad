@@ -12,11 +12,12 @@ import {
   UserPlus,
 } from 'lucide-react';
 import {
+  adminRevokeEmployeeSessions,
   adminUpdateAccountStatus,
   fetchAdminAuthAuditLogs,
+  hasLiveAdminAuth,
   type AuthAuditLogItem,
 } from '../../lib/auth/companyAuthClient';
-import { isSupabaseClientEnabled } from '../../lib/supabase/client';
 import type { DemoDataset, DemoUser, EmployeeRecord, UserRole } from '../../types/domain';
 import { ROLE_DISPLAY_LABELS, type ActivityRouteId } from '../../utils/activity';
 import type { AdminRouteId } from '../../utils/admin';
@@ -112,7 +113,6 @@ export function AdminUsersView({
   onTerminateEmployeeSessions,
   onLogoutAllDevices,
 }: AdminUsersViewProps) {
-  const supabaseEnabled = isSupabaseClientEnabled();
   const canManageAccounts =
     currentUser.role === 'director' || currentUser.role === 'super_admin';
 
@@ -125,12 +125,12 @@ export function AdminUsersView({
   const [lockTarget, setLockTarget] = useState<EmployeeRecord | null>(null);
   const [accessTarget, setAccessTarget] = useState<EmployeeRecord | null>(null);
   const [actionNotice, setActionNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
-
   const [auditOpen, setAuditOpen] = useState(false);
   const [auditLoading, setAuditLoading] = useState(false);
   const [auditError, setAuditError] = useState<string | null>(null);
   const [auditLogs, setAuditLogs] = useState<AuthAuditLogItem[]>([]);
   const [syncQueue, setSyncQueue] = useState<SyncQueueItem[]>(() => loadSyncQueue());
+  const liveAuthActive = hasLiveAdminAuth();
 
   function recordSyncEvent(
     eventType: SyncEventType,
@@ -177,13 +177,13 @@ export function AdminUsersView({
   const lockedCount = dataset.employees.filter((e) => isAccountCurrentlyLocked(e)).length;
 
   async function loadAuditLogs() {
-    if (!supabaseEnabled || !canManageAccounts) return;
+    if (!canManageAccounts) return;
     setAuditLoading(true);
     setAuditError(null);
     const res = await fetchAdminAuthAuditLogs(60);
     setAuditLoading(false);
     if (!res.ok) {
-      setAuditError(res.message ?? 'Unable to load login audit logs.');
+      setAuditError(res.message ?? 'Sign in with Super Admin Gmail to view live audit logs.');
       return;
     }
     setAuditLogs(res.logs);
@@ -198,24 +198,21 @@ export function AdminUsersView({
 
   async function handleStatusToggle(emp: EmployeeRecord) {
     setActionNotice(null);
-    if (!supabaseEnabled) {
-      recordSyncEvent(emp.active ? 'employee_archived' : 'employee_restored', emp);
-      onToggleEmployeeActive(emp.id);
-      return;
+    if (hasLiveAdminAuth()) {
+      const res = await adminUpdateAccountStatus({
+        employeeId: emp.id,
+        action: emp.active ? 'deactivate' : 'activate',
+      });
+      if (res.ok && res.employee) {
+        recordSyncEvent(emp.active ? 'employee_archived' : 'employee_restored', res.employee);
+        const msg = `${emp.name} account ${res.employee.active ? 'activated' : 'deactivated'}.`;
+        setActionNotice({ type: 'success', message: msg });
+        onEmployeeAccountUpdated?.(res.employee, msg);
+        return;
+      }
     }
-    const action = emp.active ? 'deactivate' : 'activate';
-    const res = await adminUpdateAccountStatus({
-      employeeId: emp.id,
-      action,
-    });
-    if (!res.ok || !res.employee) {
-      setActionNotice({ type: 'error', message: res.message ?? 'Could not update account status.' });
-      return;
-    }
-    recordSyncEvent(action === 'activate' ? 'employee_restored' : 'employee_archived', res.employee);
-    const msg = `${emp.name} ${action === 'activate' ? 'activated' : 'deactivated'}.`;
-    setActionNotice({ type: 'success', message: msg });
-    onEmployeeAccountUpdated?.(res.employee, msg);
+    recordSyncEvent(emp.active ? 'employee_archived' : 'employee_restored', emp);
+    onToggleEmployeeActive(emp.id);
   }
 
   return (
@@ -233,23 +230,24 @@ export function AdminUsersView({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {supabaseEnabled && canManageAccounts && (
+          {canManageAccounts && (
             <>
+              <Button
+                variant="primary"
+                size="sm"
+                data-testid="admin-create-account-btn"
+                icon={<UserPlus className="h-3.5 w-3.5" aria-hidden="true" />}
+                onClick={() => setCreateOpen(true)}
+              >
+                Create ID &amp; Password
+              </Button>
               <Button
                 variant="secondary"
                 size="sm"
                 icon={<History className="h-3.5 w-3.5" aria-hidden="true" />}
                 onClick={() => setAuditOpen((v) => !v)}
               >
-                {auditOpen ? 'Hide Login Audit' : 'Login Audit'}
-              </Button>
-              <Button
-                variant="primary"
-                size="sm"
-                icon={<UserPlus className="h-3.5 w-3.5" aria-hidden="true" />}
-                onClick={() => setCreateOpen(true)}
-              >
-                Create Account
+                {auditOpen ? 'Hide Audit Log' : 'Login Audit Log'}
               </Button>
             </>
           )}
@@ -336,16 +334,15 @@ export function AdminUsersView({
         </Surface>
       </div>
 
-      {/* Collapsible Login & Account-Management Audit Log */}
-      {auditOpen && supabaseEnabled && canManageAccounts && (
+      {auditOpen && canManageAccounts && (
         <Surface className="overflow-hidden">
           <div className="flex items-center justify-between border-b border-sage-400/70 px-4 py-3">
             <div>
               <h3 className="font-display text-sm font-semibold text-sage-900">
-                Login & Account-Management Audit Log
+                Login &amp; Account-Management Audit Log
               </h3>
               <p className="text-[11px] text-sage-700">
-                Recent sign-ins, failed attempts, lockouts, resets, and account updates.
+                Recent sign-ins, failed attempts, lockouts, resets, and account updates (passwords are never logged).
               </p>
             </div>
             <Button
@@ -480,7 +477,6 @@ export function AdminUsersView({
                 <tbody className="divide-y divide-sage-500/45">
                   {filteredEmployees.map((emp) => {
                     const status = getAccountStatusLabel(emp);
-                    const lockedNow = isAccountCurrentlyLocked(emp);
                     const isSelf = emp.id === currentUser.id;
                     return (
                       <tr key={emp.id} className="transition-colors hover:bg-sage-100/70">
@@ -495,9 +491,18 @@ export function AdminUsersView({
                           {emp.loginId || emp.employeeCode}
                         </td>
                         <td className="px-3 py-3 text-xs text-sage-800">
-                          <span>{ROLE_DISPLAY_LABELS[emp.role]}</span>
-                          <span className="text-sage-500"> · </span>
-                          <span>{deptById.get(emp.departmentId) ?? emp.departmentId}</span>
+                          <div>
+                            <span>{ROLE_DISPLAY_LABELS[emp.role]}</span>
+                            <span className="text-sage-500"> · </span>
+                            <span>{deptById.get(emp.departmentId) ?? emp.departmentId}</span>
+                          </div>
+                          {(emp.lastLoginAt || emp.passwordChangedAt || emp.createdAt) && (
+                            <p className="mt-0.5 text-[10px] text-sage-600">
+                              {emp.lastLoginAt ? `Login ${emp.lastLoginAt.slice(0, 10)}` : 'Never logged in'}
+                              {emp.passwordChangedAt ? ` · Pwd ${emp.passwordChangedAt.slice(0, 10)}` : ''}
+                              {emp.createdAt ? ` · Added ${emp.createdAt.slice(0, 10)}` : ''}
+                            </p>
+                          )}
                         </td>
                         <td className={`whitespace-nowrap px-3 py-3 text-xs font-medium ${status.className}`}>
                           {status.label}
@@ -506,16 +511,6 @@ export function AdminUsersView({
                           <div className="inline-flex items-center gap-3 text-xs font-semibold">
                             {canManageAccounts && (
                               <>
-                                {supabaseEnabled && (
-                                  <button
-                                    type="button"
-                                    onClick={() => setAccessTarget(emp)}
-                                    className="inline-flex items-center gap-1 text-sage-800 hover:text-dusad-green-700 hover:underline"
-                                  >
-                                    <Shield className="h-3.5 w-3.5" aria-hidden="true" />
-                                    <span>Access</span>
-                                  </button>
-                                )}
                                 <button
                                   type="button"
                                   onClick={() => setResetTarget(emp)}
@@ -524,20 +519,31 @@ export function AdminUsersView({
                                   <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
                                   <span>Reset</span>
                                 </button>
-                                {supabaseEnabled && !isSelf && (
+                                <button
+                                  type="button"
+                                  onClick={() => setAccessTarget(emp)}
+                                  className="inline-flex items-center gap-1 text-sage-800 hover:text-dusad-green-700 hover:underline"
+                                >
+                                  <Shield className="h-3.5 w-3.5" aria-hidden="true" />
+                                  <span>Edit</span>
+                                </button>
+                                {!isSelf && (
                                   <button
                                     type="button"
                                     onClick={() => setLockTarget(emp)}
-                                    className={`inline-flex items-center gap-1 hover:underline ${
-                                      lockedNow ? 'text-dusad-green-700' : 'text-dusad-warm-700'
-                                    }`}
+                                    className="inline-flex items-center gap-1 text-sage-800 hover:text-status-danger hover:underline"
                                   >
-                                    {lockedNow ? (
-                                      <Unlock className="h-3.5 w-3.5" aria-hidden="true" />
+                                    {isAccountCurrentlyLocked(emp) ? (
+                                      <>
+                                        <Unlock className="h-3.5 w-3.5" aria-hidden="true" />
+                                        <span>Unlock</span>
+                                      </>
                                     ) : (
-                                      <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+                                      <>
+                                        <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+                                        <span>Lock</span>
+                                      </>
                                     )}
-                                    <span>{lockedNow ? 'Unlock' : 'Lock'}</span>
                                   </button>
                                 )}
                               </>
@@ -563,7 +569,6 @@ export function AdminUsersView({
             <ul className="divide-y divide-sage-500/45 md:hidden">
               {filteredEmployees.map((emp) => {
                 const status = getAccountStatusLabel(emp);
-                const lockedNow = isAccountCurrentlyLocked(emp);
                 const isSelf = emp.id === currentUser.id;
                 return (
                   <li key={emp.id} className="flex flex-col gap-1.5 p-4">
@@ -581,33 +586,13 @@ export function AdminUsersView({
                     </p>
                     <div className="mt-1 flex flex-wrap items-center gap-3 text-xs font-semibold">
                       {canManageAccounts && (
-                        <>
-                          {supabaseEnabled && (
-                            <button
-                              type="button"
-                              onClick={() => setAccessTarget(emp)}
-                              className="text-sage-800 hover:text-dusad-green-700 hover:underline"
-                            >
-                              Access
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => setResetTarget(emp)}
-                            className="text-dusad-green-700 hover:underline"
-                          >
-                            Reset Password
-                          </button>
-                          {supabaseEnabled && !isSelf && (
-                            <button
-                              type="button"
-                              onClick={() => setLockTarget(emp)}
-                              className={lockedNow ? 'text-dusad-green-700 hover:underline' : 'text-dusad-warm-700 hover:underline'}
-                            >
-                              {lockedNow ? 'Unlock' : 'Lock'}
-                            </button>
-                          )}
-                        </>
+                        <button
+                          type="button"
+                          onClick={() => setResetTarget(emp)}
+                          className="text-dusad-green-700 hover:underline"
+                        >
+                          Reset Password
+                        </button>
                       )}
                       {!isSelf && (
                         <button
@@ -653,7 +638,7 @@ export function AdminUsersView({
               employees={dataset.employees}
               currentUser={currentUser}
               auditLogs={auditLogs}
-              liveBackendEnabled={supabaseEnabled}
+              liveBackendEnabled={liveAuthActive}
             />
           </div>
           {onProcessEmployeeExit && onReactivateEmployee && (
@@ -673,8 +658,20 @@ export function AdminUsersView({
                 registry={sessionRegistry}
                 currentUser={currentUser}
                 currentSessionId={currentSessionId}
-                liveBackendEnabled={supabaseEnabled}
-                onTerminateEmployee={onTerminateEmployeeSessions}
+                liveBackendEnabled={liveAuthActive}
+                onTerminateEmployee={(empId, empName) => {
+                  if (hasLiveAdminAuth()) {
+                    void adminRevokeEmployeeSessions(empId).then((res) => {
+                      if (res.ok) {
+                        setActionNotice({
+                          type: 'success',
+                          message: `Terminated ${res.revokedCount ?? 0} live session(s) for ${empName}.`,
+                        });
+                      }
+                    });
+                  }
+                  onTerminateEmployeeSessions(empId, empName);
+                }}
                 onLogoutAllDevices={onLogoutAllDevices}
               />
             </div>
@@ -732,7 +729,7 @@ export function AdminUsersView({
         onClose={() => setAccessTarget(null)}
         onUpdated={(emp) => {
           recordSyncEvent('employee_updated', emp);
-          const msg = `Updated role & department access for ${emp.name}.`;
+          const msg = `Updated profile & access for ${emp.name}.`;
           setActionNotice({ type: 'success', message: msg });
           onEmployeeAccountUpdated?.(emp, msg);
         }}

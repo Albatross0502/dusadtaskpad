@@ -14,15 +14,17 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { APP_NAME, COMPANY_NAME } from '../../constants/foundation';
+import { DEMO_USERS, ROLE_SHORT_LABELS } from '../../constants/demoUsers';
 import { useLanguage } from '../../contexts/LanguageContext';
 import {
+  signInWithCompanyId,
   submitForgotPasswordRequest,
 } from '../../lib/auth/companyAuthClient';
 import {
   signInSuperAdminWithGmail,
   SUPER_ADMIN_GMAIL,
 } from '../../lib/firebase/superAdminAuth';
-import type { DemoUser } from '../../types/domain';
+import type { DemoUser, EmployeeRecord } from '../../types/domain';
 import { authenticateDemoUser } from '../../utils/auth';
 import {
   DEFAULT_COMPANY_AUTH_POLICY,
@@ -41,7 +43,7 @@ interface LoginScreenProps {
   onLoginSuccess: (
     user: DemoUser,
     rememberMe: boolean,
-    options?: { mustChangePassword?: boolean }
+    options?: { mustChangePassword?: boolean; employee?: EmployeeRecord }
   ) => void;
   sessionExpired?: boolean;
   onDismissSessionNotice?: () => void;
@@ -125,30 +127,69 @@ export function LoginScreen({
       });
       return;
     }
-    if (normalizeLoginId(trimmedId) === PRIMARY_ADMIN_LOGIN_ID) {
+    if (normalizeLoginId(trimmedId) === PRIMARY_ADMIN_LOGIN_ID || trimmedId.toLowerCase() === SUPER_ADMIN_GMAIL) {
       setFieldErrors({});
       setAuthError(
-        `Super Admin signs in directly with Gmail (${SUPER_ADMIN_GMAIL}). Click "Sign In with Gmail (Super Admin)" above.`
+        `Super Admin signs in directly with verified Gmail (${SUPER_ADMIN_GMAIL}). Click "Sign In with Gmail (Super Admin)" above, or use Instant Preview Access below to explore the app right now.`
       );
       return;
     }
     setFieldErrors({});
     setSubmitting(true);
-    window.setTimeout(() => {
-      const result = authenticateDemoUser(trimmedId, password);
+
+    // 1. Try live server-side Company Login ID verification first.
+    const liveRes = await signInWithCompanyId(trimmedId, password);
+    if (liveRes.ok && liveRes.user) {
       setSubmitting(false);
-      if (result.error || !result.user) {
-        const reason = result.error ?? t('login.errors.genericSignIn');
-        appendFailedLogin(
-          trimmedId,
-          reason,
-          new Date().toISOString().replace('T', ' ').slice(0, 16)
-        );
-        setAuthError(reason);
-        return;
-      }
-      onLoginSuccess(result.user, true);
-    }, 250);
+      onLoginSuccess(liveRes.user, true, {
+        mustChangePassword: liveRes.mustChangePassword,
+        employee: liveRes.employee,
+      });
+      return;
+    }
+
+    if (
+      liveRes.code === 'account_locked' ||
+      liveRes.code === 'account_deactivated' ||
+      liveRes.code === 'account_temp_locked'
+    ) {
+      setSubmitting(false);
+      const reason = liveRes.message ?? 'Sign-in blocked.';
+      appendFailedLogin(
+        trimmedId,
+        reason,
+        new Date().toISOString().replace('T', ' ').slice(0, 16)
+      );
+      setAuthError(reason);
+      return;
+    }
+
+    // 2. Fallback to built-in demo credentials when not matched on server.
+    const result = authenticateDemoUser(trimmedId, password);
+    setSubmitting(false);
+    if (result.error || !result.user) {
+      const reason =
+        liveRes.code === 'invalid_credentials'
+          ? liveRes.message ?? t('login.errors.genericSignIn')
+          : result.error ?? t('login.errors.genericSignIn');
+      appendFailedLogin(
+        trimmedId,
+        reason,
+        new Date().toISOString().replace('T', ' ').slice(0, 16)
+      );
+      setAuthError(reason);
+      return;
+    }
+    onLoginSuccess(result.user, true);
+  }
+
+  function handleInstantPreviewLogin(user: DemoUser) {
+    setAuthError(null);
+    setFieldErrors({});
+    if (onDismissSessionNotice) {
+      onDismissSessionNotice();
+    }
+    onLoginSuccess(user, true);
   }
 
   async function handleForgotSubmit(event: FormEvent<HTMLFormElement>) {
@@ -243,7 +284,7 @@ export function LoginScreen({
         </div>
       </aside>
 
-      {/* Clean Company Login ID Form — No Gmail / Google / Social Login */}
+      {/* Sign-In Panel — Firebase Gmail (Super Admin) + Instant Preview + Demo/ID Login */}
       <main className="flex items-center justify-center px-4 py-8 sm:px-8 lg:col-span-7 lg:px-12 lg:py-10">
         <div className="surface-card w-full max-w-[448px] overflow-hidden">
           <div className="bg-grad-leaf h-1 w-full" aria-hidden="true" />
@@ -304,9 +345,45 @@ export function LoginScreen({
                   </p>
                 </div>
 
+                {/* Instant Preview Access — lets the owner explore every role immediately */}
+                <div className="mt-4 rounded-xl border border-sage-400/80 bg-sage-100/70 p-3.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[11px] font-semibold uppercase tracking-wide text-sage-800">
+                      Instant Preview Access (Demo Roles)
+                    </p>
+                    <span className="text-[10px] font-medium text-sage-600">
+                      Explore immediately
+                    </span>
+                  </div>
+                  <p className="mt-1 text-[11px] leading-snug text-sage-700">
+                    Open the workspace right now with local sample data to test any role and feature.
+                  </p>
+                  <div className="mt-2.5 grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+                    {[
+                      ...DEMO_USERS.filter((u) => u.role === 'super_admin'),
+                      ...DEMO_USERS.filter((u) => u.role !== 'super_admin'),
+                    ].map((user) => (
+                      <button
+                        key={user.id}
+                        type="button"
+                        data-testid={`quick-demo-${user.role}`}
+                        disabled={gmailSubmitting || submitting}
+                        onClick={() => handleInstantPreviewLogin(user)}
+                        className={`min-h-9 rounded-lg border px-2.5 py-1.5 text-center text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green/30 disabled:cursor-not-allowed disabled:opacity-60 ${
+                          user.role === 'super_admin'
+                            ? 'border-brand-green/50 bg-brand-green text-white hover:bg-brand-green-hover'
+                            : 'border-sage-400 bg-white text-sage-900 hover:border-brand-green/50 hover:bg-dusad-green-100/40'
+                        }`}
+                      >
+                        {ROLE_SHORT_LABELS[user.role]}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
                 <div className="my-5 flex items-center gap-3 text-[11px] font-medium uppercase tracking-wider text-sage-600">
                   <span className="h-px flex-1 bg-sage-300" aria-hidden="true" />
-                  <span>Or Company Login ID</span>
+                  <span>Or Demo Email / Login ID</span>
                   <span className="h-px flex-1 bg-sage-300" aria-hidden="true" />
                 </div>
 

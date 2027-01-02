@@ -23,16 +23,13 @@ import {
   getIndexedDbStats,
   type IndexedDbStats,
 } from '../../utils/fileStore';
-import { isSupabaseClientEnabled } from '../../lib/supabase/client';
 import {
   downloadTaskAttachment,
   fetchDriveFileObjectUrl,
   fetchStorageStatus,
-  getTaskAttachmentSignedUrl,
-  softDeleteDriveAttachment,
   uploadTaskAttachmentFile,
   type StorageStatusResponse,
-} from '../../lib/supabase/storage';
+} from '../../lib/storage/attachmentStorage';
 import {
   flattenTaskAttachments,
   getLinkedDocumentsList,
@@ -62,11 +59,10 @@ interface TaskAttachmentsLibraryViewProps {
 }
 
 const STORAGE_LABEL: Record<
-  'google_drive' | 'supabase' | 'localstorage' | 'indexeddb' | 'metadata',
+  'google_drive' | 'localstorage' | 'indexeddb' | 'metadata',
   string
 > = {
   google_drive: 'Google Drive',
-  supabase: 'Cloud Storage',
   localstorage: 'LocalStorage',
   indexeddb: 'IndexedDB',
   metadata: 'Metadata only',
@@ -98,7 +94,6 @@ export function TaskAttachmentsLibraryView({
   onRemoveAttachment,
 }: TaskAttachmentsLibraryViewProps) {
   const { t } = useLanguage();
-  const supabaseEnabled = isSupabaseClientEnabled();
   const [query, setQuery] = useState('');
   const [departmentId, setDepartmentId] = useState('All');
   const [fileGroup, setFileGroup] = useState<AttachmentFileGroup>('All');
@@ -245,32 +240,6 @@ export function TaskAttachmentsLibraryView({
         return;
       }
 
-      if (previewItem.storageKind === 'supabase' && attachment.storagePath) {
-        setPreviewLoading(true);
-        const signed = await getTaskAttachmentSignedUrl(attachment.storagePath, 300);
-        if (cancelled) {
-          return;
-        }
-        setPreviewLoading(false);
-        if (!signed.url) {
-          setPreviewMissingBlob(true);
-          return;
-        }
-        setPreviewBlobUrl(signed.url);
-        if (isTextLike) {
-          try {
-            const resp = await fetch(signed.url);
-            if (resp.ok) {
-              const text = await resp.text();
-              if (!cancelled) setPreviewText(text);
-            }
-          } catch {
-            // optional text preview
-          }
-        }
-        return;
-      }
-
       if (previewItem.storageKind === 'indexeddb') {
         setPreviewLoading(true);
         const blob = await getFileBlob(attachment.id);
@@ -369,11 +338,9 @@ export function TaskAttachmentsLibraryView({
     previewSourceUrl && previewItem?.fileGroup === 'PDF'
   );
   const driveActive = storageStatus?.activeProvider === 'google_drive';
-  const cloudConfigured = Boolean(driveActive || supabaseEnabled || storageStatus?.supabaseConfigured);
+  const cloudConfigured = Boolean(driveActive);
   const folderPattern = storageStatus?.folderPattern ?? 'DUSAD TASKPAD/<Department>/<Task ID>';
-  const cloudItems = allItems.filter(
-    (item) => item.storageKind === 'google_drive' || item.storageKind === 'supabase'
-  );
+  const cloudItems = allItems.filter((item) => item.storageKind === 'google_drive');
   const cloudBytes = cloudItems.reduce((acc, item) => acc + (item.attachment.sizeBytes || 0), 0);
 
   return (
@@ -387,7 +354,7 @@ export function TaskAttachmentsLibraryView({
             {t('docs.attachments.title')}
           </h2>
           <p className="mt-1 text-sm text-sage-700">
-            {t(supabaseEnabled ? 'docs.attachments.subtitleLive' : 'docs.attachments.subtitle')}
+            {t('docs.attachments.subtitle')}
           </p>
         </div>
         <Button
@@ -415,16 +382,14 @@ export function TaskAttachmentsLibraryView({
             <>
               <strong className="font-semibold text-sage-900">Google Drive storage active:</strong>{' '}
               Uploaded files are saved to <span className="font-mono">{folderPattern}</span> with
-              file metadata and soft-delete history tracked in Supabase.
+              file metadata tracked in your workspace.
             </>
           ) : (
             <>
               <strong className="font-semibold text-sage-900">
-                {t(supabaseEnabled ? 'docs.attachments.noticeStrongLive' : 'docs.attachments.noticeStrong')}
+                {t('docs.attachments.noticeStrong')}
               </strong>{' '}
-              {supabaseEnabled
-                ? t('docs.attachments.noticeBodyLive')
-                : `${t('docs.attachments.noticeBody')} Google Drive is not configured in this environment yet; once enabled, files will organize under ${folderPattern}.`}
+              {`${t('docs.attachments.noticeBody')} Google Drive is not configured in this environment yet; once enabled, files will organize under ${folderPattern}.`}
             </>
           )}
         </p>
@@ -491,8 +456,8 @@ export function TaskAttachmentsLibraryView({
                 {cloudItems.length}
               </p>
               <p className="mt-0.5 text-[11px] text-sage-700">
-                {formatFileSize(cloudBytes)} cloud ({summary.googleDriveCount} Drive ·{' '}
-                {summary.supabaseCount} Cloud) · {summary.localStorageCount + summary.indexedDbCount} local
+                {formatFileSize(cloudBytes)} cloud ({summary.googleDriveCount} Drive) ·{' '}
+                {summary.localStorageCount + summary.indexedDbCount} local
               </p>
             </>
           ) : (
@@ -585,7 +550,6 @@ export function TaskAttachmentsLibraryView({
             >
               <option value="All">{t('docs.attachments.allStorage')}</option>
               <option value="google_drive">Google Drive</option>
-              <option value="supabase">Cloud Storage</option>
               <option value="localstorage">LocalStorage</option>
               <option value="indexeddb">IndexedDB</option>
               <option value="metadata">Metadata only</option>
@@ -796,10 +760,8 @@ export function TaskAttachmentsLibraryView({
                 </h3>
                 <p className="mt-0.5 text-xs text-sage-700">
                   {driveActive
-                    ? `Uploads to Google Drive under ${folderPattern} with metadata stored in Supabase (max 25 MB).`
-                    : supabaseEnabled
-                      ? 'Files upload to private Supabase Storage under RLS (local fallback if offline).'
-                      : `Browser-local preview mode (≤ 350 KB LocalStorage, ≤ 5 MB IndexedDB). Connect Google Drive to store live files under ${folderPattern}.`}
+                    ? `Uploads to Google Drive under ${folderPattern} with metadata stored in your workspace (max 25 MB).`
+                    : `Browser-local preview mode (≤ 350 KB LocalStorage, ≤ 5 MB IndexedDB). Connect Google Drive to store live files under ${folderPattern}.`}
                 </p>
               </div>
               <button
@@ -905,9 +867,7 @@ export function TaskAttachmentsLibraryView({
                 <p className="py-10 text-center text-sm text-sage-700">
                   {previewItem.storageKind === 'google_drive'
                     ? 'Loading file from Google Drive...'
-                    : previewItem.storageKind === 'supabase'
-                      ? 'Loading file from Supabase Storage...'
-                      : 'Loading file from browser IndexedDB...'}
+                    : 'Loading file from browser IndexedDB...'}
                 </p>
               ) : isPreviewImg && previewSourceUrl ? (
                 <img
@@ -936,9 +896,7 @@ export function TaskAttachmentsLibraryView({
                     {previewMissingBlob
                       ? previewItem.storageKind === 'google_drive'
                         ? 'Could not load this file from Google Drive. Make sure you are signed in with access to this task and Google Drive is configured.'
-                        : previewItem.storageKind === 'supabase'
-                          ? 'Could not load this file from private Supabase Storage.'
-                          : 'This attachment record references IndexedDB storage, but the binary copy is no longer present in this browser (it may have been cleared or uploaded on another device).'
+                        : 'This attachment record references IndexedDB storage, but the binary copy is no longer present in this browser (it may have been cleared or uploaded on another device).'
                       : previewItem.attachment.previewNote ??
                         'Use the Download button below if browser-local file bytes are available.'}
                   </p>
@@ -993,10 +951,8 @@ export function TaskAttachmentsLibraryView({
               Remove <span className="font-medium text-sage-900">{confirmRemove.attachment.name}</span>{' '}
               from {confirmRemove.task.id}?{' '}
               {confirmRemove.storageKind === 'google_drive'
-                ? 'This marks the attachment as removed in Supabase while keeping the original file preserved in Google Drive for audit safety.'
-                : confirmRemove.storageKind === 'supabase'
-                  ? 'This removes the reference from this task view while keeping the original object in Supabase Storage for audit safety.'
-                  : 'This deletes the local browser copy only.'}
+                ? 'This removes the attachment link from this task while keeping the original file preserved in Google Drive for audit safety.'
+                : 'This deletes the local browser copy only.'}
             </p>
             {removeError && (
               <p role="alert" className="mt-3 text-xs font-medium text-status-danger">
@@ -1020,30 +976,10 @@ export function TaskAttachmentsLibraryView({
                 size="sm"
                 disabled={removeBusy}
                 onClick={() => {
-                  void (async () => {
-                    setRemoveError(null);
-                    if (
-                      confirmRemove.storageKind === 'google_drive' &&
-                      confirmRemove.attachment.driveFileId
-                    ) {
-                      setRemoveBusy(true);
-                      try {
-                        const res = await softDeleteDriveAttachment(
-                          confirmRemove.attachment.driveFileId
-                        );
-                        if (!res.ok) {
-                          setRemoveError(
-                            res.message ?? 'Could not remove Google Drive attachment metadata.'
-                          );
-                          return;
-                        }
-                      } finally {
-                        setRemoveBusy(false);
-                      }
-                    }
-                    onRemoveAttachment(confirmRemove.task.id, confirmRemove.attachment.id);
-                    setConfirmRemove(null);
-                  })();
+                  setRemoveBusy(false);
+                  setRemoveError(null);
+                  onRemoveAttachment(confirmRemove.task.id, confirmRemove.attachment.id);
+                  setConfirmRemove(null);
                 }}
               >
                 {removeBusy ? 'Removing…' : 'Confirm Remove'}

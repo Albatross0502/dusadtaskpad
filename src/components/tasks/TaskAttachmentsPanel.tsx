@@ -11,13 +11,10 @@ import {
   Upload,
 } from 'lucide-react';
 import type { TaskAttachmentRecord, TaskRecord } from '../../types/domain';
-import { isSupabaseClientEnabled } from '../../lib/supabase/client';
 import {
-  ATTACHMENT_ACCEPT_ATTR,
   IMAGE_ACCEPT_ATTR,
-  softDeleteDriveAttachment,
   uploadTaskAttachmentFile,
-} from '../../lib/supabase/storage';
+} from '../../lib/storage/attachmentStorage';
 import {
   formatFileSize,
   getTaskAttachments,
@@ -53,7 +50,6 @@ export function TaskAttachmentsPanel({
   const [removeBusy, setRemoveBusy] = useState(false);
   const [removeError, setRemoveError] = useState<string | null>(null);
 
-  const supabaseEnabled = isSupabaseClientEnabled();
   const attachments = getTaskAttachments(task);
 
   async function processFiles(fileList: FileList | null) {
@@ -80,11 +76,7 @@ export function TaskAttachmentsPanel({
         }
         onAddAttachment(res.attachment);
         if (res.uploadedToCloud) {
-          const providerLabel =
-            res.attachment.storageKind === 'google_drive'
-              ? 'Google Drive'
-              : 'Supabase Storage';
-          setUploadNotice(`Uploaded "${file.name}" securely to ${providerLabel}.`);
+          setUploadNotice(`Uploaded "${file.name}" securely to Google Drive.`);
         } else if (res.notice) {
           setUploadNotice(res.notice);
         }
@@ -129,9 +121,7 @@ export function TaskAttachmentsPanel({
             Attachments ({attachments.length})
           </h3>
           <p className="mt-0.5 text-[11px] leading-relaxed text-sage-700">
-            {supabaseEnabled
-              ? 'Up to 25 MB · PNG, JPG, WebP, PDF, CSV, TXT, Excel, Word (Google Drive when configured, else private Supabase Storage).'
-              : '≤ 350 KB LocalStorage · up to 5 MB IndexedDB.'}
+            ≤ 350 KB LocalStorage · up to 5 MB IndexedDB.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
@@ -169,7 +159,6 @@ export function TaskAttachmentsPanel({
             <input
               id={`ws-attach-${task.id}`}
               type="file"
-              accept={supabaseEnabled ? ATTACHMENT_ACCEPT_ATTR : undefined}
               multiple
               disabled={uploading}
               onChange={handleFileSelected}
@@ -221,7 +210,7 @@ export function TaskAttachmentsPanel({
           {attachments.map((att) => {
             const isImg = att.mimeType.startsWith('image/');
             const isDrive = att.storageKind === 'google_drive';
-            const isCloud = isDrive || att.storageKind === 'supabase';
+            const isCloud = isDrive;
             return (
               <li key={att.id} className="flex items-start justify-between gap-2 py-2.5 first:pt-0 last:pb-0">
                 <div className="flex min-w-0 items-start gap-2.5">
@@ -245,7 +234,7 @@ export function TaskAttachmentsPanel({
                       {isCloud ? (
                         <span className="inline-flex items-center gap-1 font-medium text-dusad-green-700">
                           <Cloud className="h-3 w-3" aria-hidden="true" />
-                          {isDrive ? 'Google Drive' : 'Supabase Storage'}
+                          Google Drive
                         </span>
                       ) : att.dataUrl ? (
                         'Preview ready'
@@ -289,7 +278,7 @@ export function TaskAttachmentsPanel({
         </ul>
       )}
 
-      {/* Preview Modal (supports Supabase private signed URLs, LocalStorage & IndexedDB) */}
+      {/* Preview Modal (supports Google Drive, LocalStorage & IndexedDB) */}
       <AttachmentPreviewModal
         attachment={previewItem}
         taskId={task.id}
@@ -320,26 +309,15 @@ export function TaskAttachmentsPanel({
               size="sm"
               disabled={removeBusy}
               onClick={() => {
-                void (async () => {
-                  if (!confirmRemove) return;
-                  setRemoveError(null);
-                  if (confirmRemove.storageKind === 'google_drive' && confirmRemove.driveFileId) {
-                    setRemoveBusy(true);
-                    try {
-                      const res = await softDeleteDriveAttachment(confirmRemove.driveFileId);
-                      if (!res.ok) {
-                        setRemoveError(
-                          res.message ?? 'Could not remove Google Drive attachment metadata.'
-                        );
-                        return;
-                      }
-                    } finally {
-                      setRemoveBusy(false);
-                    }
-                  }
+                if (!confirmRemove) return;
+                setRemoveError(null);
+                setRemoveBusy(true);
+                try {
                   onRemoveAttachment(confirmRemove.id);
                   setConfirmRemove(null);
-                })();
+                } finally {
+                  setRemoveBusy(false);
+                }
               }}
             >
               {removeBusy ? 'Removing…' : 'Confirm Remove'}
@@ -353,10 +331,8 @@ export function TaskAttachmentsPanel({
               Remove <span className="font-medium text-sage-900">{confirmRemove.name}</span> from{' '}
               {task.id}?{' '}
               {confirmRemove.storageKind === 'google_drive'
-                ? 'This marks the attachment as removed in Supabase while keeping the original file preserved in Google Drive for audit safety.'
-                : confirmRemove.storageKind === 'supabase'
-                  ? 'This removes the attachment reference from this task view; the original object in private Supabase Storage is preserved for audit safety.'
-                  : 'This only updates your local browser records.'}
+                ? 'This removes the attachment reference from this task while keeping the original file preserved in Google Drive for audit safety.'
+                : 'This only updates your local browser records.'}
             </p>
             {removeError && (
               <p role="alert" className="text-xs font-medium text-status-danger">

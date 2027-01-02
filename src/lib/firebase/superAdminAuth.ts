@@ -69,7 +69,8 @@ export function buildSuperAdminUserFromFirebase(firebaseUser: Pick<User, 'email'
     email: SUPER_ADMIN_GMAIL,
     password: '',
     role: 'super_admin',
-    title: 'Super Administrator (Owner)',
+    roleLabel: 'Super Administrator',
+    designation: 'Super Administrator (Owner)',
     department: 'Administration',
     initials: 'HG',
   };
@@ -119,10 +120,13 @@ export async function signInSuperAdminWithGmail(): Promise<GmailSignInResult> {
       };
     }
     if (code === 'auth/unauthorized-domain') {
+      const host =
+        typeof window !== 'undefined' && window.location?.hostname
+          ? window.location.hostname
+          : 'this preview domain';
       return {
         ok: false,
-        error:
-          'This domain is not yet added to Firebase Authorized Domains. Add it in Firebase Console → Authentication → Settings → Authorized domains.',
+        error: `Domain "${host}" is not yet authorized in Firebase Auth. Add "${host}" in Firebase Console → Authentication → Settings → Authorized domains, or complete Firebase setup in AI Studio.`,
       };
     }
     const msg = err instanceof Error ? err.message : 'Unable to complete Gmail sign-in.';

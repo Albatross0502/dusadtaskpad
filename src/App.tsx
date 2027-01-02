@@ -19,54 +19,29 @@ import type {
 } from './types/domain';
 import { clearSession, loadSavedSession, saveSession } from './utils/auth';
 import { onAuthStateChanged } from 'firebase/auth';
-import { auth } from './lib/firebase/config';
+import { auth, testConnection } from './lib/firebase/config';
 import {
   buildSuperAdminUserFromFirebase,
   isAuthorizedSuperAdminGmail,
   signOutFirebaseSuperAdmin,
 } from './lib/firebase/superAdminAuth';
-import { isSupabaseClientEnabled } from './lib/supabase/client';
 import {
-  fetchLiveOrgSnapshot,
-  mergeOrgSnapshotIntoDataset,
-  restoreSupabaseAuthSession,
-  signOutSupabaseAuth,
-  syncDepartmentPermissionToSupabase,
-  syncDepartmentToSupabase,
-  syncEmployeesBatchToSupabase,
-  syncEmployeeToSupabase,
-  syncMasterImportBatchToSupabase,
-  syncSubDepartmentToSupabase,
-  type SupabaseSyncResult,
-} from './lib/supabase/service';
+  adminUpdateAuthPolicy,
+  fetchServerCompanyAccounts,
+  getInMemoryCompanyToken,
+  hasLiveAdminAuth,
+  signOutCompanySession,
+} from './lib/auth/companyAuthClient';
 import {
-  fetchLiveTaskSnapshot,
-  mergeTaskSnapshotIntoDataset,
-  syncActivityLogsToSupabase,
-  syncCommentToSupabase,
-  syncTaskDependencyToSupabase,
-  syncTasksBatchToSupabase,
-  syncTaskToSupabase,
-} from './lib/supabase/tasks';
+  fetchFirestoreWorkspaceSnapshot,
+  mergeFirestoreEmployees,
+  syncActivityLogToFirestore,
+  syncDepartmentToFirestore,
+  syncEmployeeToFirestore,
+  syncSystemSettingsToFirestore,
+  syncTaskToFirestore,
+} from './lib/firebase/workspaceSync';
 import { buildDepartmentAccessAuditLog } from './utils/adminDashboard';
-import {
-  fetchLiveWorkspaceSnapshot,
-  mapRowToOperationsState,
-  mapRowToPermissionPolicy,
-  mapRowToSystemSettings,
-  mergePermissionMatrixRows,
-  mergeWorkspaceSnapshotIntoDataset,
-  syncFullPermissionMatrixToSupabase,
-  syncLinkedDocumentInsertToSupabase,
-  syncNotificationPrefsToSupabase,
-  syncNotificationReadToSupabase,
-  syncOperationsStateToSupabase,
-  syncPermissionMatrixRowToSupabase,
-  syncPermissionPolicyToSupabase,
-  syncRecurringTemplateToSupabase,
-  syncSystemSettingsToSupabase,
-  syncTaskTemplateToSupabase,
-} from './lib/supabase/workspace';
 import { findEmployeeByDemoUserId, toIsoDate } from './utils/dashboard';
 import {
   buildHistoryState,
@@ -183,6 +158,7 @@ import {
 } from './utils/productivity';
 import { RecurringTasksView } from './components/planning/RecurringTasksView';
 import { CalendarScheduleView } from './components/planning/CalendarScheduleView';
+import { MyCalendarView } from './components/planning/MyCalendarView';
 import { StatusBoardView } from './components/planning/StatusBoardView';
 import { TaskHistoryView } from './components/planning/TaskHistoryView';
 import { EmployeesDirectoryView } from './components/organisation/EmployeesDirectoryView';
@@ -225,8 +201,8 @@ import {
 } from './utils/notificationChannels';
 import { TaskDiscussionView } from './components/communication/TaskDiscussionView';
 import { NotificationsView } from './components/communication/NotificationsView';
+import { MyEmailsView } from './components/communication/MyEmailsView';
 import { clearAllFileBlobs, deleteFileBlob } from './utils/fileStore';
-import { softDeleteDriveAttachment } from './lib/supabase/storage';
 import { trashDriveFile } from './lib/google/driveClient';
 import { getWorkspaceAccessToken } from './lib/google/workspaceAuth';
 import {
@@ -236,6 +212,9 @@ import {
 } from './utils/documents';
 import { TaskAttachmentsLibraryView } from './components/documents/TaskAttachmentsLibraryView';
 import { LinkedDocumentsView } from './components/documents/LinkedDocumentsView';
+import { MyFilesView } from './components/documents/MyFilesView';
+import { MySpreadsheetsView } from './components/documents/MySpreadsheetsView';
+import { MyDocumentsView } from './components/documents/MyDocumentsView';
 import { ReportsView } from './components/reports/ReportsView';
 import type { ReportsRouteId } from './utils/reports';
 import { UserActivityView } from './components/activity/UserActivityView';
@@ -264,6 +243,7 @@ import { AdminUsersView } from './components/admin/AdminUsersView';
 import { AdminRolesView } from './components/admin/AdminRolesView';
 import { AdminPermissionsView } from './components/admin/AdminPermissionsView';
 import { AdminSettingsView } from './components/admin/AdminSettingsView';
+import { GoogleIntegrationCenterView } from './components/admin/GoogleIntegrationCenterView';
 import {
   buildTaskSubmissionFingerprint,
   isRecentDuplicateSubmission,
@@ -328,9 +308,6 @@ import { FoundationArchive } from './components/f1/FoundationArchive';
 
 function resolveInitialUser(): DemoUser | null {
   if (typeof window === 'undefined') {
-    return null;
-  }
-  if (isSupabaseClientEnabled()) {
     return null;
   }
   return loadSavedSession();
@@ -480,13 +457,11 @@ interface PendingLeaveTarget {
 }
 
 export default function App() {
-  const supabaseEnabled = isSupabaseClientEnabled();
   const [initialUser] = useState<DemoUser | null>(() => resolveInitialUser());
   const [currentUser, setCurrentUser] = useState<DemoUser | null>(initialUser);
-  const [authChecking, setAuthChecking] = useState<boolean>(supabaseEnabled);
   const [sessionExpired, setSessionExpired] = useState(false);
-  const [mustChangePassword, setMustChangePassword] = useState(false);
   const [changePasswordOpen, setChangePasswordOpen] = useState(false);
+  const [mustChangePassword, setMustChangePassword] = useState(false);
   const [employeeResetTarget, setEmployeeResetTarget] = useState<EmployeeRecord | null>(null);
 
   // Single browser-side demonstration dataset persisted to LocalStorage
@@ -1015,144 +990,29 @@ export default function App() {
     }
   }
 
-  function applySupabaseOrgLoad() {
-    if (!supabaseEnabled) return;
-    void fetchLiveOrgSnapshot().then((snapshot) => {
-      if (!snapshot.ok) {
-        if (snapshot.reason === 'error') {
-          setFeedback({
-            type: 'error',
-            message: `Could not load organisation records from Supabase: ${snapshot.error ?? 'Unknown error.'}`,
-          });
-        }
-        return;
-      }
-      setDataset((prev) => {
-        const merged = mergeOrgSnapshotIntoDataset(prev, snapshot);
-        saveDatasetToStorage(merged);
-        return merged;
-      });
-    });
-  }
-
-  function diffNewById<T extends { id: string }>(before: T[] = [], after: T[] = []): T[] {
-    const seen = new Set(before.map((item) => item.id));
-    return after.filter((item) => !seen.has(item.id));
-  }
-
-  function applySupabaseTaskLoad() {
-    if (!supabaseEnabled) return;
-    void fetchLiveTaskSnapshot().then((snapshot) => {
-      if (!snapshot.ok) {
-        if (snapshot.reason === 'error') {
-          setFeedback({
-            type: 'error',
-            message: `Could not load tasks from Supabase: ${snapshot.error ?? 'Unknown error.'}`,
-          });
-        }
-        return;
-      }
-      setDataset((prev) => {
-        const merged = mergeTaskSnapshotIntoDataset(prev, snapshot);
-        saveDatasetToStorage(merged);
-        return merged;
-      });
-      if (snapshot.error) {
-        setFeedback({
-          type: 'error',
-          message: `Tasks loaded, but some linked task details could not be read: ${snapshot.error}`,
-        });
-      }
-    });
-  }
-
-  function handleTaskSyncResult(res: SupabaseSyncResult, localMessage: string) {
-    if (res.synced) {
-      setFeedback({ type: 'success', message: `${localMessage} (Synced to Supabase)` });
-    } else if (res.reason === 'error') {
-      setFeedback({
-        type: 'error',
-        message: `${localMessage} Saved locally, but Supabase sync failed: ${res.error ?? 'Check RLS permissions and required references.'}`,
-      });
-    }
-  }
-
-  function applySupabaseWorkspaceLoad(employeeId?: string | null) {
-    if (!supabaseEnabled) return;
-    void fetchLiveWorkspaceSnapshot(employeeId).then((snapshot) => {
-      if (!snapshot.ok) {
-        if (snapshot.reason === 'error') {
-          setFeedback({
-            type: 'error',
-            message: `Could not load workspace settings & templates from Supabase: ${snapshot.error ?? 'Unknown error.'}`,
-          });
-        }
-        return;
-      }
-      setDataset((prev) => {
-        const merged = mergeWorkspaceSnapshotIntoDataset(prev, snapshot);
-        saveDatasetToStorage(merged);
-        return merged;
-      });
-      if (snapshot.permissionMatrixRows.length > 0) {
-        setPermissionMatrix((prev) => {
-          const merged = mergePermissionMatrixRows(prev, snapshot.permissionMatrixRows);
-          savePermissionMatrix(merged);
-          return merged;
-        });
-      }
-      if (snapshot.systemSettingsRow) {
-        setSystemSettings((prev) => {
-          const merged = mapRowToSystemSettings(snapshot.systemSettingsRow!, prev);
-          saveSystemSettings(merged);
-          return merged;
-        });
-      }
-      if (snapshot.permissionPolicyRow) {
-        setPermissionPolicy((prev) => {
-          const merged = mapRowToPermissionPolicy(snapshot.permissionPolicyRow!, prev);
-          savePermissionPolicy(merged);
-          return merged;
-        });
-      }
-      if (snapshot.operationsStateRow) {
-        setOperationsState((prev) => {
-          const merged = mapRowToOperationsState(snapshot.operationsStateRow!, prev);
-          saveOperationsState(merged);
-          return merged;
-        });
-      }
-      if (snapshot.notificationPrefs) {
-        setNotificationPrefs((prev) => {
-          const merged = { ...prev, ...snapshot.notificationPrefs };
-          saveNotificationPrefs(merged);
-          return merged;
-        });
-      }
-    });
-  }
-
-  function handleOrgSyncResult(res: SupabaseSyncResult, localMessage: string) {
-    if (res.synced) {
-      setFeedback({ type: 'success', message: `${localMessage} (Synced to Supabase)` });
-    } else if (res.reason === 'error') {
-      setFeedback({
-        type: 'error',
-        message: `${localMessage} Saved locally, but Supabase sync failed: ${res.error ?? 'Check RLS permissions and required references.'}`,
-      });
-    }
-  }
-
   function handleLoginSuccess(
     user: DemoUser,
     rememberMe: boolean,
-    options?: { mustChangePassword?: boolean }
+    options?: { mustChangePassword?: boolean; employee?: EmployeeRecord }
   ) {
-    const linked = findEmployeeByDemoUserId(dataset, user.id);
+    let activeDataset = dataset;
+    if (options?.employee) {
+      const emp = options.employee;
+      const mergedEmployees = [
+        ...dataset.employees.filter((e) => e.id !== emp.id),
+        emp,
+      ];
+      activeDataset = { ...dataset, employees: mergedEmployees };
+      setDataset(activeDataset);
+      saveDatasetToStorage(activeDataset);
+    }
+    const linked = options?.employee ?? findEmployeeByDemoUserId(activeDataset, user.id);
     const loginCheck = isEmployeeLoginAllowed(linked);
     if (!loginCheck.allowed) {
+      void signOutCompanySession();
       clearSession();
       setCurrentUser(null);
+      setMustChangePassword(false);
       setFeedback({
         type: 'error',
         message:
@@ -1162,16 +1022,11 @@ export default function App() {
       return;
     }
     const defaultRoute = getDefaultRouteForRole(user.role);
-    if (supabaseEnabled) {
-      clearSession();
-    } else {
-      saveSession(user, rememberMe);
-    }
+    saveSession(user, rememberMe);
     setSessionExpired(false);
-    setAuthChecking(false);
-    setMustChangePassword(Boolean(options?.mustChangePassword));
     setCurrentUser(user);
-    const empRecord = findEmployeeByDemoUserId(dataset, user.id);
+    setMustChangePassword(Boolean(options?.mustChangePassword && getInMemoryCompanyToken()));
+    const empRecord = options?.employee ?? findEmployeeByDemoUserId(activeDataset, user.id);
     const registered = registerActiveSession(sessionRegistry, {
       sessionId: currentSessionIdRef.current,
       employeeId: empRecord?.id ?? user.id,
@@ -1186,44 +1041,11 @@ export default function App() {
     resetUserScopedState(user.role);
     historyIndexRef.current = 0;
     syncBrowserHistory(defaultRoute, { taskId: null, foundation: false, replace: true });
-    if (supabaseEnabled && !options?.mustChangePassword) {
-      applySupabaseOrgLoad();
-      applySupabaseTaskLoad();
-      applySupabaseWorkspaceLoad(user.id);
-    }
   }
 
   useEffect(() => {
-    if (!supabaseEnabled) return;
-    let active = true;
-    clearSession();
-    void restoreSupabaseAuthSession().then((res) => {
-      if (!active) return;
-      if (res.ok && res.user) {
-        const defaultRoute = getDefaultRouteForRole(res.user.role);
-        setMustChangePassword(Boolean(res.mustChangePassword));
-        setCurrentUser(res.user);
-        const nav = resolveInitialNavFromHash(res.user, dataset);
-        setActiveRouteId(nav.routeId || defaultRoute);
-        setSelectedTaskId(nav.taskId);
-        setViewingFoundation(nav.foundation);
-        if (!res.mustChangePassword) {
-          applySupabaseOrgLoad();
-          applySupabaseTaskLoad();
-          applySupabaseWorkspaceLoad(res.user.id);
-        }
-      } else {
-        setCurrentUser(null);
-        setMustChangePassword(false);
-      }
-      setAuthChecking(false);
-    });
-    return () => {
-      active = false;
-    };
-    // Run once on mount to verify live Supabase Auth session token
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [supabaseEnabled]);
+    void testConnection();
+  }, []);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (fbUser) => {
@@ -1237,7 +1059,31 @@ export default function App() {
             : superAdminUser
         );
         saveSession(superAdminUser, true);
-        setAuthChecking(false);
+        void (async () => {
+          const [snapshot, serverAccounts] = await Promise.all([
+            fetchFirestoreWorkspaceSnapshot().catch(() => null),
+            fetchServerCompanyAccounts().catch(() => null),
+          ]);
+          const hasRemoteEmps = Boolean(snapshot?.ok && snapshot.employees.length > 0);
+          const hasServerEmps = Boolean(serverAccounts?.ok && serverAccounts.accounts.length > 0);
+          if (!hasRemoteEmps && !hasServerEmps) return;
+          setDataset((prev) => {
+            let next = prev;
+            if (hasRemoteEmps && snapshot) {
+              next = mergeFirestoreEmployees(next, snapshot.employees);
+            }
+            if (hasServerEmps && serverAccounts) {
+              const byId = new Map(next.employees.map((e) => [e.id, e]));
+              for (const acc of serverAccounts.accounts) {
+                const existing = byId.get(acc.id);
+                byId.set(acc.id, existing ? { ...existing, ...acc } : acc);
+              }
+              next = { ...next, employees: Array.from(byId.values()) };
+            }
+            saveDatasetToStorage(next);
+            return next;
+          });
+        })();
       }
     });
     return () => {
@@ -1247,20 +1093,21 @@ export default function App() {
 
   function handleSignOut() {
     void signOutFirebaseSuperAdmin();
-    void signOutSupabaseAuth();
+    void signOutCompanySession();
     clearSession();
     setSessionExpired(false);
-    setMustChangePassword(false);
     setChangePasswordOpen(false);
+    setMustChangePassword(false);
     setCurrentUser(null);
     resetUserScopedState();
     clearBrowserHistoryHash();
   }
 
   function handleSimulateSessionExpiry() {
-    void signOutSupabaseAuth();
+    void signOutCompanySession();
     clearSession();
     setSessionExpired(true);
+    setMustChangePassword(false);
     setCurrentUser(null);
     resetUserScopedState();
     clearBrowserHistoryHash();
@@ -1405,12 +1252,6 @@ export default function App() {
     });
     const msg = `Duplicated ${task.id} as ${duplicatedTask.id} with clean history.`;
     persistDataset(next, msg);
-    if (supabaseEnabled) {
-      void syncTaskToSupabase(duplicatedTask, {
-        checklistItems: duplicatedTask.subtasks,
-        activities: diffNewById(dataset.activities, next.activities),
-      }).then((res) => handleTaskSyncResult(res, msg));
-    }
     setSelectedTaskId(duplicatedTask.id);
     setViewingFoundation(false);
     setActiveRouteId('tasks-details');
@@ -1456,15 +1297,9 @@ export default function App() {
             }.`;
       const msg = `Saved changes to ${existing.id}. ${summarySuffix}`;
       persistDataset(audited.dataset, msg);
-      if (supabaseEnabled) {
-        const updatedTask = audited.dataset.tasks.find((t) => t.id === existing.id);
-        if (updatedTask) {
-          void syncTaskToSupabase(updatedTask, {
-            fieldChangeEvents: diffNewById(existing.editHistory, updatedTask.editHistory),
-            checklistItems: updatedTask.subtasks,
-            activities: diffNewById(dataset.activities, audited.dataset.activities),
-          }).then((res) => handleTaskSyncResult(res, msg));
-        }
+      const updatedTask = audited.dataset.tasks.find((t) => t.id === existing.id);
+      if (updatedTask) {
+        void syncTaskToFirestore(updatedTask).catch(() => undefined);
       }
       setTaskFormDirty(false);
       setSelectedTaskId(existing.id);
@@ -1543,10 +1378,8 @@ export default function App() {
         : `Created task ${created[0].id}.`;
     setTemplatePrefill(null);
     persistDataset(next, msg);
-    if (supabaseEnabled) {
-      void syncTasksBatchToSupabase(createdWithStamp, [createdActivity]).then((res) =>
-        handleTaskSyncResult(res, msg)
-      );
+    for (const t of createdWithStamp) {
+      void syncTaskToFirestore(t).catch(() => undefined);
     }
     const targetListRoute = currentUser.role === 'employee' ? 'tasks-my' : 'tasks-all';
     setViewingFoundation(false);
@@ -1605,11 +1438,6 @@ export default function App() {
     };
     const msg = `Quick-created task ${stamped.id}.`;
     persistDataset(next, msg);
-    if (supabaseEnabled) {
-      void syncTaskToSupabase(stamped, { activities: [createdActivity] }).then((res) =>
-        handleTaskSyncResult(res, msg)
-      );
-    }
     setSelectedTaskId(stamped.id);
     setViewingFoundation(false);
     setActiveRouteId('tasks-details');
@@ -1681,13 +1509,6 @@ export default function App() {
     }
     const msg = `Updated ${res.updatedCount} task(s)${suffix}.`;
     persistDataset(next, msg);
-    if (supabaseEnabled && res.updatedCount > 0) {
-      const prevById = new Map(dataset.tasks.map((task) => [task.id, task]));
-      const changedTasks = res.updatedTasks.filter((task) => prevById.get(task.id) !== task);
-      void syncTasksBatchToSupabase(changedTasks, res.activities).then((syncRes) =>
-        handleTaskSyncResult(syncRes, msg)
-      );
-    }
   }
 
   function handleImportTasks(importedTasks: TaskRecord[]) {
@@ -1713,11 +1534,6 @@ export default function App() {
     };
     const msg = t('import.successBanner', { count: importedTasks.length });
     persistDataset(next, msg);
-    if (supabaseEnabled) {
-      void syncTasksBatchToSupabase(importedTasks, [activity]).then((syncRes) =>
-        handleTaskSyncResult(syncRes, msg)
-      );
-    }
   }
 
   function handleExecuteHandover(fromEmployeeId: string, toEmployeeId: string, reason: string) {
@@ -1747,22 +1563,6 @@ export default function App() {
     };
     const msg = `Handed over ${res.updatedCount} open task(s).`;
     persistDataset(next, msg);
-    if (supabaseEnabled) {
-      const prevById = new Map(dataset.tasks.map((task) => [task.id, task]));
-      const changedTasks = res.updatedTasks.filter((task) => prevById.get(task.id) !== task);
-      void Promise.all(
-        changedTasks.map((task) => {
-          const prev = prevById.get(task.id);
-          return syncTaskToSupabase(task, {
-            handoverRecords: diffNewById(prev?.handoverHistory, task.handoverHistory),
-            activities: res.activities.filter((a) => a.taskId === task.id),
-          });
-        })
-      ).then((results) => {
-        const failed = results.find((r) => r.reason === 'error');
-        handleTaskSyncResult(failed ?? { synced: true }, msg);
-      });
-    }
   }
 
   function handleAddSubtask(taskId: string, title: string, description?: string) {
@@ -1787,12 +1587,6 @@ export default function App() {
     };
     const msg = `Added checklist item to ${taskId}.`;
     persistDataset(next, msg);
-    if (supabaseEnabled) {
-      void syncTaskToSupabase(updatedTask, {
-        checklistItems: updatedTask.subtasks,
-        checklistHistoryEvents: diffNewById(target.checklistHistory, updatedTask.checklistHistory),
-      }).then((res) => handleTaskSyncResult(res, msg));
-    }
   }
 
   function handleUpdateSubtask(
@@ -1822,12 +1616,6 @@ export default function App() {
     };
     const msg = `Updated checklist item on ${taskId}.`;
     persistDataset(next, msg);
-    if (supabaseEnabled) {
-      void syncTaskToSupabase(updatedTask, {
-        checklistItems: updatedTask.subtasks,
-        checklistHistoryEvents: diffNewById(target.checklistHistory, updatedTask.checklistHistory),
-      }).then((res) => handleTaskSyncResult(res, msg));
-    }
   }
 
   function handleToggleSubtask(taskId: string, subtaskId: string) {
@@ -1852,12 +1640,6 @@ export default function App() {
     };
     const msg = `Updated checklist on ${taskId}.`;
     persistDataset(next, msg);
-    if (supabaseEnabled) {
-      void syncTaskToSupabase(updatedTask, {
-        checklistItems: updatedTask.subtasks,
-        checklistHistoryEvents: diffNewById(target.checklistHistory, updatedTask.checklistHistory),
-      }).then((res) => handleTaskSyncResult(res, msg));
-    }
   }
 
   function handleRemoveSubtask(taskId: string, subtaskId: string) {
@@ -1874,8 +1656,6 @@ export default function App() {
       });
       return;
     }
-    const removedIdx = (target.subtasks ?? []).findIndex((item) => item.id === subtaskId);
-    const removedItem = removedIdx >= 0 ? (target.subtasks ?? [])[removedIdx] : undefined;
     const stamp = formatNowStamp();
     const updatedTask = removeSubtask(target, subtaskId, stamp, actor);
     const next: DemoDataset = {
@@ -1884,12 +1664,6 @@ export default function App() {
     };
     const msg = `Removed checklist item from ${taskId}.`;
     persistDataset(next, msg);
-    if (supabaseEnabled && removedItem) {
-      void syncTaskToSupabase(updatedTask, {
-        archivedChecklistItem: { item: removedItem, sortOrder: removedIdx },
-        checklistHistoryEvents: diffNewById(target.checklistHistory, updatedTask.checklistHistory),
-      }).then((res) => handleTaskSyncResult(res, msg));
-    }
   }
 
   function handleAddDependency(taskId: string, dependencyTaskId: string) {
@@ -1911,11 +1685,6 @@ export default function App() {
     };
     const msg = `Linked ${dependencyTaskId} as dependency of ${taskId}.`;
     persistDataset(next, msg);
-    if (supabaseEnabled) {
-      void syncTaskDependencyToSupabase(taskId, dependencyTaskId).then((res) =>
-        handleTaskSyncResult(res, msg)
-      );
-    }
   }
 
   function handleRemoveDependency(taskId: string, dependencyTaskId: string) {
@@ -1933,9 +1702,7 @@ export default function App() {
     };
     persistDataset(
       next,
-      supabaseEnabled
-        ? `Removed dependency ${dependencyTaskId} from ${taskId} locally (server-side link removal requires an admin migration).`
-        : `Removed dependency ${dependencyTaskId} from ${taskId}.`
+      `Removed dependency ${dependencyTaskId} from ${taskId}.`
     );
   }
 
@@ -1974,12 +1741,6 @@ export default function App() {
     };
     const msg = `Submitted extension request for ${taskId}.`;
     persistDataset(next, msg);
-    if (supabaseEnabled) {
-      void syncTaskToSupabase(res.task, {
-        extensionRequests: diffNewById(target.extensionRequests, res.task.extensionRequests),
-        activities: [activity],
-      }).then((syncRes) => handleTaskSyncResult(syncRes, msg));
-    }
   }
 
   function handleDecideExtension(
@@ -2020,13 +1781,6 @@ export default function App() {
     };
     const msg = `Deadline extension ${decision} for ${taskId}.`;
     persistDataset(next, msg);
-    if (supabaseEnabled) {
-      const updatedReq = (res.task.extensionRequests ?? []).find((r) => r.id === requestId);
-      void syncTaskToSupabase(res.task, {
-        extensionRequests: updatedReq ? [updatedReq] : undefined,
-        activities: [activity],
-      }).then((syncRes) => handleTaskSyncResult(syncRes, msg));
-    }
   }
 
   /* Phase 14 — Intelligence, Operations & AI Preview Handlers */
@@ -2041,18 +1795,6 @@ export default function App() {
     if (toastMessage) {
       setFeedback({ type: 'success', message: toastMessage });
     }
-    if (supabaseEnabled) {
-      void syncOperationsStateToSupabase(next).then((res) => {
-        if (toastMessage) {
-          handleTaskSyncResult(res, toastMessage);
-        } else if (res.reason === 'error') {
-          setFeedback({
-            type: 'error',
-            message: `Saved locally, but Supabase sync failed: ${res.error ?? 'Check global operations_state row.'}`,
-          });
-        }
-      });
-    }
   }
 
   function mutateTaskIntelligence(
@@ -2060,8 +1802,7 @@ export default function App() {
     updater: (task: TaskRecord, actorId: string, actorName: string, stamp: string) => TaskRecord,
     actionLabel: string,
     detail: string,
-    toastMessage: string,
-    skipRemoteChildNotice = false
+    toastMessage: string
   ) {
     if (!currentUser) return;
     const target = dataset.tasks.find((t) => t.id === taskId);
@@ -2085,20 +1826,8 @@ export default function App() {
       tasks: dataset.tasks.map((t) => (t.id === taskId ? updatedTask : t)),
       activities: [activity, ...dataset.activities],
     };
-    const msg =
-      supabaseEnabled && skipRemoteChildNotice
-        ? `${toastMessage} (Note: server-side removal of evidence history requires an admin migration.)`
-        : toastMessage;
+    const msg = toastMessage;
     persistDataset(next, msg);
-    if (supabaseEnabled) {
-      void syncTaskToSupabase(updatedTask, {
-        delayReasons: diffNewById(target.delayReasons, updatedTask.delayReasons),
-        workEvidence: diffNewById(target.workEvidence, updatedTask.workEvidence),
-        managementNotes: diffNewById(target.managementNotes, updatedTask.managementNotes),
-        fieldChangeEvents: diffNewById(target.editHistory, updatedTask.editHistory),
-        activities: [activity],
-      }).then((res) => handleTaskSyncResult(res, msg));
-    }
   }
 
   function handleAcceptTask(taskId: string, note: string) {
@@ -2140,8 +1869,7 @@ export default function App() {
       (task, _actorId, _actorName, stamp) => removeWorkEvidence(task, evidenceId, stamp),
       'Work Evidence Removed',
       `Removed work evidence item ${evidenceId}.`,
-      `Work evidence removed from ${taskId}.`,
-      true
+      `Work evidence removed from ${taskId}.`
     );
   }
 
@@ -2262,12 +1990,6 @@ export default function App() {
     const msg = `Cancelled / archived task ${task.id} (history preserved).`;
     captureUndoSnapshot(t('undo.deletedMsg', { id: task.id }));
     persistDataset(next, msg);
-    if (supabaseEnabled) {
-      void syncTaskToSupabase(nextTask, {
-        closureEvents: [closureEvent],
-        activities: [activity],
-      }).then((res) => handleTaskSyncResult(res, msg));
-    }
   }
 
   function handleWorkflowAction(
@@ -2324,16 +2046,6 @@ export default function App() {
     const msg = result.message ?? `Updated ${taskId}.`;
     captureUndoSnapshot(t('undo.workflowMsg', { id: taskId }));
     persistDataset(result.dataset, msg);
-    if (supabaseEnabled) {
-      const updatedTask = result.dataset.tasks.find((tk) => tk.id === taskId);
-      if (updatedTask) {
-        void syncTaskToSupabase(updatedTask, {
-          approvalEntries: diffNewById(prevTask?.approvalStageHistory, updatedTask.approvalStageHistory),
-          closureEvents: diffNewById(prevTask?.closureHistory, updatedTask.closureHistory),
-          activities: diffNewById(dataset.activities, result.dataset.activities),
-        }).then((res) => handleTaskSyncResult(res, msg));
-      }
-    }
   }
 
   function handleBulkApprovalDecision(
@@ -2373,26 +2085,6 @@ export default function App() {
     const msg = `${baseMsg}${skipSuffix}`;
     captureUndoSnapshot(baseMsg);
     persistDataset(result.dataset, msg);
-    if (supabaseEnabled && result.succeededIds.length > 0) {
-      const prevById = new Map(dataset.tasks.map((tk) => [tk.id, tk]));
-      const newActivities = diffNewById(dataset.activities, result.dataset.activities);
-      void Promise.all(
-        result.succeededIds
-          .map((id) => result.dataset.tasks.find((tk) => tk.id === id))
-          .filter((tk): tk is TaskRecord => Boolean(tk))
-          .map((updatedTask) => {
-            const prev = prevById.get(updatedTask.id);
-            return syncTaskToSupabase(updatedTask, {
-              approvalEntries: diffNewById(prev?.approvalStageHistory, updatedTask.approvalStageHistory),
-              closureEvents: diffNewById(prev?.closureHistory, updatedTask.closureHistory),
-              activities: newActivities.filter((a) => a.taskId === updatedTask.id),
-            });
-          })
-      ).then((results) => {
-        const failed = results.find((r) => r.reason === 'error');
-        handleTaskSyncResult(failed ?? { synced: true }, msg);
-      });
-    }
     return result;
   }
 
@@ -2411,14 +2103,6 @@ export default function App() {
     });
     const msg = `Updated progress for ${taskId} to ${progressPercent}%.`;
     persistDataset(next, msg);
-    if (supabaseEnabled) {
-      const updatedTask = next.tasks.find((tk) => tk.id === taskId);
-      if (updatedTask) {
-        void syncTaskToSupabase(updatedTask, {
-          activities: diffNewById(dataset.activities, next.activities),
-        }).then((res) => handleTaskSyncResult(res, msg));
-      }
-    }
   }
 
   function handleAddComment(
@@ -2444,15 +2128,6 @@ export default function App() {
     }
     const msg = `Posted comment on ${taskId}.`;
     persistDataset(result.dataset, msg);
-    if (supabaseEnabled) {
-      const newComments = diffNewById(dataset.comments, result.dataset.comments);
-      const newActivities = diffNewById(dataset.activities, result.dataset.activities);
-      if (newComments[0]) {
-        void syncCommentToSupabase(newComments[0], newActivities[0]).then((res) =>
-          handleTaskSyncResult(res, msg)
-        );
-      }
-    }
     return { ok: true };
   }
 
@@ -2492,11 +2167,7 @@ export default function App() {
       const driveFileId = removedAttachment.driveFileId;
       const workspaceToken = getWorkspaceAccessToken();
       if (workspaceToken) {
-        void trashDriveFile(workspaceToken, driveFileId).catch(() => {
-          void softDeleteDriveAttachment(driveFileId);
-        });
-      } else {
-        void softDeleteDriveAttachment(driveFileId);
+        void trashDriveFile(workspaceToken, driveFileId).catch(() => undefined);
       }
     }
     persistDataset(next, `Removed attachment from ${taskId}.`);
@@ -2548,11 +2219,6 @@ export default function App() {
         },
         msg
       );
-      if (supabaseEnabled) {
-        void syncRecurringTemplateToSupabase(updatedTpl).then((res) =>
-          handleTaskSyncResult(res, msg)
-        );
-      }
       return;
     }
 
@@ -2590,11 +2256,6 @@ export default function App() {
       },
       msg
     );
-    if (supabaseEnabled) {
-      void syncRecurringTemplateToSupabase(createdTpl).then((res) =>
-        handleTaskSyncResult(res, msg)
-      );
-    }
   }
 
   function handleToggleTemplate(templateId: string) {
@@ -2626,11 +2287,6 @@ export default function App() {
       },
       msg
     );
-    if (supabaseEnabled) {
-      void syncRecurringTemplateToSupabase(updatedTpl).then((res) =>
-        handleTaskSyncResult(res, msg)
-      );
-    }
   }
 
   function handleDeleteTemplate(templateId: string) {
@@ -2638,25 +2294,19 @@ export default function App() {
     if (!target || !currentUser) {
       return;
     }
-    const msg = supabaseEnabled
-      ? `Paused recurring template ${target.id} in Supabase (permanent delete disabled).`
-      : `Deleted recurring template ${target.id}.`;
+    const msg = `Deleted recurring template ${target.id}.`;
     persistDataset(
       {
         ...dataset,
-        recurringTemplates: supabaseEnabled
-          ? dataset.recurringTemplates.map((r) =>
-              r.id === templateId ? { ...r, active: false } : r
-            )
-          : dataset.recurringTemplates.filter((r) => r.id !== templateId),
+        recurringTemplates: dataset.recurringTemplates.filter((r) => r.id !== templateId),
         activities: [
           {
             id: `ACT-${Date.now()}`,
             actorId: activeEmployee?.id ?? currentUser.id,
             actorName: activeEmployee?.name ?? currentUser.name,
             departmentId: target.departmentId,
-            action: supabaseEnabled ? 'Template Paused' : 'Template Deleted',
-            detail: `${supabaseEnabled ? 'Paused' : 'Deleted'} recurring template ${target.id}: ${target.title}.`,
+            action: 'Template Deleted',
+            detail: `Deleted recurring template ${target.id}: ${target.title}.`,
             timestamp: formatNowStamp(),
           },
           ...dataset.activities,
@@ -2664,11 +2314,6 @@ export default function App() {
       },
       msg
     );
-    if (supabaseEnabled) {
-      void syncRecurringTemplateToSupabase({ ...target, active: false }).then((res) =>
-        handleTaskSyncResult(res, msg)
-      );
-    }
   }
 
   function handleGenerateFromTemplate(templateId: string) {
@@ -2702,14 +2347,6 @@ export default function App() {
     }
     const msg = `Generated task ${result.createdTaskId} from ${templateId} and advanced next occurrence.`;
     persistDataset(result.dataset, msg);
-    if (supabaseEnabled && result.createdTaskId) {
-      const createdTask = result.dataset.tasks.find((tk) => tk.id === result.createdTaskId);
-      if (createdTask) {
-        void syncTaskToSupabase(createdTask, {
-          activities: diffNewById(dataset.activities, result.dataset.activities),
-        }).then((res) => handleTaskSyncResult(res, msg));
-      }
-    }
   }
 
   function handleSaveTaskTemplate(
@@ -2766,11 +2403,6 @@ export default function App() {
         },
         msg
       );
-      if (supabaseEnabled) {
-        void syncTaskTemplateToSupabase(updatedTpl).then((res) =>
-          handleTaskSyncResult(res, msg)
-        );
-      }
       return;
     }
 
@@ -2816,11 +2448,6 @@ export default function App() {
       },
       msg
     );
-    if (supabaseEnabled) {
-      void syncTaskTemplateToSupabase(createdTpl).then((res) =>
-        handleTaskSyncResult(res, msg)
-      );
-    }
   }
 
   function handleToggleTaskTemplate(templateId: string) {
@@ -2855,11 +2482,6 @@ export default function App() {
       },
       msg
     );
-    if (supabaseEnabled) {
-      void syncTaskTemplateToSupabase(updatedTpl).then((res) =>
-        handleTaskSyncResult(res, msg)
-      );
-    }
   }
 
   function handleDuplicateTaskTemplate(templateId: string) {
@@ -2902,9 +2524,6 @@ export default function App() {
       },
       msg
     );
-    if (supabaseEnabled) {
-      void syncTaskTemplateToSupabase(copy).then((res) => handleTaskSyncResult(res, msg));
-    }
   }
 
   function handleDeleteTaskTemplate(templateId: string) {
@@ -2916,24 +2535,19 @@ export default function App() {
     if (!target) {
       return;
     }
-    const pausedTpl = { ...target, active: false, updatedAt: formatNowStamp() };
-    const msg = supabaseEnabled
-      ? `Paused task template ${target.id} in Supabase (permanent delete disabled).`
-      : `Deleted task template ${target.id}.`;
+    const msg = `Deleted task template ${target.id}.`;
     persistDataset(
       {
         ...dataset,
-        taskTemplates: supabaseEnabled
-          ? currentList.map((t) => (t.id === templateId ? pausedTpl : t))
-          : currentList.filter((t) => t.id !== templateId),
+        taskTemplates: currentList.filter((t) => t.id !== templateId),
         activities: [
           {
             id: `ACT-${Date.now()}`,
             actorId: activeEmployee?.id ?? currentUser.id,
             actorName: activeEmployee?.name ?? currentUser.name,
             departmentId: target.departmentId,
-            action: supabaseEnabled ? 'Task Template Paused' : 'Task Template Deleted',
-            detail: `${supabaseEnabled ? 'Paused' : 'Deleted'} reusable task template ${target.id}: ${target.title}.`,
+            action: 'Task Template Deleted',
+            detail: `Deleted reusable task template ${target.id}: ${target.title}.`,
             timestamp: formatNowStamp(),
           },
           ...dataset.activities,
@@ -2941,11 +2555,6 @@ export default function App() {
       },
       msg
     );
-    if (supabaseEnabled) {
-      void syncTaskTemplateToSupabase(pausedTpl).then((res) =>
-        handleTaskSyncResult(res, msg)
-      );
-    }
   }
 
   function handleGenerateFromTaskTemplate(
@@ -2981,14 +2590,6 @@ export default function App() {
     }
     const msg = `Created task ${result.createdTaskId} from reusable template ${templateId}.`;
     persistDataset(result.dataset, msg);
-    if (supabaseEnabled && result.createdTaskId) {
-      const createdTask = result.dataset.tasks.find((tk) => tk.id === result.createdTaskId);
-      if (createdTask) {
-        void syncTaskToSupabase(createdTask, {
-          activities: diffNewById(dataset.activities, result.dataset.activities),
-        }).then((res) => handleTaskSyncResult(res, msg));
-      }
-    }
     return { ok: true };
   }
 
@@ -3069,15 +2670,6 @@ export default function App() {
         : `Updated employee ${input.employeeCode}.`
       : `Added employee ${input.name} (${input.employeeCode}).`;
     persistDataset(result.dataset, msg);
-    if (supabaseEnabled) {
-      const prevIds = new Set(dataset.employees.map((e) => e.id));
-      const savedEmp = editingId
-        ? result.dataset.employees.find((e) => e.id === editingId)
-        : result.dataset.employees.find((e) => !prevIds.has(e.id));
-      if (savedEmp) {
-        void syncEmployeeToSupabase(savedEmp).then((res) => handleOrgSyncResult(res, msg));
-      }
-    }
     return true;
   }
 
@@ -3117,11 +2709,6 @@ export default function App() {
       },
       msg
     );
-    if (supabaseEnabled) {
-      const prevIds = new Set(dataset.employees.map((e) => e.id));
-      const inserted = nextDataset.employees.filter((e) => !prevIds.has(e.id));
-      void syncEmployeesBatchToSupabase(inserted).then((res) => handleOrgSyncResult(res, msg));
-    }
   }
 
   function handleCommitMasterImport(
@@ -3150,24 +2737,6 @@ export default function App() {
       `Committed ${result.committedCount} ${preview.entityType} record(s) from ${preview.sourceFileName} (Audit batch ${result.batch.id}).`
     );
 
-    void syncMasterImportBatchToSupabase({
-      preview,
-      batch: result.batch,
-      committedItems: result.committedItems,
-      actorId,
-    }).then((syncRes) => {
-      if (syncRes.synced) {
-        setFeedback({
-          type: 'success',
-          message: `Synced ${syncRes.syncedCount ?? result.committedCount} ${preview.entityType} record(s) to live Supabase (Batch ${syncRes.batchUuid?.slice(0, 8)}).`,
-        });
-      } else if (syncRes.reason === 'error') {
-        setFeedback({
-          type: 'error',
-          message: `Saved locally, but Supabase sync failed: ${syncRes.error ?? 'Check RLS permissions and required references.'}`,
-        });
-      }
-    });
   }
 
   function handleToggleEmployeeActive(employeeId: string) {
@@ -3188,12 +2757,6 @@ export default function App() {
     }
     const msg = `Employee marked ${result.nextActive ? 'Active' : 'Inactive'}.`;
     persistDataset(result.dataset, msg);
-    if (supabaseEnabled) {
-      const updated = result.dataset.employees.find((e) => e.id === employeeId);
-      if (updated) {
-        void syncEmployeeToSupabase(updated).then((res) => handleOrgSyncResult(res, msg));
-      }
-    }
   }
 
   function handleProcessEmployeeExit(input: {
@@ -3375,12 +2938,6 @@ export default function App() {
     }
     const msg = 'Employee archived safely — history preserved.';
     persistDataset(result.dataset, msg);
-    if (supabaseEnabled) {
-      const updated = result.dataset.employees.find((e) => e.id === employeeId);
-      if (updated) {
-        void syncEmployeeToSupabase(updated).then((res) => handleOrgSyncResult(res, msg));
-      }
-    }
     return true;
   }
 
@@ -3402,14 +2959,6 @@ export default function App() {
     }
     const msg = 'Employee restored from archive.';
     persistDataset(result.dataset, msg);
-    if (supabaseEnabled) {
-      const updated = result.dataset.employees.find((e) => e.id === employeeId);
-      if (updated) {
-        void syncEmployeeToSupabase(updated, { restoredById: actorId }).then((res) =>
-          handleOrgSyncResult(res, msg)
-        );
-      }
-    }
     return true;
   }
 
@@ -3432,14 +2981,11 @@ export default function App() {
     }
     const msg = editingId ? `Updated department ${input.name}.` : `Created department ${input.name}.`;
     persistDataset(result.dataset, msg);
-    if (supabaseEnabled) {
-      const prevIds = new Set(dataset.departments.map((d) => d.id));
-      const savedDept = editingId
-        ? result.dataset.departments.find((d) => d.id === editingId)
-        : result.dataset.departments.find((d) => !prevIds.has(d.id));
-      if (savedDept) {
-        void syncDepartmentToSupabase(savedDept).then((res) => handleOrgSyncResult(res, msg));
-      }
+    const savedDept = editingId
+      ? result.dataset.departments.find((d) => d.id === editingId)
+      : result.dataset.departments.find((d) => !dataset.departments.some((old) => old.id === d.id));
+    if (savedDept) {
+      void syncDepartmentToFirestore(savedDept).catch(() => undefined);
     }
     return true;
   }
@@ -3462,12 +3008,6 @@ export default function App() {
     }
     const msg = `Department marked ${result.nextActive ? 'Active' : 'Restricted'}.`;
     persistDataset(result.dataset, msg);
-    if (supabaseEnabled) {
-      const updated = result.dataset.departments.find((d) => d.id === departmentId);
-      if (updated) {
-        void syncDepartmentToSupabase(updated).then((res) => handleOrgSyncResult(res, msg));
-      }
-    }
   }
 
   function handleAddSubDepartment(departmentId: string, name: string): boolean {
@@ -3489,20 +3029,6 @@ export default function App() {
     }
     const msg = `Added sub-department "${name.trim()}".`;
     persistDataset(result.dataset, msg);
-    if (supabaseEnabled) {
-      const updatedDept = result.dataset.departments.find((d) => d.id === departmentId);
-      const prevSubIds = new Set(
-        (dataset.departments.find((d) => d.id === departmentId)?.subDepartmentRecords ?? []).map(
-          (s) => s.id
-        )
-      );
-      const addedSub = (updatedDept?.subDepartmentRecords ?? []).find((s) => !prevSubIds.has(s.id));
-      if (addedSub) {
-        void syncSubDepartmentToSupabase(departmentId, addedSub).then((res) =>
-          handleOrgSyncResult(res, msg)
-        );
-      }
-    }
     return true;
   }
 
@@ -3528,16 +3054,6 @@ export default function App() {
     }
     const msg = `Sub-department marked ${result.nextActive ? 'Active' : 'Restricted'}.`;
     persistDataset(result.dataset, msg);
-    if (supabaseEnabled) {
-      const updatedSub = result.dataset.departments
-        .find((d) => d.id === departmentId)
-        ?.subDepartmentRecords?.find((s) => s.id === subDepartmentId);
-      if (updatedSub) {
-        void syncSubDepartmentToSupabase(departmentId, updatedSub).then((res) =>
-          handleOrgSyncResult(res, msg)
-        );
-      }
-    }
   }
 
   function handleRenameSubDepartment(
@@ -3564,28 +3080,6 @@ export default function App() {
     }
     const msg = `Renamed sub-department to "${newName.trim()}".`;
     persistDataset(result.dataset, msg);
-    if (supabaseEnabled) {
-      const updatedSub = result.dataset.departments
-        .find((d) => d.id === departmentId)
-        ?.subDepartmentRecords?.find((s) => s.id === subDepartmentId);
-      if (updatedSub) {
-        void syncSubDepartmentToSupabase(departmentId, updatedSub).then((res) =>
-          handleOrgSyncResult(res, msg)
-        );
-      }
-      const prevEmployeesById = new Map(dataset.employees.map((e) => [e.id, e]));
-      const changedEmps = result.dataset.employees.filter((emp) => {
-        const prev = prevEmployeesById.get(emp.id);
-        return prev && emp.subDepartment !== prev.subDepartment;
-      });
-      if (changedEmps.length > 0) {
-        void syncEmployeesBatchToSupabase(changedEmps).then((res) => {
-          if (res.reason === 'error') {
-            handleOrgSyncResult(res, msg);
-          }
-        });
-      }
-    }
     return true;
   }
 
@@ -3619,11 +3113,6 @@ export default function App() {
         ? `Transferred ${movedCount} employee(s). Historical tasks and records preserved.`
         : 'Selected employees are already assigned to this department and sub-department.';
     persistDataset(result.dataset, msg);
-    if (supabaseEnabled && movedCount > 0) {
-      const idSet = new Set(employeeIds);
-      const updatedEmps = result.dataset.employees.filter((e) => idSet.has(e.id));
-      void syncEmployeesBatchToSupabase(updatedEmps).then((res) => handleOrgSyncResult(res, msg));
-    }
     return true;
   }
 
@@ -3653,18 +3142,6 @@ export default function App() {
     }
     const msg = 'Updated department permission rule.';
     persistDataset(result.dataset, msg);
-    if (supabaseEnabled) {
-      // Zero DELETE grant in PostgreSQL: when clearing an override, persist the base matrix value
-      const effectiveAllowed =
-        allowed === null ? Boolean(permissionMatrix[role]?.[permissionKey]) : allowed;
-      void syncDepartmentPermissionToSupabase({
-        departmentId,
-        role,
-        permissionKey,
-        allowed: effectiveAllowed,
-        updatedById: actorId,
-      }).then((res) => handleOrgSyncResult(res, msg));
-    }
   }
 
   function handleUpdateReporting(
@@ -3691,12 +3168,6 @@ export default function App() {
     }
     const msg = 'Reporting relationship updated.';
     persistDataset(result.dataset, msg);
-    if (supabaseEnabled) {
-      const updated = result.dataset.employees.find((e) => e.id === employeeId);
-      if (updated) {
-        void syncEmployeeToSupabase(updated).then((res) => handleOrgSyncResult(res, msg));
-      }
-    }
     return true;
   }
 
@@ -3704,7 +3175,6 @@ export default function App() {
     if (!currentUser) {
       return false;
     }
-    const prevTask = dataset.tasks.find((tk) => tk.id === taskId);
     const result = applyRejectIncompleteTransition(dataset, {
       taskId,
       actorId: activeEmployee?.id ?? currentUser.id,
@@ -3724,16 +3194,6 @@ export default function App() {
     }
     const msg = result.message ?? `${taskId} marked Closed But Incomplete.`;
     persistDataset(result.dataset, msg);
-    if (supabaseEnabled) {
-      const updatedTask = result.dataset.tasks.find((tk) => tk.id === taskId);
-      if (updatedTask) {
-        void syncTaskToSupabase(updatedTask, {
-          approvalEntries: diffNewById(prevTask?.approvalStageHistory, updatedTask.approvalStageHistory),
-          closureEvents: diffNewById(prevTask?.closureHistory, updatedTask.closureHistory),
-          activities: diffNewById(dataset.activities, result.dataset.activities),
-        }).then((res) => handleTaskSyncResult(res, msg));
-      }
-    }
     return true;
   }
 
@@ -3741,7 +3201,6 @@ export default function App() {
     if (!currentUser) {
       return false;
     }
-    const prevTask = dataset.tasks.find((tk) => tk.id === taskId);
     const result = applyReopenRejectedTransition(dataset, {
       taskId,
       actorId: activeEmployee?.id ?? currentUser.id,
@@ -3760,16 +3219,6 @@ export default function App() {
     }
     const msg = result.message ?? `${taskId} reopened.`;
     persistDataset(result.dataset, msg);
-    if (supabaseEnabled) {
-      const updatedTask = result.dataset.tasks.find((tk) => tk.id === taskId);
-      if (updatedTask) {
-        void syncTaskToSupabase(updatedTask, {
-          approvalEntries: diffNewById(prevTask?.approvalStageHistory, updatedTask.approvalStageHistory),
-          closureEvents: diffNewById(prevTask?.closureHistory, updatedTask.closureHistory),
-          activities: diffNewById(dataset.activities, result.dataset.activities),
-        }).then((res) => handleTaskSyncResult(res, msg));
-      }
-    }
     return true;
   }
 
@@ -3777,17 +3226,6 @@ export default function App() {
     setNotificationPrefs((prev) => {
       const next = { ...prev, [type]: enabled };
       saveNotificationPrefs(next);
-      if (supabaseEnabled && currentUser) {
-        const empId = activeEmployee?.id ?? currentUser.id;
-        void syncNotificationPrefsToSupabase(empId, next).then((res) => {
-          if (res.reason === 'error') {
-            setFeedback({
-              type: 'error',
-              message: `Saved locally, but Supabase notification preference sync failed: ${res.error ?? 'Unknown error.'}`,
-            });
-          }
-        });
-      }
       return next;
     });
   }
@@ -4079,13 +3517,6 @@ export default function App() {
     const next = applyMarkNotificationRead(dataset, notificationId, read);
     const msg = read ? 'Notification marked as read.' : 'Notification marked as unread.';
     persistDataset(next, msg);
-    if (supabaseEnabled) {
-      void syncNotificationReadToSupabase([notificationId], read).then((res) => {
-        if (res.reason === 'error') {
-          handleTaskSyncResult(res, msg);
-        }
-      });
-    }
   }
 
   function handleMarkAllNotificationsRead(scope: NotificationScope) {
@@ -4099,28 +3530,13 @@ export default function App() {
     }
     const msg = `Marked ${result.updatedCount} notification${result.updatedCount === 1 ? '' : 's'} as read.`;
     persistDataset(result.dataset, msg);
-    if (supabaseEnabled) {
-      const prevUnreadIds = new Set(
-        dataset.notifications.filter((n) => !n.read).map((n) => n.id)
-      );
-      const changedIds = result.dataset.notifications
-        .filter((n) => n.read && prevUnreadIds.has(n.id))
-        .map((n) => n.id);
-      void syncNotificationReadToSupabase(changedIds, true).then((res) => {
-        if (res.reason === 'error') {
-          handleTaskSyncResult(res, msg);
-        }
-      });
-    }
   }
 
   function handleDismissNotification(notificationId: string) {
     const next = applyDismissNotification(dataset, notificationId);
     persistDataset(
       next,
-      supabaseEnabled
-        ? 'Notification dismissed locally (server-side archive requires an admin migration).'
-        : 'Notification dismissed.'
+      'Notification dismissed.'
     );
   }
 
@@ -4148,9 +3564,6 @@ export default function App() {
       const next = applyMarkNotificationRead(dataset, notification.id, true);
       setDataset(next);
       saveDatasetToStorage(next);
-      if (supabaseEnabled) {
-        void syncNotificationReadToSupabase([notification.id], true);
-      }
     }
     setSelectedTaskId(target.id);
     setViewingFoundation(false);
@@ -4211,22 +3624,9 @@ export default function App() {
       return false;
     }
     const msg = editingId
-      ? supabaseEnabled
-        ? `Updated linked document "${input.title}" locally (server-side edit requires an admin policy update).`
-        : `Updated linked document "${input.title}".`
+      ? `Updated linked document "${input.title}".`
       : `Added linked document "${input.title}".`;
     persistDataset(result.dataset, msg);
-    if (supabaseEnabled && !editingId) {
-      const newDocs = diffNewById(
-        dataset.linkedDocuments ?? [],
-        result.dataset.linkedDocuments ?? []
-      );
-      if (newDocs[0]) {
-        void syncLinkedDocumentInsertToSupabase(newDocs[0]).then((res) =>
-          handleTaskSyncResult(res, msg)
-        );
-      }
-    }
     return true;
   }
 
@@ -4242,9 +3642,7 @@ export default function App() {
     });
     persistDataset(
       next,
-      supabaseEnabled
-        ? 'Removed linked document locally (server-side removal requires an admin migration).'
-        : 'Removed linked document.'
+      'Removed linked document.'
     );
   }
 
@@ -4276,14 +3674,6 @@ export default function App() {
     });
     const msg = `${enabled ? 'Enabled' : 'Disabled'} "${label}" for ${ROLE_DISPLAY_LABELS[role]}.`;
     persistDataset(nextDataset, msg);
-    if (supabaseEnabled) {
-      void syncPermissionMatrixRowToSupabase({
-        role,
-        permission_key: key,
-        allowed: enabled,
-        updated_by: actorName,
-      }).then((res) => handleOrgSyncResult(res, msg));
-    }
   }
 
   function handleUpdatePermissionPolicy(next: PermissionPolicyConfig) {
@@ -4311,9 +3701,6 @@ export default function App() {
     });
     const msg = 'Saved permission scope and policy settings.';
     persistDataset(nextDataset, msg);
-    if (supabaseEnabled) {
-      void syncPermissionPolicyToSupabase(stamped).then((res) => handleOrgSyncResult(res, msg));
-    }
   }
 
   function handleResetPermissions() {
@@ -4334,11 +3721,6 @@ export default function App() {
     });
     const msg = 'Permission matrix reset to defaults.';
     persistDataset(nextDataset, msg);
-    if (supabaseEnabled) {
-      void syncFullPermissionMatrixToSupabase(defaults, actorName).then((res) =>
-        handleOrgSyncResult(res, msg)
-      );
-    }
   }
 
   function handleSaveSystemSettings(
@@ -4369,8 +3751,18 @@ export default function App() {
     });
     const msg = 'System settings saved.';
     persistDataset(nextDataset, msg);
-    if (supabaseEnabled) {
-      void syncSystemSettingsToSupabase(saved).then((res) => handleOrgSyncResult(res, msg));
+    void syncSystemSettingsToFirestore(
+      saved,
+      maintenanceState.enabled,
+      maintenanceState.message
+    ).catch(() => undefined);
+    if (hasLiveAdminAuth()) {
+      void adminUpdateAuthPolicy({
+        forgotPasswordEnabled: saved.forgotPasswordEnabled ?? true,
+        employeePasswordChangeEnabled: saved.employeePasswordChangeEnabled ?? true,
+        maxFailedLoginAttempts: saved.maxFailedLoginAttempts ?? 5,
+        lockoutMinutes: saved.lockoutMinutes ?? 15,
+      }).catch(() => undefined);
     }
     return true;
   }
@@ -4396,8 +3788,13 @@ export default function App() {
     });
     const msg = 'System settings restored to defaults.';
     persistDataset(nextDataset, msg);
-    if (supabaseEnabled) {
-      void syncSystemSettingsToSupabase(defaults).then((res) => handleOrgSyncResult(res, msg));
+    if (hasLiveAdminAuth()) {
+      void adminUpdateAuthPolicy({
+        forgotPasswordEnabled: defaults.forgotPasswordEnabled ?? true,
+        employeePasswordChangeEnabled: defaults.employeePasswordChangeEnabled ?? true,
+        maxFailedLoginAttempts: defaults.maxFailedLoginAttempts ?? 5,
+        lockoutMinutes: defaults.lockoutMinutes ?? 15,
+      }).catch(() => undefined);
     }
   }
 
@@ -4484,14 +3881,6 @@ export default function App() {
     if (!currentUser) {
       return;
     }
-    if (supabaseEnabled) {
-      setFeedback({
-        type: 'error',
-        message:
-          'Local JSON restore is disabled while live Supabase is connected. Restore from Supabase backups / PITR or use Master Data Import.',
-      });
-      return;
-    }
     const stamp = formatNowStamp();
     const actorName = activeEmployee?.name ?? currentUser.name;
     setPermissionMatrix(payload.permissionMatrix);
@@ -4525,14 +3914,6 @@ export default function App() {
 
   async function handleResetAllDemoData(clearIndexedDb: boolean) {
     if (!currentUser) {
-      return;
-    }
-    if (supabaseEnabled) {
-      setFeedback({
-        type: 'error',
-        message:
-          'Reset Demo Data is disabled while live Supabase is connected to protect company records.',
-      });
       return;
     }
     const freshDataset = createDemoDataset(new Date());
@@ -4578,17 +3959,6 @@ export default function App() {
     );
   }
 
-  if (authChecking) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-sage-100 px-4">
-        <div className="flex flex-col items-center gap-3 text-center">
-          <div className="h-8 w-8 animate-spin rounded-full border-2 border-sage-400 border-t-brand-green" />
-          <p className="text-sm font-medium text-sage-800">Verifying your session...</p>
-        </div>
-      </div>
-    );
-  }
-
   if (!currentUser || !activeMatch) {
     return (
       <LoginScreen
@@ -4599,21 +3969,22 @@ export default function App() {
     );
   }
 
-  if (supabaseEnabled && mustChangePassword) {
+  if (mustChangePassword && getInMemoryCompanyToken()) {
     return (
       <ForcePasswordChangeScreen
         userName={currentUser.name}
         onSuccess={() => {
           setMustChangePassword(false);
-          applySupabaseOrgLoad();
-          applySupabaseTaskLoad();
-          applySupabaseWorkspaceLoad(currentUser.id);
-          setFeedback({ type: 'success', message: 'Password updated. Welcome to DUSAD TASKPAD.' });
+          setFeedback({
+            type: 'success',
+            message: 'Password updated. Welcome to your workspace.',
+          });
         }}
         onSignOut={handleSignOut}
       />
     );
   }
+
 
   if (viewingFoundation) {
     return (
@@ -4710,7 +4081,6 @@ export default function App() {
         message: saved.error ?? 'Failed to record department access audit log locally.',
       });
     }
-    void syncActivityLogsToSupabase([auditLog]);
     setSelectedDepartmentPanelId(department.id);
     if (navigate) {
       handleNavigate('dashboard-department');
@@ -4776,7 +4146,7 @@ export default function App() {
       onOpenPreferences={() => setPrefsOpen(true)}
       onOpenShortcuts={() => setShortcutsOpen(true)}
       onOpenChangePassword={
-        supabaseEnabled && systemSettings.employeePasswordChangeEnabled !== false
+        getInMemoryCompanyToken() && systemSettings.employeePasswordChangeEnabled !== false
           ? () => setChangePasswordOpen(true)
           : undefined
       }
@@ -5030,6 +4400,18 @@ export default function App() {
           onViewTask={handleViewTask}
           onGenerateTemplate={handleGenerateFromTemplate}
         />
+      ) : routeId === 'planning-google-calendar' ? (
+        <MyCalendarView
+          dataset={dataset}
+          authorisedTasks={getAuthorisedTasksForRole(
+            dataset.tasks,
+            currentUser.role,
+            activeEmployee
+          )}
+          currentUser={currentUser}
+          todayIso={todayIso}
+          onViewTask={handleViewTask}
+        />
       ) : routeId === 'planning-board' ? (
         <StatusBoardView
           dataset={dataset}
@@ -5188,6 +4570,21 @@ export default function App() {
           onAddComment={handleAddComment}
           onAddAttachment={handleAddAttachment}
         />
+      ) : routeId === 'comm-emails' ? (
+        <MyEmailsView
+          dataset={dataset}
+          currentUser={currentUser}
+          todayIso={todayIso}
+          onCreateTaskFromEmail={(prefill) => {
+            setEditingTaskId(null);
+            setTemplatePrefill({ templateId: 'gmail-email', input: prefill });
+            setTaskFormDirty(false);
+            setFeedback(null);
+            setViewingFoundation(false);
+            setActiveRouteId('tasks-create');
+            syncBrowserHistory('tasks-create', { taskId: null, foundation: false });
+          }}
+        />
       ) : routeId === 'comm-notifications' ? (
         <NotificationsView
           key={currentUser.id}
@@ -5255,6 +4652,35 @@ export default function App() {
           onSaveDocument={handleSaveLinkedDocument}
           onRemoveDocument={handleRemoveLinkedDocument}
         />
+      ) : routeId === 'docs-files' ? (
+        <MyFilesView
+          key={currentUser.id}
+          dataset={dataset}
+          authorisedTasks={getAuthorisedTasksForRole(
+            dataset.tasks,
+            currentUser.role,
+            activeEmployee
+          )}
+          currentUser={currentUser}
+          onViewTask={handleViewTask}
+        />
+      ) : routeId === 'docs-spreadsheets' ? (
+        <MySpreadsheetsView
+          key={currentUser.id}
+          dataset={dataset}
+          authorisedTasks={getAuthorisedTasksForRole(
+            dataset.tasks,
+            currentUser.role,
+            activeEmployee
+          )}
+          currentUser={currentUser}
+        />
+      ) : routeId === 'docs-google-docs' ? (
+        <MyDocumentsView
+          key={currentUser.id}
+          dataset={dataset}
+          currentUser={currentUser}
+        />
       ) : REPORTS_ROUTE_IDS.has(routeId as ReportsRouteId) ? (
         <ReportsView
           key={currentUser.id}
@@ -5283,20 +4709,46 @@ export default function App() {
           onTerminateEmployeeSessions={handleTerminateEmployeeSessions}
           onLogoutAllDevices={handleLogoutAllDevices}
           onEmployeeAccountCreated={(newEmp) => {
-            setDataset((prev) => ({
-              ...prev,
-              employees: [...prev.employees.filter((e) => e.id !== newEmp.id), newEmp],
-            }));
+            setDataset((prev) => {
+              const next = {
+                ...prev,
+                employees: [...prev.employees.filter((e) => e.id !== newEmp.id), newEmp],
+              };
+              saveDatasetToStorage(next);
+              return next;
+            });
+            void syncEmployeeToFirestore(newEmp).catch(() => undefined);
+            void syncActivityLogToFirestore({
+              id: `ACT-${Date.now()}`,
+              action: 'account_created',
+              departmentId: newEmp.departmentId,
+              targetId: newEmp.id,
+              detail: `Created company Login ID ${newEmp.loginId ?? newEmp.employeeCode} (${newEmp.role}).`,
+            }).catch(() => undefined);
             setFeedback({
               type: 'success',
               message: `Login account created for ${newEmp.name} (${newEmp.loginId ?? newEmp.employeeCode}).`,
             });
           }}
           onEmployeeAccountUpdated={(updatedEmp, notice) => {
-            setDataset((prev) => ({
-              ...prev,
-              employees: prev.employees.map((e) => (e.id === updatedEmp.id ? { ...e, ...updatedEmp } : e)),
-            }));
+            setDataset((prev) => {
+              const next = {
+                ...prev,
+                employees: prev.employees.map((e) =>
+                  e.id === updatedEmp.id ? { ...e, ...updatedEmp } : e
+                ),
+              };
+              saveDatasetToStorage(next);
+              return next;
+            });
+            void syncEmployeeToFirestore(updatedEmp).catch(() => undefined);
+            void syncActivityLogToFirestore({
+              id: `ACT-${Date.now()}`,
+              action: 'account_updated',
+              departmentId: updatedEmp.departmentId,
+              targetId: updatedEmp.id,
+              detail: notice.slice(0, 240),
+            }).catch(() => undefined);
             setFeedback({ type: 'success', message: notice });
           }}
         />
@@ -5332,6 +4784,12 @@ export default function App() {
           }
           onUpdateMaintenance={handleUpdateMaintenance}
           dataset={dataset}
+        />
+      ) : routeId === 'admin-google-hub' ? (
+        <GoogleIntegrationCenterView
+          dataset={dataset}
+          currentUser={currentUser}
+          onNavigate={handleNavigate}
         />
       ) : routeId === 'system-data' ? (
         <SystemDataStatusView

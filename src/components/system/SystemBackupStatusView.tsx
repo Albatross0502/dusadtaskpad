@@ -24,7 +24,6 @@ import {
 import { Button } from '../ui/Button';
 import { Surface } from '../ui/StateDisplay';
 import { SystemSubNav } from './SystemSubNav';
-import { isSupabaseClientEnabled } from '../../lib/supabase/client';
 
 interface SystemBackupStatusViewProps {
   dataset: DemoDataset;
@@ -61,7 +60,6 @@ export function SystemBackupStatusView({
     payload: SystemBackupPayload;
   } | null>(null);
 
-  const supabaseEnabled = isSupabaseClientEnabled();
   const counts = summarizeDatasetCounts(dataset);
 
   function handleExport() {
@@ -254,19 +252,11 @@ export function SystemBackupStatusView({
                 Restore from JSON Backup
               </h3>
             </div>
-            {supabaseEnabled ? (
-              <p className="mt-2 rounded-lg border border-dusad-green-600/35 bg-dusad-green-100/50 px-3 py-2.5 text-xs leading-relaxed text-sage-900">
-                Disabled while live Supabase is connected to prevent overwriting synced company
-                records with an older local snapshot. Restore the database via Supabase backups /
-                PITR, or import approved CSV/Excel sheets through{' '}
-                <span className="font-semibold">System → Data Status → Master Data Import</span>.
+            <>
+              <p className="mt-1 text-xs text-sage-800">
+                Select a previously exported DUSAD TASKPAD <span className="font-mono">.json</span>{' '}
+                file. Contents are validated and previewed before replacing local state.
               </p>
-            ) : (
-              <>
-                <p className="mt-1 text-xs text-sage-800">
-                  Select a previously exported DUSAD TASKPAD <span className="font-mono">.json</span>{' '}
-                  file. Contents are validated and previewed before replacing local state.
-                </p>
 
                 <input
                   ref={fileInputRef}
@@ -329,11 +319,10 @@ export function SystemBackupStatusView({
                     preferences after you confirm.
                   </p>
                 )}
-              </>
-            )}
+            </>
           </div>
 
-          {!supabaseEnabled && !pendingRestore && (
+          {!pendingRestore && (
             <div>
               <Button
                 variant="secondary"

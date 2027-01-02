@@ -3,6 +3,7 @@
   "appId": "1:650899709426:web:ee42b30713074115d51f6b",
   "apiKey": "AIzaSyAijfLjszt80eIt98Tke0vlyUmp9kdrbMM",
   "authDomain": "inlaid-summit-g61wv.firebaseapp.com",
+  "firestoreDatabaseId": "ai-studio-dusadtaskpad-e4e9f9a7-2698-4f62-949e-61b3a1dbf562",
   "storageBucket": "inlaid-summit-g61wv.firebasestorage.app",
   "messagingSenderId": "650899709426",
   "measurementId": "",

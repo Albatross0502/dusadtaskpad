@@ -33,7 +33,6 @@ import {
 } from 'lucide-react';
 import { APP_NAME, COMPANY_NAME } from '../../constants/foundation';
 import { useLanguage } from '../../contexts/LanguageContext';
-import { isSupabaseClientEnabled } from '../../lib/supabase/client';
 import type {
   DemoUser,
   DepartmentRecord,
@@ -144,7 +143,6 @@ export function AppShell({
   onOpenFoundation,
   children,
 }: AppShellProps) {
-  const supabaseEnabled = isSupabaseClientEnabled();
   const { language, t } = useLanguage();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(defaultSidebarCollapsed);
@@ -1017,9 +1015,7 @@ export function AppShell({
                     </p>
                     <p className="truncate text-xs text-sage-700">{currentUser.email}</p>
                     <p className="mt-1 text-[11px] font-semibold text-dusad-green-700">
-                      {supabaseEnabled
-                        ? currentRoleLabel
-                        : t('shell.demoRoleLabel', { role: currentRoleLabel })}
+                      {t('shell.demoRoleLabel', { role: currentRoleLabel })}
                     </p>
                   </div>
 
@@ -1114,19 +1110,17 @@ export function AppShell({
                         <span>{t('shell.profileAndSettings')}</span>
                       </button>
                     )}
-                    {!supabaseEnabled && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setProfileMenuOpen(false);
-                          onSimulateSessionExpiry();
-                        }}
-                        className="flex min-h-9 w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-xs text-brand-orange-text transition-colors hover:bg-brand-orange-soft"
-                      >
-                        <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>{t('shell.simulateSessionExpiry')}</span>
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setProfileMenuOpen(false);
+                        onSimulateSessionExpiry();
+                      }}
+                      className="flex min-h-9 w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-xs text-brand-orange-text transition-colors hover:bg-brand-orange-soft"
+                    >
+                      <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{t('shell.simulateSessionExpiry')}</span>
+                    </button>
                     <button
                       type="button"
                       onClick={() => {

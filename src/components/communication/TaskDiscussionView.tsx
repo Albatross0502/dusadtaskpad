@@ -35,7 +35,7 @@ import {
   getTaskComments,
   type AddTaskCommentOptions,
 } from '../../utils/taskWorkspace';
-import { uploadTaskAttachmentFile } from '../../lib/supabase/storage';
+import { uploadTaskAttachmentFile } from '../../lib/storage/attachmentStorage';
 import { Button } from '../ui/Button';
 import { EmptyState, Surface } from '../ui/StateDisplay';
 import { AttachmentPreviewModal } from './AttachmentPreviewModal';

@@ -4,11 +4,9 @@
  * Security rules:
  *  - Never verifies passwords in the browser.
  *  - Never exposes or stores internal auth emails.
- *  - Attaches the live Supabase access token as `Authorization: Bearer` on
- *    authenticated and admin endpoints.
+ *  - Attaches a bearer access token when a server auth session is active.
  */
 
-import { getSupabaseClient } from '../supabase/client';
 import type {
   AuthLoginAuditEventType,
   DemoUser,
@@ -16,6 +14,22 @@ import type {
   UserRole,
 } from '../../types/domain';
 import { DEFAULT_COMPANY_AUTH_POLICY, type CompanyAuthPolicyConfig } from '../../utils/companyAuth';
+import { auth } from '../firebase/config';
+
+/** In-memory only: never persisted to localStorage or sessionStorage. */
+let inMemoryCompanyToken: string | null = null;
+
+export function getInMemoryCompanyToken(): string | null {
+  return inMemoryCompanyToken;
+}
+
+export function clearInMemoryCompanyToken(): void {
+  inMemoryCompanyToken = null;
+}
+
+export function hasLiveAdminAuth(): boolean {
+  return Boolean(inMemoryCompanyToken || auth.currentUser);
+}
 
 export interface PublicAuthPolicyResponse extends CompanyAuthPolicyConfig {
   ok: boolean;
@@ -46,6 +60,8 @@ export interface SanitizedServerEmployee {
   mustChangePassword: boolean;
   lastLoginAt: string | null;
   passwordChangedAt: string | null;
+  createdAt?: string;
+  authRef?: string;
 }
 
 export interface CompanyLoginApiResult {
@@ -110,6 +126,8 @@ export function mapServerEmployeeToDomain(emp: SanitizedServerEmployee): Employe
     mustChangePassword: emp.mustChangePassword || undefined,
     lastLoginAt: emp.lastLoginAt ?? undefined,
     passwordChangedAt: emp.passwordChangedAt ?? undefined,
+    createdAt: emp.createdAt ?? undefined,
+    authRef: emp.authRef ?? undefined,
   };
 }
 
@@ -128,19 +146,26 @@ function mapServerEmployeeToDemoUser(emp: SanitizedServerEmployee, departmentNam
 }
 
 async function getBearerAuthHeaders(): Promise<Record<string, string> | null> {
-  const client = getSupabaseClient();
-  if (!client) return null;
-  try {
-    const { data } = await client.auth.getSession();
-    const token = data.session?.access_token;
-    if (!token) return null;
+  if (auth.currentUser) {
+    try {
+      const idToken = await auth.currentUser.getIdToken();
+      if (idToken) {
+        return {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        };
+      }
+    } catch {
+      // Fall through to in-memory company session token
+    }
+  }
+  if (inMemoryCompanyToken) {
     return {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
+      Authorization: `Bearer ${inMemoryCompanyToken}`,
     };
-  } catch {
-    return null;
   }
+  return null;
 }
 
 export async function fetchPublicAuthPolicy(): Promise<PublicAuthPolicyResponse> {
@@ -217,11 +242,11 @@ export async function signInWithCompanyId(
         ok: false,
         code: 'server_unreachable',
         message:
-          'Login API (/api/auth/company-login) is not responding yet. Redeploy with worker.ts enabled and verify SUPABASE_SERVICE_ROLE_KEY is set.',
+          'Company Login ID sign-in is not active in browser preview mode. Use Super Admin Gmail Sign-In or Instant Preview Access below.',
       };
     }
 
-    if (!res.ok || !data.ok || !data.session?.access_token || !data.session?.refresh_token || !data.employee) {
+    if (!res.ok || !data.ok || !data.employee) {
       return {
         ok: false,
         code: data.code ?? 'invalid_credentials',
@@ -229,21 +254,9 @@ export async function signInWithCompanyId(
       };
     }
 
-    const client = getSupabaseClient();
-    if (client) {
-      const { error: sessionErr } = await client.auth.setSession({
-        access_token: data.session.access_token,
-        refresh_token: data.session.refresh_token,
-      });
-      if (sessionErr) {
-        return {
-          ok: false,
-          code: 'session_error',
-          message: 'Signed in, but could not initialize your secure session. Please retry.',
-        };
-      }
+    if (data.session?.access_token) {
+      inMemoryCompanyToken = data.session.access_token;
     }
-
     const employee = mapServerEmployeeToDomain(data.employee);
     const departmentName = data.departmentName ?? data.employee.departmentName ?? employee.departmentId;
     return {
@@ -442,6 +455,8 @@ export async function adminUpdateAccountStatus(payload: {
 
 export async function adminUpdateAccountAccess(payload: {
   employeeId: string;
+  name?: string;
+  phone?: string;
   role?: UserRole;
   departmentId?: string;
   subDepartment?: string | null;
@@ -496,5 +511,149 @@ export async function fetchAdminAuthAuditLogs(
     return { ok: true, logs: Array.isArray(data.logs) ? data.logs : [] };
   } catch {
     return { ok: false, logs: [], message: 'Unable to reach the server. Please try again.' };
+  }
+}
+
+export async function signOutCompanySession(): Promise<void> {
+  const token = inMemoryCompanyToken;
+  inMemoryCompanyToken = null;
+  if (!token) return;
+  try {
+    await fetch('/api/auth/logout', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      cache: 'no-store',
+    });
+  } catch {
+    // Token already cleared from memory
+  }
+}
+
+export async function fetchNextCompanyLoginId(): Promise<{ ok: boolean; nextLoginId?: string }> {
+  const headers = await getBearerAuthHeaders();
+  if (!headers) return { ok: false };
+  try {
+    const res = await fetch('/api/admin/accounts/next-id', {
+      method: 'GET',
+      headers,
+      cache: 'no-store',
+    });
+    if (!res.ok) return { ok: false };
+    const data = (await res.json()) as { ok?: boolean; nextLoginId?: string };
+    return { ok: Boolean(data.ok), nextLoginId: data.nextLoginId };
+  } catch {
+    return { ok: false };
+  }
+}
+
+export async function fetchServerCompanyAccounts(): Promise<{
+  ok: boolean;
+  accounts: EmployeeRecord[];
+  message?: string;
+}> {
+  const headers = await getBearerAuthHeaders();
+  if (!headers) return { ok: false, accounts: [], message: 'Administrator sign-in required.' };
+  try {
+    const res = await fetch('/api/admin/accounts/list', {
+      method: 'GET',
+      headers,
+      cache: 'no-store',
+    });
+    const data = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      accounts?: SanitizedServerEmployee[];
+      message?: string;
+    };
+    if (!res.ok || !data.ok) {
+      return { ok: false, accounts: [], message: data.message ?? 'Unable to load server accounts.' };
+    }
+    return {
+      ok: true,
+      accounts: Array.isArray(data.accounts) ? data.accounts.map(mapServerEmployeeToDomain) : [],
+    };
+  } catch {
+    return { ok: false, accounts: [], message: 'Unable to reach the server.' };
+  }
+}
+
+export async function adminRevokeEmployeeSessions(
+  employeeId: string
+): Promise<{ ok: boolean; revokedCount?: number; message?: string }> {
+  const headers = await getBearerAuthHeaders();
+  if (!headers) return { ok: false, message: 'Administrator sign-in required.' };
+  try {
+    const res = await fetch('/api/admin/accounts/revoke-sessions', {
+      method: 'POST',
+      headers,
+      cache: 'no-store',
+      body: JSON.stringify({ employeeId }),
+    });
+    const data = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      revokedCount?: number;
+      message?: string;
+    };
+    if (!res.ok || !data.ok) {
+      return { ok: false, message: data.message ?? 'Unable to terminate sessions.' };
+    }
+    return { ok: true, revokedCount: data.revokedCount ?? 0 };
+  } catch {
+    return { ok: false, message: 'Unable to reach the server.' };
+  }
+}
+
+export async function adminUpdateAuthPolicy(
+  patch: Partial<CompanyAuthPolicyConfig>
+): Promise<{ ok: boolean; policy?: CompanyAuthPolicyConfig; message?: string }> {
+  const headers = await getBearerAuthHeaders();
+  if (!headers) return { ok: false, message: 'Administrator sign-in required.' };
+  try {
+    const res = await fetch('/api/admin/auth/policy', {
+      method: 'POST',
+      headers,
+      cache: 'no-store',
+      body: JSON.stringify(patch),
+    });
+    const data = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      policy?: CompanyAuthPolicyConfig;
+      message?: string;
+    };
+    if (!res.ok || !data.ok || !data.policy) {
+      return { ok: false, message: data.message ?? 'Unable to update authentication policy.' };
+    }
+    return { ok: true, policy: data.policy };
+  } catch {
+    return { ok: false, message: 'Unable to reach the server.' };
+  }
+}
+
+export async function fetchOwnCompanyProfile(): Promise<{
+  ok: boolean;
+  employee?: EmployeeRecord | null;
+  message?: string;
+}> {
+  const headers = await getBearerAuthHeaders();
+  if (!headers) return { ok: false, message: 'Sign in required.' };
+  try {
+    const res = await fetch('/api/auth/me', {
+      method: 'GET',
+      headers,
+      cache: 'no-store',
+    });
+    const data = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      employee?: SanitizedServerEmployee | null;
+      message?: string;
+    };
+    if (!res.ok || !data.ok) {
+      return { ok: false, message: data.message ?? 'Unable to load your profile.' };
+    }
+    return {
+      ok: true,
+      employee: data.employee ? mapServerEmployeeToDomain(data.employee) : null,
+    };
+  } catch {
+    return { ok: false, message: 'Unable to reach the server.' };
   }
 }

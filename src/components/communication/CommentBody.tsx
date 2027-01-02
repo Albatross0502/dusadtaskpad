@@ -52,13 +52,11 @@ export function CommentBody({
             const label =
               ref.storageKind === 'google_drive'
                 ? 'Google Drive'
-                : ref.storageKind === 'supabase'
-                  ? 'Supabase'
-                  : ref.storageKind === 'indexeddb'
-                    ? 'IndexedDB'
-                    : ref.storageKind === 'localstorage'
-                      ? 'Local'
-                      : t('comm.attachments.metadataShort');
+                : ref.storageKind === 'indexeddb'
+                  ? 'IndexedDB'
+                  : ref.storageKind === 'localstorage'
+                    ? 'Local'
+                    : t('comm.attachments.metadataShort');
 
             return (
               <button

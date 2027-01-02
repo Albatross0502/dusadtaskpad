@@ -7,7 +7,7 @@
  * Security guarantees:
  *  - Never verifies passwords locally in frontend code.
  *  - Never stores or logs plaintext passwords.
- *  - Synthetic internal auth emails are strictly for server-side Supabase Auth
+ *  - Synthetic internal auth emails are strictly for server-side auth
  *    identity mapping and must never be displayed to other employees.
  */
 
@@ -21,7 +21,7 @@ export const INTERNAL_AUTH_EMAIL_DOMAIN = 'auth.dusad-taskpad.internal';
 
 /**
  * Primary administrator Company Login ID (identifier only — never store or
- * hardcode any password in source code; configure via Supabase Auth setup).
+ * hardcode any password in source code; configure via Firebase Auth setup).
  */
 export const PRIMARY_ADMIN_LOGIN_ID = 'HARDIK05';
 
@@ -169,7 +169,7 @@ export function validateCompanyLoginInputs(
 
 /**
  * Builds the non-routable internal auth alias used exclusively on the server
- * to map a Company Login ID to a Supabase Auth identity without requiring a
+ * to map a Company Login ID to a server auth identity without requiring a
  * personal email or Gmail address. Never display this to employees.
  */
 export function buildInternalAuthEmail(loginId: string): string {

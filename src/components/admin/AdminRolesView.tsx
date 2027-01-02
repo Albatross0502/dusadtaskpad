@@ -1,6 +1,5 @@
 import { useMemo } from 'react';
 import { ArrowRight, Info, UserCheck } from 'lucide-react';
-import { isSupabaseClientEnabled } from '../../lib/supabase/client';
 import type { DemoDataset, DemoUser } from '../../types/domain';
 import {
   getRoleAccountSummaries,
@@ -24,7 +23,6 @@ export function AdminRolesView({
   currentUser,
   onNavigate,
 }: AdminRolesViewProps) {
-  const supabaseEnabled = isSupabaseClientEnabled();
   const roleSummaries = useMemo(
     () => getRoleAccountSummaries(dataset, permissionMatrix),
     [dataset, permissionMatrix]
@@ -40,28 +38,16 @@ export function AdminRolesView({
           Roles Overview
         </h2>
         <p className="mt-1 text-sm text-sage-700">
-          {supabaseEnabled
-            ? 'Compare all 6 workspace roles, their landing dashboards, assigned headcount, and permission-matrix capabilities.'
-            : 'Compare all 6 frontend demonstration roles, their landing dashboards, assigned directory headcount, and enabled simulated capabilities.'}
+          Compare all 6 frontend demonstration roles, their landing dashboards, assigned directory headcount, and enabled simulated capabilities.
         </p>
       </div>
 
       <div className="flex items-start gap-2.5 rounded-lg border border-sage-500/80 bg-sage-100 px-3.5 py-2.5 text-xs text-sage-800">
         <Info className="mt-0.5 h-4 w-4 shrink-0 text-dusad-green-700" aria-hidden="true" />
         <p>
-          {supabaseEnabled ? (
-            <>
-              <span className="font-semibold text-sage-900">Live access enforcement:</span> Role
-              permissions are enforced by Supabase PostgreSQL Row Level Security (RLS) in addition
-              to sidebar navigation scoping.
-            </>
-          ) : (
-            <>
-              <span className="font-semibold text-sage-900">Role simulation notice:</span> Role
-              scoping controls sidebar navigation and view filters inside this browser demo. It does
-              not enforce backend authorization.
-            </>
-          )}
+          <span className="font-semibold text-sage-900">Role simulation notice:</span> Role
+          scoping controls sidebar navigation and view filters inside this browser demo. It does
+          not enforce backend authorization.
         </p>
       </div>
 
@@ -116,14 +102,12 @@ export function AdminRolesView({
                       {roleInfo.enabledPermissions} / {roleInfo.totalPermissions}
                     </dd>
                   </div>
-                  {!supabaseEnabled && (
-                    <div className="col-span-2 min-w-0">
-                      <dt className="text-[11px] text-sage-700">Demo Login</dt>
-                      <dd className="mt-0.5 break-all font-mono text-[11px] text-sage-800">
-                        {roleInfo.demoEmail}
-                      </dd>
-                    </div>
-                  )}
+                  <div className="col-span-2 min-w-0">
+                    <dt className="text-[11px] text-sage-700">Demo Login</dt>
+                    <dd className="mt-0.5 break-all font-mono text-[11px] text-sage-800">
+                      {roleInfo.demoEmail}
+                    </dd>
+                  </div>
                 </dl>
               </div>
 

@@ -56,7 +56,7 @@ const DANGEROUS_EXTENSIONS = new Set([
   'jar',
 ]);
 
-export type StorageProviderMode = 'google_drive' | 'supabase' | 'local_preview';
+export type StorageProviderMode = 'google_drive' | 'local_preview';
 
 export interface DriveEnvConfig {
   configured: boolean;
@@ -92,15 +92,8 @@ export function readDriveEnvConfig(
 /** Determines the active file-storage provider honestly based on server config. */
 export function computeActiveStorageProvider(params: {
   driveConfigured: boolean;
-  supabaseConfigured: boolean;
 }): StorageProviderMode {
-  if (params.driveConfigured && params.supabaseConfigured) {
-    return 'google_drive';
-  }
-  if (params.supabaseConfigured) {
-    return 'supabase';
-  }
-  return 'local_preview';
+  return params.driveConfigured ? 'google_drive' : 'local_preview';
 }
 
 /** Sanitizes a single Google Drive folder name segment (e.g., Department or Task ID). */
@@ -127,7 +120,7 @@ export function buildDriveFolderSegments(departmentName: string, taskId: string)
   ];
 }
 
-/** Builds a human-readable folder path label stored in Supabase metadata. */
+/** Builds a human-readable folder path label stored in workspace metadata. */
 export function buildDriveFolderPathLabel(departmentName: string, taskId: string): string {
   const [dept, task] = buildDriveFolderSegments(departmentName, taskId);
   return `${DRIVE_ROOT_FOLDER_NAME}/${dept}/${task}`;
@@ -189,7 +182,7 @@ export interface DriveUploadValidationResult {
   error?: string;
 }
 
-/** Strict server-side upload validator matching Supabase `task-attachments` constraints. */
+/** Strict server-side upload validator for task attachment constraints. */
 export function validateDriveUploadMetadata(params: {
   taskId: string;
   fileName: string;

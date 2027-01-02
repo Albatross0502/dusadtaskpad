@@ -50,7 +50,7 @@ describe('i18n foundation', () => {
     assert.deepEqual(hiKeys, enKeys);
   });
 
-  it('covers all 13 navigation groups and all 51 navigation items in both EN and HI', () => {
+  it('covers all 13 navigation groups and all 57 navigation items in both EN and HI', () => {
     assert.equal(APP_NAVIGATION.length, 13);
     let itemCount = 0;
 
@@ -69,7 +69,7 @@ describe('i18n foundation', () => {
       }
     }
 
-    assert.equal(itemCount, 51);
+    assert.equal(itemCount, 57);
   });
 
   it('covers all 6 demo roles and login validation errors in both EN and HI', () => {

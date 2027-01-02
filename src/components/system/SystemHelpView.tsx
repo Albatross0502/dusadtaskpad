@@ -10,7 +10,6 @@ import {
 } from 'lucide-react';
 import { DEMO_USERS } from '../../constants/demoUsers';
 import { useLanguage } from '../../contexts/LanguageContext';
-import { isSupabaseClientEnabled } from '../../lib/supabase/client';
 import { KEYBOARD_SHORTCUTS } from '../../utils/reliability';
 import {
   getHelpFaqItems,
@@ -34,7 +33,6 @@ export function SystemHelpView({
   onOpenPreferences,
   onOpenShortcuts,
 }: SystemHelpViewProps) {
-  const supabaseEnabled = isSupabaseClientEnabled();
   const { t } = useLanguage();
   const [query, setQuery] = useState('');
   const [openFaqId, setOpenFaqId] = useState<string>('faq-reset');
@@ -79,9 +77,7 @@ export function SystemHelpView({
             Help &amp; Instructions
           </h2>
           <p className="mt-1 text-sm text-sage-700">
-            {supabaseEnabled
-              ? 'Practical usage guide, access notes, and frequently asked questions for DUSAD TASKPAD.'
-              : 'Practical usage guide, demonstration caveats, and frequently asked questions for DUSAD TASKPAD.'}
+            Practical usage guide, demonstration caveats, and frequently asked questions for DUSAD TASKPAD.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -210,9 +206,8 @@ export function SystemHelpView({
         </div>
       </Surface>
 
-      {/* Demo Accounts Quick Reference — hidden when live Supabase Auth is connected */}
-      {!supabaseEnabled && (
-        <Surface className="overflow-hidden">
+      {/* Demo Accounts Quick Reference */}
+      <Surface className="overflow-hidden">
         <div className="flex flex-col gap-3 border-b border-sage-500/60 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h3 className="font-display text-base font-semibold text-sage-900">
@@ -274,8 +269,7 @@ export function SystemHelpView({
             </div>
           ))}
         </div>
-        </Surface>
-      )}
+      </Surface>
 
       {/* FAQ Accordion */}
       <Surface className="overflow-hidden">

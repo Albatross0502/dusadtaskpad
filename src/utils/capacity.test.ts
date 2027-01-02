@@ -4,7 +4,6 @@ import { planEmployeeSheetSync } from '../lib/google/sheetsHelpers';
 import { createSlidingWindowLimiter } from '../server/companyAuthHelpers';
 import type { DepartmentRecord, EmployeeRecord, TaskRecord } from '../types/domain';
 import { computeEmployeeSummaries } from './dashboard';
-import { chunkIntoFirestoreBatches, transformSupabaseExportToFirestore } from './supabaseMigration';
 import { buildXlsxWorkbook } from './xlsxExport';
 
 const DEPARTMENTS: DepartmentRecord[] = Array.from({ length: 32 }, (_, i) => ({
@@ -105,30 +104,4 @@ test('500-employee Google Sheets sync plan and 1,000-task XLSX/migration batch s
     },
   ]);
   assert.ok(workbook.byteLength > 10_000);
-
-  const mig = transformSupabaseExportToFirestore({
-    departments: DEPARTMENTS.map((d) => ({ id: d.id, name: d.name, active: true })),
-    employees: emps.map((e) => ({
-      id: e.id,
-      auth_user_id: e.id,
-      employee_code: e.employeeCode,
-      login_id: e.loginId,
-      name: e.name,
-      department_id: e.departmentId,
-      role: 'employee',
-      active: true,
-    })),
-    tasks: tasks.map((t) => ({
-      id: t.id,
-      title: t.title,
-      department_id: t.departmentId,
-      creator_id: t.creatorId,
-      assignee_id: t.assigneeId,
-      status: t.status,
-      closed_incomplete: t.status === 'Closed But Incomplete',
-    })),
-  });
-  const batches = chunkIntoFirestoreBatches(mig.writes);
-  assert.ok(batches.length > 0 && batches.every((b) => b.ops.length <= 450));
-  assert.equal(mig.validation.ok, true);
 });

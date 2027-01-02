@@ -10,6 +10,7 @@ const ADMIN_TABS: { id: AdminRouteId; label: string }[] = [
   { id: 'admin-roles', label: 'Roles' },
   { id: 'admin-permissions', label: 'Permissions' },
   { id: 'admin-settings', label: 'System Settings' },
+  { id: 'admin-google-hub', label: 'Google Center' },
 ];
 
 export function AdminSubNav({ activeRouteId, onNavigate }: AdminSubNavProps) {

@@ -1,0 +1,51 @@
+{
+  "phase": "Phase 2 - Backup and Disaster Protection",
+  "backupId": "dusad-taskpad-phase2-20270102T110220Z",
+  "createdAtUtc": "2027-01-02T11:02:22.500Z",
+  "timezone": "Asia/Kolkata",
+  "appVersion": "0.0.0",
+  "nodeVersion": "v22.24.0",
+  "firebaseProjectId": "inlaid-summit-g61wv",
+  "firestoreDatabaseId": "ai-studio-dusadtaskpad-e4e9f9a7-2698-4f62-949e-61b3a1dbf562",
+  "sourceArchive": {
+    "path": ".backups/dusad-taskpad-phase2-source-20270102T110220Z.tar.gz",
+    "sizeBytes": 3158924
+  },
+  "dataExport": {
+    "path": ".backups/dusad-taskpad-phase2-data-export-20270102T110220Z.json",
+    "sizeBytes": 42998,
+    "counts": {
+      "exactMasterDepartments": 30,
+      "accountsSubDepartments": 6,
+      "departments": 32,
+      "employees": 10,
+      "tasks": 20,
+      "activities": 6,
+      "comments": 4,
+      "notifications": 4,
+      "recurringTemplates": 4,
+      "taskTemplates": 4,
+      "roles": 6,
+      "permissions": 12
+    }
+  },
+  "excludedForSecurity": [
+    ".env",
+    ".env.local",
+    ".env.*.local",
+    ".data",
+    "*.pem",
+    "*.key",
+    "node_modules",
+    "dist",
+    ".git",
+    ".backups",
+    ".playwright-cli"
+  ],
+  "preservedPriorBackups": [
+    "dusad-taskpad-phase2-metadata-20270102T032553Z.json",
+    "dusad-taskpad-phase2-pre-firebase-20270102T032553Z.sha256",
+    "dusad-taskpad-phase2-pre-firebase-20270102T032553Z.tar.gz",
+    "dusad-taskpad-pre-phase1.tar.gz"
+  ]
+}

@@ -7,8 +7,7 @@ import { getFileBlob } from '../../utils/fileStore';
 import {
   downloadTaskAttachment,
   fetchDriveFileObjectUrl,
-  getTaskAttachmentSignedUrl,
-} from '../../lib/supabase/storage';
+} from '../../lib/storage/attachmentStorage';
 import { Button } from '../ui/Button';
 import { Modal } from '../ui/Modal';
 
@@ -104,33 +103,6 @@ export function AttachmentPreviewModal({
         return;
       }
 
-      if (storageKind === 'supabase' && attachment.storagePath) {
-        setLoading(true);
-        const signed = await getTaskAttachmentSignedUrl(attachment.storagePath, 300);
-        if (cancelled) {
-          return;
-        }
-        setLoading(false);
-        if (!signed.url) {
-          setMissingBlob(true);
-          setDownloadError(signed.error ?? 'Could not open private file.');
-          return;
-        }
-        setBlobUrl(signed.url);
-        if (isTextLike) {
-          try {
-            const resp = await fetch(signed.url);
-            if (resp.ok) {
-              const text = await resp.text();
-              if (!cancelled) setPreviewText(text);
-            }
-          } catch {
-            // preview text optional
-          }
-        }
-        return;
-      }
-
       if (storageKind === 'indexeddb') {
         setLoading(true);
         const blob = await getFileBlob(attachment.id);
@@ -189,13 +161,11 @@ export function AttachmentPreviewModal({
   const storageLabel =
     storageKind === 'google_drive'
       ? 'Google Drive'
-      : storageKind === 'supabase'
-        ? 'Supabase Storage'
-        : storageKind === 'indexeddb'
-          ? 'IndexedDB'
-          : storageKind === 'localstorage'
-            ? 'LocalStorage'
-            : t('comm.attachments.metadataOnly');
+      : storageKind === 'indexeddb'
+        ? 'IndexedDB'
+        : storageKind === 'localstorage'
+          ? 'LocalStorage'
+          : t('comm.attachments.metadataOnly');
 
   return (
     <Modal
@@ -246,9 +216,7 @@ export function AttachmentPreviewModal({
           <p className="py-10 text-center text-sm text-sage-700">
             {storageKind === 'google_drive'
               ? 'Loading file from Google Drive...'
-              : storageKind === 'supabase'
-                ? 'Loading file from Supabase Storage...'
-                : t('comm.attachments.loadingIdb')}
+              : t('comm.attachments.loadingIdb')}
           </p>
         ) : isImage && sourceUrl ? (
           <img

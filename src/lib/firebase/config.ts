@@ -4,7 +4,7 @@ import { doc, getDocFromServer, getFirestore, type Firestore } from 'firebase/fi
 import firebaseConfig from '../../../firebase-applet-config.json';
 
 const PROVISIONED_FIRESTORE_DATABASE_ID =
-  'ai-studio-dusadtaskpad-a036c94a-d60c-4df3-99b7-159a9913479e';
+  'ai-studio-dusadtaskpad-e4e9f9a7-2698-4f62-949e-61b3a1dbf562';
 
 const configWithOptionalDbId = firebaseConfig as typeof firebaseConfig & {
   firestoreDatabaseId?: string;

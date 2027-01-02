@@ -1,6 +1,5 @@
 import { useState, type FormEvent } from 'react';
 import { ArrowUpRight, BellRing, Building2, DatabaseBackup, Info, RotateCcw, Save, ShieldCheck, Users } from 'lucide-react';
-import { isSupabaseClientEnabled } from '../../lib/supabase/client';
 import type { DemoDataset, TaskCategory, TaskPriority, UserRole } from '../../types/domain';
 import {
   formatDateWithSystemSetting,
@@ -219,9 +218,7 @@ export function AdminSettingsView({
             System Settings
           </h2>
           <p className="mt-1 text-sm text-sage-700">
-            {isSupabaseClientEnabled()
-              ? 'Configure workspace defaults for company labels, task creation, reminders, and approval rules synced to Supabase.'
-              : 'Configure local demonstration defaults for company labels, task creation, reminders, and approval rules.'}
+            Configure local demonstration defaults for company labels, task creation, reminders, and approval rules.
           </p>
         </div>
         <Button
@@ -237,21 +234,10 @@ export function AdminSettingsView({
       <div className="flex items-start gap-2.5 rounded-lg border border-sage-500/80 bg-sage-100 px-3.5 py-2.5 text-xs text-sage-800">
         <Info className="mt-0.5 h-4 w-4 shrink-0 text-dusad-green-700" aria-hidden="true" />
         <p>
-          {isSupabaseClientEnabled() ? (
-            <>
-              <span className="font-semibold text-sage-900">Supabase global settings:</span> Global
-              system settings sync to Supabase under RLS, while display/language preferences stay
-              per browser. Last updated: <span className="font-mono">{settings.updatedAt}</span> by{' '}
-              {settings.updatedBy}.
-            </>
-          ) : (
-            <>
-              <span className="font-semibold text-sage-900">Local preference store:</span> Settings
-              persist in browser <span className="font-mono">LocalStorage</span> and apply to this
-              device only. Last updated: <span className="font-mono">{settings.updatedAt}</span> by{' '}
-              {settings.updatedBy}.
-            </>
-          )}
+          <span className="font-semibold text-sage-900">Local preference store:</span> Settings
+          persist in browser <span className="font-mono">LocalStorage</span> and apply to this
+          device only. Last updated: <span className="font-mono">{settings.updatedAt}</span> by{' '}
+          {settings.updatedBy}.
         </p>
       </div>
 

@@ -20,13 +20,6 @@ import {
   sanitizeSystemSettings,
   validateSystemSettings,
 } from './admin';
-import { mapEmployeeToRow, mapRowToEmployee } from '../lib/supabase/mappers';
-import {
-  isMissingAuthPolicyColumnError,
-  mapRowToSystemSettings,
-  mapSystemSettingsToRow,
-} from '../lib/supabase/workspace';
-import type { EmployeeRecord } from '../types/domain';
 
 test('normalizeLoginId trims and uppercases company login IDs', () => {
   assert.equal(normalizeLoginId('  dusad001 '), 'DUSAD001');
@@ -176,34 +169,6 @@ test('SystemSettings validation and sanitization handle company auth policy fiel
   assert.equal(sanitized.maxFailedLoginAttempts, 8);
   assert.equal(sanitized.lockoutMinutes, 15);
 
-  const baseRow = mapSystemSettingsToRow(defaults);
-  const restored = mapRowToSystemSettings(
-    {
-      ...baseRow,
-      forgot_password_enabled: false,
-      employee_password_change_enabled: false,
-      max_failed_login_attempts: 7,
-      lockout_minutes: 30,
-    },
-    defaults
-  );
-  assert.equal(restored.forgotPasswordEnabled, false);
-  assert.equal(restored.employeePasswordChangeEnabled, false);
-  assert.equal(restored.maxFailedLoginAttempts, 7);
-  assert.equal(restored.lockoutMinutes, 30);
-
-  const customRow = mapSystemSettingsToRow({
-    ...defaults,
-    forgotPasswordEnabled: false,
-    employeePasswordChangeEnabled: false,
-    maxFailedLoginAttempts: 99,
-    lockoutMinutes: 0,
-  });
-  assert.equal(customRow.forgot_password_enabled, false);
-  assert.equal(customRow.employee_password_change_enabled, false);
-  assert.equal(customRow.max_failed_login_attempts, 20);
-  assert.equal(customRow.lockout_minutes, 1);
-
   const boundaryErrors = validateSystemSettings({
     companyName: defaults.companyName,
     appTitle: defaults.appTitle,
@@ -221,80 +186,6 @@ test('SystemSettings validation and sanitization handle company auth policy fiel
   });
   assert.equal(boundaryErrors.maxFailedLoginAttempts, undefined);
   assert.equal(boundaryErrors.lockoutMinutes, undefined);
-
-  assert.equal(
-    isMissingAuthPolicyColumnError({
-      code: 'PGRST204',
-      message: "Could not find the 'forgot_password_enabled' column of 'system_settings' in the schema cache",
-    }),
-    true
-  );
-  assert.equal(
-    isMissingAuthPolicyColumnError({
-      code: '42703',
-      message: 'column system_settings.lockout_minutes does not exist',
-    }),
-    true
-  );
-  assert.equal(
-    isMissingAuthPolicyColumnError({
-      code: '42501',
-      message: 'new row violates row-level security policy for table "system_settings"',
-    }),
-    false
-  );
-  assert.equal(
-    isMissingAuthPolicyColumnError({
-      code: '42703',
-      message: 'column system_settings.company_name does not exist',
-    }),
-    false
-  );
-});
-
-test('Employee mappers preserve optional email and company auth fields safely', () => {
-  const emp: EmployeeRecord = {
-    id: 'emp-001',
-    employeeCode: 'DA-001',
-    loginId: 'dusad001',
-    name: 'Test Staff',
-    email: '',
-    phone: '9999999999',
-    departmentId: 'dept-ops',
-    designation: 'Coordinator',
-    role: 'employee',
-    managerId: null,
-    teamLeaderId: null,
-    active: true,
-    isLocked: true,
-    mustChangePassword: true,
-    failedLoginCount: 5,
-  };
-
-  const row = mapEmployeeToRow(emp);
-  assert.equal(row.login_id, 'DUSAD001');
-  assert.equal(row.email, '');
-  // Server-managed lock/attempt fields must NOT be sent during generic org sync
-  assert.equal('is_locked' in row, false);
-  assert.equal('failed_login_count' in row, false);
-  assert.equal('must_change_password' in row, false);
-
-  const restored = mapRowToEmployee({
-    ...row,
-    email: null,
-    is_locked: true,
-    locked_reason: 'Repeated failed logins',
-    must_change_password: true,
-    failed_login_count: 5,
-    last_login_at: '2027-01-01T08:00:00Z',
-  });
-  assert.equal(restored.loginId, 'DUSAD001');
-  assert.equal(restored.email, '');
-  assert.equal(restored.isLocked, true);
-  assert.equal(restored.lockedReason, 'Repeated failed logins');
-  assert.equal(restored.mustChangePassword, true);
-  assert.equal(restored.failedLoginCount, 5);
-  assert.equal(restored.lastLoginAt, '2027-01-01T08:00:00Z');
 });
 
 test('PRIMARY_ADMIN_LOGIN_ID is HARDIK05 and passes Login ID validation without requiring email', () => {

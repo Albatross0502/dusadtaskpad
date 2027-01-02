@@ -1,12 +1,26 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { AlertCircle, Eye, EyeOff, KeyRound, Lock, Shield, ShieldAlert, UserPlus, X } from 'lucide-react';
+import {
+  AlertCircle,
+  Check,
+  Copy,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Lock,
+  Shield,
+  ShieldAlert,
+  Sparkles,
+  UserPlus,
+  X,
+} from 'lucide-react';
 import {
   adminCreateEmployeeAccount,
   adminResetEmployeePassword,
   adminUpdateAccountAccess,
   adminUpdateAccountStatus,
+  fetchNextCompanyLoginId,
 } from '../../lib/auth/companyAuthClient';
-import { isSupabaseClientEnabled } from '../../lib/supabase/client';
+import { generateTemporaryPassword } from '../../lib/firebase/authAccountsHelpers';
 import type { DepartmentRecord, EmployeeRecord, UserRole } from '../../types/domain';
 import { ROLE_DISPLAY_LABELS } from '../../utils/activity';
 import {
@@ -48,11 +62,60 @@ export function CreateCompanyAccountModal({
   const [mustChangePassword, setMustChangePassword] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [createdCredentials, setCreatedCredentials] = useState<{
+    name: string;
+    loginId: string;
+    password: string;
+  } | null>(null);
+  const [copiedField, setCopiedField] = useState<'all' | 'id' | 'pwd' | null>(null);
+
+  function computeLocalNextLoginId(): string {
+    const used = new Set(
+      employees.map((e) => normalizeLoginId(e.loginId || e.employeeCode || ''))
+    );
+    for (let i = 101; i < 9999; i += 1) {
+      const candidate = `DUSAD${String(i).padStart(3, '0')}`;
+      if (!used.has(candidate)) return candidate;
+    }
+    return `DUSAD${Date.now().toString().slice(-4)}`;
+  }
+
+  async function handleAutoGenerateId() {
+    const remote = await fetchNextCompanyLoginId();
+    const used = new Set(
+      employees.map((e) => normalizeLoginId(e.loginId || e.employeeCode || ''))
+    );
+    if (remote.ok && remote.nextLoginId && !used.has(normalizeLoginId(remote.nextLoginId))) {
+      setLoginId(normalizeLoginId(remote.nextLoginId));
+      return;
+    }
+    setLoginId(computeLocalNextLoginId());
+  }
+
+  function handleGeneratePassword() {
+    const generated = generateTemporaryPassword(12);
+    setInitialPassword(generated);
+    setConfirmInitialPassword(generated);
+    setShowInitialPassword(true);
+    setError(null);
+  }
+
+  async function copyText(text: string, field: 'all' | 'id' | 'pwd') {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedField(field);
+      setTimeout(() => setCopiedField(null), 1800);
+    } catch {
+      // Clipboard blocked in restricted browsers — text remains selectable
+    }
+  }
 
   function handleClose() {
     setInitialPassword('');
     setConfirmInitialPassword('');
     setShowInitialPassword(false);
+    setCreatedCredentials(null);
+    setCopiedField(null);
     setError(null);
     onClose();
   }
@@ -108,6 +171,10 @@ export function CreateCompanyAccountModal({
       return;
     }
 
+    const issuedLoginId = res.employee.loginId || idCheck.normalized;
+    const issuedName = res.employee.name;
+    const issuedPassword = initialPassword;
+
     setLoginId('');
     setInitialPassword('');
     setConfirmInitialPassword('');
@@ -119,7 +186,11 @@ export function CreateCompanyAccountModal({
     setManagerId('');
     setMustChangePassword(true);
     onCreated(res.employee);
-    onClose();
+    setCreatedCredentials({
+      name: issuedName,
+      loginId: issuedLoginId,
+      password: issuedPassword,
+    });
   }
 
   return (
@@ -147,6 +218,70 @@ export function CreateCompanyAccountModal({
           </button>
         </div>
 
+        {createdCredentials ? (
+          <div className="flex flex-col gap-4 p-5">
+            <div className="rounded-lg border border-dusad-green-700/30 bg-dusad-green-100/60 p-4">
+              <p className="text-sm font-semibold text-dusad-green-900">
+                Account created for {createdCredentials.name}
+              </p>
+              <p className="mt-1 text-xs text-dusad-green-800">
+                Share these one-time credentials with the employee now. For security, the password
+                is hashed on the server and will not be shown again after you close this window.
+              </p>
+              <div className="mt-3 space-y-2 rounded-md border border-sage-400/80 bg-white p-3 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sage-700">Company Login ID</span>
+                  <div className="flex items-center gap-2">
+                    <code className="font-mono text-sm font-semibold text-sage-900">
+                      {createdCredentials.loginId}
+                    </code>
+                    <button
+                      type="button"
+                      onClick={() => void copyText(createdCredentials.loginId, 'id')}
+                      className="rounded px-1.5 py-0.5 text-[11px] font-medium text-dusad-green-700 hover:bg-sage-100"
+                    >
+                      {copiedField === 'id' ? 'Copied' : 'Copy'}
+                    </button>
+                  </div>
+                </div>
+                <div className="flex items-center justify-between gap-2 border-t border-sage-200 pt-2">
+                  <span className="text-sage-700">Temporary Password</span>
+                  <div className="flex items-center gap-2">
+                    <code className="font-mono text-sm font-semibold text-sage-900">
+                      {createdCredentials.password}
+                    </code>
+                    <button
+                      type="button"
+                      onClick={() => void copyText(createdCredentials.password, 'pwd')}
+                      className="rounded px-1.5 py-0.5 text-[11px] font-medium text-dusad-green-700 hover:bg-sage-100"
+                    >
+                      {copiedField === 'pwd' ? 'Copied' : 'Copy'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                icon={copiedField === 'all' ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                onClick={() =>
+                  void copyText(
+                    `DUSAD TASKPAD Login\nLogin ID: ${createdCredentials.loginId}\nTemporary Password: ${createdCredentials.password}`,
+                    'all'
+                  )
+                }
+              >
+                {copiedField === 'all' ? 'Copied!' : 'Copy Both'}
+              </Button>
+              <Button type="button" variant="primary" size="sm" onClick={handleClose}>
+                Done
+              </Button>
+            </div>
+          </div>
+        ) : (
         <form onSubmit={(e) => void handleSubmit(e)} noValidate className="flex flex-col gap-3.5 p-5">
           {error && (
             <div role="alert" className="flex items-start gap-2 rounded-lg border border-status-danger/30 bg-status-danger/8 px-3 py-2 text-xs text-status-danger">
@@ -157,23 +292,43 @@ export function CreateCompanyAccountModal({
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="flex flex-col gap-1">
-              <label htmlFor="acc-login-id" className="text-xs font-medium text-sage-900">
-                Company Login ID <span className="text-status-danger">*</span>
-              </label>
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="acc-login-id" className="text-xs font-medium text-sage-900">
+                  Company Login ID <span className="text-status-danger">*</span>
+                </label>
+                <button
+                  type="button"
+                  onClick={() => void handleAutoGenerateId()}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-dusad-green-700 hover:underline"
+                >
+                  <Sparkles className="h-3 w-3" aria-hidden="true" />
+                  Auto ID
+                </button>
+              </div>
               <input
                 id="acc-login-id"
                 type="text"
                 value={loginId}
                 onChange={(e) => setLoginId(normalizeLoginId(e.target.value))}
-                placeholder="e.g. DUSAD001"
+                placeholder="e.g. DUSAD101"
                 className="min-h-10 rounded-lg border border-sage-500 bg-white px-3 font-mono text-sm uppercase text-sage-900 placeholder:font-sans placeholder:normal-case focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
               />
             </div>
 
             <div className="flex flex-col gap-1">
-              <label htmlFor="acc-init-password" className="text-xs font-medium text-sage-900">
-                Initial Password <span className="text-status-danger">*</span>
-              </label>
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="acc-init-password" className="text-xs font-medium text-sage-900">
+                  Initial Password <span className="text-status-danger">*</span>
+                </label>
+                <button
+                  type="button"
+                  onClick={handleGeneratePassword}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-dusad-green-700 hover:underline"
+                >
+                  <Sparkles className="h-3 w-3" aria-hidden="true" />
+                  Generate
+                </button>
+              </div>
               <div className="relative">
                 <input
                   id="acc-init-password"
@@ -351,6 +506,7 @@ export function CreateCompanyAccountModal({
             </Button>
           </div>
         </form>
+        )}
       </div>
     </div>
   );
@@ -372,7 +528,6 @@ export function AdminResetPasswordModal({
   onClose,
   onResetComplete,
 }: ResetPasswordModalProps) {
-  const supabaseEnabled = isSupabaseClientEnabled();
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -380,6 +535,8 @@ export function AdminResetPasswordModal({
   const [revokeSessions, setRevokeSessions] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [completedPassword, setCompletedPassword] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
 
   // Clear sensitive input whenever the modal opens, closes, or switches employees.
   useEffect(() => {
@@ -389,14 +546,26 @@ export function AdminResetPasswordModal({
     setMustChange(true);
     setRevokeSessions(true);
     setError(null);
+    setCompletedPassword(null);
+    setCopied(false);
   }, [employee?.id]);
 
   function handleClose() {
     setNewPassword('');
     setConfirmPassword('');
     setShowPassword(false);
+    setCompletedPassword(null);
+    setCopied(false);
     setError(null);
     onClose();
+  }
+
+  function handleGenerateResetPassword() {
+    const generated = generateTemporaryPassword(12);
+    setNewPassword(generated);
+    setConfirmPassword(generated);
+    setShowPassword(true);
+    setError(null);
   }
 
   useEscapeKey(Boolean(employee) && !submitting, handleClose);
@@ -414,13 +583,6 @@ export function AdminResetPasswordModal({
       return;
     }
 
-    if (!supabaseEnabled) {
-      setError(
-        'Server password resets are managed through Firebase Authentication. Super Admin signs in directly with verified Gmail (hardikgautam.2002@gmail.com).'
-      );
-      return;
-    }
-
     setSubmitting(true);
     const res = await adminResetEmployeePassword({
       employeeId: employee.id,
@@ -432,17 +594,18 @@ export function AdminResetPasswordModal({
     setSubmitting(false);
 
     if (!res.ok) {
-      setError(res.message ?? 'Could not reset password.');
+      setError(
+        res.message ??
+          'Could not reset password. Ensure this account exists on the server and you are signed in as Super Admin.'
+      );
       return;
     }
 
+    const issuedPwd = newPassword;
     setNewPassword('');
     setConfirmPassword('');
-    setShowPassword(false);
-    setMustChange(true);
-    setRevokeSessions(true);
+    setCompletedPassword(issuedPwd);
     onResetComplete(employee.id, mustChange, res.sessionsRevoked, res.sessionRevocationNote);
-    onClose();
   }
 
   return (
@@ -470,6 +633,40 @@ export function AdminResetPasswordModal({
           </button>
         </div>
 
+        {completedPassword ? (
+          <div className="flex flex-col gap-4 p-5">
+            <div className="rounded-lg border border-dusad-green-700/30 bg-dusad-green-100/60 p-4">
+              <p className="text-sm font-semibold text-dusad-green-900">Password reset saved</p>
+              <p className="mt-1 text-xs text-dusad-green-800">
+                Share this new temporary password once with{' '}
+                <span className="font-semibold">{employee.name}</span>. It is securely hashed and
+                never stored in plain text.
+              </p>
+              <div className="mt-3 flex items-center justify-between gap-2 rounded-md border border-sage-400/80 bg-white p-3">
+                <code className="font-mono text-sm font-semibold text-sage-900">
+                  {completedPassword}
+                </code>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(completedPassword);
+                    setCopied(true);
+                    setTimeout(() => setCopied(false), 1800);
+                  }}
+                  className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-semibold text-dusad-green-700 hover:bg-sage-100"
+                >
+                  {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                  {copied ? 'Copied' : 'Copy'}
+                </button>
+              </div>
+            </div>
+            <div className="flex justify-end">
+              <Button type="button" variant="primary" size="sm" onClick={handleClose}>
+                Done
+              </Button>
+            </div>
+          </div>
+        ) : (
         <form onSubmit={(e) => void handleSubmit(e)} noValidate className="flex flex-col gap-3.5 p-5">
           <p className="text-xs text-sage-700">
             Login ID:{' '}
@@ -478,18 +675,16 @@ export function AdminResetPasswordModal({
             </span>
           </p>
 
-          {!supabaseEnabled && (
-            <div
-              role="status"
-              className="flex items-start gap-2 rounded-lg border border-dusad-warm-200 bg-brand-orange-soft/80 px-3 py-2 text-xs text-[#7A3B08]"
-            >
-              <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-dusad-warm-700" aria-hidden="true" />
-              <span>
-                Firebase mode: Passwords are never stored in browser storage. Super Admin signs in
-                directly with verified Gmail (<span className="font-mono font-semibold">hardikgautam.2002@gmail.com</span>).
-              </span>
-            </div>
-          )}
+          <div
+            role="status"
+            className="flex items-start gap-2 rounded-lg border border-dusad-green-700/25 bg-dusad-green-100/60 px-3 py-2 text-xs text-dusad-green-900"
+          >
+            <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-dusad-green-700" aria-hidden="true" />
+            <span>
+              Resets update the server&apos;s salted password hash immediately and can sign out old
+              sessions. No plain-text password is ever stored.
+            </span>
+          </div>
 
           {error && (
             <div
@@ -502,9 +697,19 @@ export function AdminResetPasswordModal({
           )}
 
           <div className="flex flex-col gap-1">
-            <label htmlFor="admin-reset-new-pwd" className="text-xs font-medium text-sage-900">
-              New Password <span className="text-status-danger">*</span>
-            </label>
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor="admin-reset-new-pwd" className="text-xs font-medium text-sage-900">
+                New Password <span className="text-status-danger">*</span>
+              </label>
+              <button
+                type="button"
+                onClick={handleGenerateResetPassword}
+                className="inline-flex items-center gap-1 text-[11px] font-semibold text-dusad-green-700 hover:underline"
+              >
+                <Sparkles className="h-3 w-3" aria-hidden="true" />
+                Generate
+              </button>
+            </div>
             <div className="relative">
               <input
                 id="admin-reset-new-pwd"
@@ -578,13 +783,12 @@ export function AdminResetPasswordModal({
               variant="primary"
               size="sm"
               loading={submitting}
-              disabled={!supabaseEnabled}
-              title={!supabaseEnabled ? 'Use Firebase Gmail sign-in for Super Admin access' : undefined}
             >
-              {submitting ? 'Saving...' : 'Save'}
+              {submitting ? 'Saving...' : 'Reset Password'}
             </Button>
           </div>
         </form>
+        )}
       </div>
     </div>
   );
@@ -719,6 +923,8 @@ export function AdminEditAccessModal({
   onClose,
   onUpdated,
 }: EditAccessModalProps) {
+  const [fullName, setFullName] = useState('');
+  const [phone, setPhone] = useState('');
   const [role, setRole] = useState<UserRole>('employee');
   const [departmentId, setDepartmentId] = useState('');
   const [subDepartment, setSubDepartment] = useState('');
@@ -729,6 +935,8 @@ export function AdminEditAccessModal({
 
   useEffect(() => {
     if (!employee) return;
+    setFullName(employee.name ?? '');
+    setPhone(employee.phone ?? '');
     setRole(employee.role);
     setDepartmentId(employee.departmentId);
     setSubDepartment(employee.subDepartment ?? '');
@@ -748,6 +956,12 @@ export function AdminEditAccessModal({
     if (!employee) return;
     setError(null);
 
+    const trimmedName = fullName.trim();
+    if (!trimmedName) {
+      setError('Employee full name is required.');
+      return;
+    }
+
     if (isSelf && role !== 'director' && role !== 'super_admin') {
       setError('You cannot remove your own administrator role.');
       return;
@@ -762,6 +976,8 @@ export function AdminEditAccessModal({
     setSubmitting(true);
     const res = await adminUpdateAccountAccess({
       employeeId: employee.id,
+      name: trimmedName,
+      phone: phone.trim(),
       role,
       departmentId,
       subDepartment: subDepartment.trim() || null,
@@ -791,7 +1007,7 @@ export function AdminEditAccessModal({
           <div className="flex items-center gap-2">
             <Shield className="h-4 w-4 text-dusad-green-700" aria-hidden="true" />
             <h2 id="edit-access-modal-title" className="font-display text-base font-semibold text-sage-900">
-              Manage Access — {employee.name}
+              Edit Profile &amp; Access — {employee.name}
             </h2>
           </div>
           <button
@@ -821,6 +1037,33 @@ export function AdminEditAccessModal({
           )}
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="flex flex-col gap-1">
+              <label htmlFor="access-name" className="text-xs font-medium text-sage-900">
+                Full Name <span className="text-status-danger">*</span>
+              </label>
+              <input
+                id="access-name"
+                type="text"
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                className="min-h-10 rounded-lg border border-sage-500 bg-white px-3 text-sm text-sage-900 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
+              />
+            </div>
+
+            <div className="flex flex-col gap-1">
+              <label htmlFor="access-phone" className="text-xs font-medium text-sage-900">
+                Phone
+              </label>
+              <input
+                id="access-phone"
+                type="tel"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="Optional contact number"
+                className="min-h-10 rounded-lg border border-sage-500 bg-white px-3 text-sm text-sage-900 focus:border-brand-green focus:outline-none focus:ring-2 focus:ring-brand-green/20"
+              />
+            </div>
+
             <div className="flex flex-col gap-1">
               <label htmlFor="access-role" className="text-xs font-medium text-sage-900">
                 Role

@@ -33,7 +33,6 @@ import {
   wouldCreateReportingCycle,
 } from './organisation';
 import { buildTaskFormInput, validateTaskForm } from './tasks';
-import { mapEmployeeToRow, mapRowToEmployee } from '../lib/supabase/mappers';
 import { EXACT_30_DEPARTMENTS } from '../constants/departmentsMaster';
 import { getDefaultPermissionMatrix, toggleMatrixPermission } from './admin';
 
@@ -644,20 +643,6 @@ test('Prod Phase 3: employee archiving, restoration, assignment guards, and mapp
     existingAssigneeIds: [targetId],
   });
   assert.equal(historicalEditErrors.assigneeId, undefined);
-
-  // Supabase row mapper round-trip preserves archive fields losslessly
-  const row = mapEmployeeToRow(empArchived);
-  assert.equal(row.archived, true);
-  assert.equal(row.active, false);
-  assert.equal(row.archived_at, `${TODAY} 12:00`);
-  assert.equal(row.archived_by_id, 'emp-001');
-  assert.equal(row.archive_reason, 'Left organisation (sample record)');
-  const roundTripped = mapRowToEmployee(row);
-  assert.equal(roundTripped.archived, true);
-  assert.equal(roundTripped.active, false);
-  assert.equal(roundTripped.archivedAt, `${TODAY} 12:00`);
-  assert.equal(roundTripped.archivedById, 'emp-001');
-  assert.equal(roundTripped.archiveReason, 'Left organisation (sample record)');
 
   // Restore archived employee
   const restored = applyEmployeeRestore(

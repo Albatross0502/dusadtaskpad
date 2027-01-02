@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { Info, Lock, RotateCcw, ShieldAlert, ShieldCheck } from 'lucide-react';
-import { isSupabaseClientEnabled } from '../../lib/supabase/client';
 import type {
   PermissionPolicyConfig,
   PermissionScopeLevel,
@@ -41,7 +40,6 @@ export function AdminPermissionsView({
   onUpdatePolicy,
 }: AdminPermissionsViewProps) {
   const { t } = useLanguage();
-  const supabaseEnabled = isSupabaseClientEnabled();
   const [mobileRole, setMobileRole] = useState<UserRole>('department_manager');
 
   function handleScopeChange(role: UserRole, scope: PermissionScopeLevel) {
@@ -78,32 +76,13 @@ export function AdminPermissionsView({
         </Button>
       </div>
 
-      <div
-        className={`flex items-start gap-2.5 rounded-lg border px-3.5 py-2.5 text-xs ${
-          supabaseEnabled
-            ? 'border-dusad-green-600/30 bg-dusad-green-100/50 text-sage-900'
-            : 'border-dusad-warm-200 bg-brand-orange-soft/75 text-[#7A3B08]'
-        }`}
-      >
-        {supabaseEnabled ? (
-          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-dusad-green-700" aria-hidden="true" />
-        ) : (
-          <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-dusad-warm-700" aria-hidden="true" />
-        )}
+      <div className="flex items-start gap-2.5 rounded-lg border border-dusad-warm-200 bg-brand-orange-soft/75 px-3.5 py-2.5 text-xs text-[#7A3B08]">
+        <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-dusad-warm-700" aria-hidden="true" />
         <p>
           <span className="font-semibold">
-            {t(
-              supabaseEnabled
-                ? 'admin.permissions.liveNoticeTitle'
-                : 'admin.permissions.simulatedNoticeTitle'
-            )}
-            :
+            {t('admin.permissions.simulatedNoticeTitle')}:
           </span>{' '}
-          {t(
-            supabaseEnabled
-              ? 'admin.permissions.liveNoticeBody'
-              : 'admin.permissions.simulatedNoticeBody'
-          )}
+          {t('admin.permissions.simulatedNoticeBody')}
         </p>
       </div>
 

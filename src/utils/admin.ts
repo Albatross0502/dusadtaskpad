@@ -13,7 +13,8 @@ export type AdminRouteId =
   | 'admin-users'
   | 'admin-roles'
   | 'admin-permissions'
-  | 'admin-settings';
+  | 'admin-settings'
+  | 'admin-google-hub';
 
 export type PermissionKey =
   | 'view_company_dashboard'

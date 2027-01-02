@@ -46,14 +46,12 @@ test('builds honest system alerts without claiming unconfigured backends are con
   };
 
   const alertsLocal = buildAdminSystemAlerts(metrics, {
-    supabaseConfigured: false,
     localStorageAvailable: true,
     driveConnected: false,
   });
   const codesLocal = alertsLocal.map((a) => a.code);
   assert.ok(codesLocal.includes('overdue_tasks'));
   assert.ok(codesLocal.includes('locked_accounts'));
-  assert.ok(codesLocal.includes('supabase_not_configured'));
   assert.ok(codesLocal.includes('drive_not_connected'));
   assert.ok(codesLocal.includes('inactive_employees'));
   assert.ok(codesLocal.includes('restricted_departments'));
@@ -62,7 +60,6 @@ test('builds honest system alerts without claiming unconfigured backends are con
   const alertsConnected = buildAdminSystemAlerts(
     { ...metrics, overdueTasks: 0, lockedEmployees: 0, inactiveEmployees: 0, restrictedDepartments: 0 },
     {
-      supabaseConfigured: true,
       localStorageAvailable: true,
       driveConnected: true,
     }
@@ -70,7 +67,6 @@ test('builds honest system alerts without claiming unconfigured backends are con
   assert.equal(alertsConnected.length, 0);
 
   const alertsBrokenStorage = buildAdminSystemAlerts(metrics, {
-    supabaseConfigured: true,
     localStorageAvailable: false,
     driveConnected: true,
   });

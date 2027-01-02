@@ -2,9 +2,11 @@ import { useState } from 'react';
 import {
   CheckCircle2,
   Clock,
+  Database,
   Flame,
   RefreshCw,
   ShieldCheck,
+  UploadCloud,
   WifiOff,
 } from 'lucide-react';
 import { AUTHORIZED_BOOTSTRAP_ADMIN_EMAILS } from '../../lib/firebase/authAccountsHelpers';
@@ -14,16 +16,35 @@ import {
   testConnection,
   type FirebaseConnectionCheckResult,
 } from '../../lib/firebase/config';
+import {
+  isFirebaseSessionVerified,
+  runFirestoreStagingProbe,
+  seedInitialWorkspaceToFirestore,
+  type FirestoreStagingProbeResult,
+} from '../../lib/firebase/workspaceSync';
+import type { DemoDataset } from '../../types/domain';
 import { Button } from '../ui/Button';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { Surface } from '../ui/StateDisplay';
 
+interface FirebaseMigrationStatusCardProps {
+  dataset?: DemoDataset;
+}
+
 /**
- * Honest live readiness card for the Firebase + Google Sheets + Google Drive migration.
- * Works immediately without requiring Gmail / Google Workspace sign-in.
+ * Phase 4 Firebase Setup, Live Collection Probe & Staging Seed Card.
+ * Honest about authentication status and never fabricates remote counts.
  */
-export function FirebaseMigrationStatusCard() {
+export function FirebaseMigrationStatusCard({ dataset }: FirebaseMigrationStatusCardProps) {
   const [testing, setTesting] = useState(false);
+  const [probing, setProbing] = useState(false);
+  const [seeding, setSeeding] = useState(false);
+  const [confirmSeedOpen, setConfirmSeedOpen] = useState(false);
   const [result, setResult] = useState<FirebaseConnectionCheckResult | null>(null);
+  const [probeResult, setProbeResult] = useState<FirestoreStagingProbeResult | null>(null);
+  const [seedNotice, setSeedNotice] = useState<{ ok: boolean; message: string } | null>(null);
+
+  const firebaseVerified = isFirebaseSessionVerified();
 
   async function handleTestConnection() {
     setTesting(true);
@@ -35,31 +56,71 @@ export function FirebaseMigrationStatusCard() {
     }
   }
 
+  async function handleRunStagingProbe() {
+    setProbing(true);
+    try {
+      const probe = await runFirestoreStagingProbe();
+      setProbeResult(probe);
+    } finally {
+      setProbing(false);
+    }
+  }
+
+  async function handleConfirmSeed() {
+    if (!dataset) return;
+    setConfirmSeedOpen(false);
+    setSeeding(true);
+    setSeedNotice(null);
+    try {
+      const seeded = await seedInitialWorkspaceToFirestore(dataset);
+      setSeedNotice({
+        ok: true,
+        message: `Staging seed complete: ${seeded.seededDepartments} departments, ${seeded.seededEmployees} employees${
+          seeded.settingsSeeded ? ', and global settings' : ''
+        } written to Cloud Firestore.`,
+      });
+      const probe = await runFirestoreStagingProbe();
+      setProbeResult(probe);
+    } catch (error) {
+      setSeedNotice({
+        ok: false,
+        message: error instanceof Error ? error.message : 'Unable to seed staging data.',
+      });
+    } finally {
+      setSeeding(false);
+    }
+  }
+
   const checklist = [
     {
-      label: 'Firestore Database & Security Rules deployed',
+      label: 'Firestore Database, 28 Collections & 8 Composite Indexes',
       state: 'done' as const,
-      detail: `Project ${FIREBASE_PROJECT_ID} · Option A zero plaintext passwords`,
+      detail: `Project ${FIREBASE_PROJECT_ID} · Deployed schema verified in firebase-blueprint.json & firestore.indexes.json`,
     },
     {
-      label: 'Sole authorized Super Admin / Sheet-owner email',
+      label: 'Option A Security Rules Deployed (Zero Plaintext Passwords)',
+      state: 'done' as const,
+      detail: 'Default-deny ruleset · ESLint clean · Strict field allowlists · Clean Firebase-only schema',
+    },
+    {
+      label: 'Authorized Super Admin Gmail',
       state: 'done' as const,
       detail: AUTHORIZED_BOOTSTRAP_ADMIN_EMAILS.join(', '),
     },
     {
-      label: 'Google Sheets Register & Drive Upload clients built',
-      state: 'pending' as const,
-      detail: 'Ready — awaiting your Google sign-in under hardikgautam.2002@gmail.com',
+      label: 'Protected Server Auth & Account Management APIs',
+      state: 'done' as const,
+      detail: 'Salted scrypt hashing, session revocation, lockout, and login audit logs active on server',
     },
     {
-      label: 'Firebase Email/Password sign-in provider',
+      label: 'Google Sheets Register & Google Drive File Clients',
       state: 'pending' as const,
-      detail: 'Toggle ON in Firebase Console → Authentication → Sign-in method',
+      detail: 'Built and validated — awaiting Google OAuth / service account credentials',
     },
     {
-      label: 'Gmail notifications',
+      label: 'Gmail & WhatsApp Notifications',
       state: 'paused' as const,
-      detail: 'Paused by your request until Google account switch is complete',
+      detail: 'Paused until company messaging credentials are connected',
     },
   ];
 
@@ -67,30 +128,57 @@ export function FirebaseMigrationStatusCard() {
     <Surface className="relative overflow-hidden p-5">
       <span aria-hidden="true" className="absolute inset-x-0 top-0 h-[3px] bg-brand-green" />
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-wide text-dusad-green-700">
-            Migration Readiness · Firebase &amp; Workspace
+            Phase 4 · Firebase Foundation &amp; Staging Verification
           </p>
           <h3 className="mt-0.5 flex items-center gap-2 font-display text-base font-semibold text-sage-900">
             <Flame className="h-4 w-4 text-dusad-warm-700" aria-hidden="true" />
-            Firebase Backend Foundation (Active)
+            Firebase Backend Setup (Active)
           </h3>
           <p className="mt-1 text-xs text-sage-700">
-            Cloud Firestore is provisioned with strict Option A security rules. You can test live
-            Firestore reachability right now without signing in to Gmail.
+            Cloud Firestore is provisioned with strict Option A security rules. Test reachability anytime;
+            sign in with your verified Super Admin Gmail to inspect live collections or seed staging records.
           </p>
         </div>
 
-        <Button
-          variant="secondary"
-          size="sm"
-          icon={<RefreshCw className={`h-3.5 w-3.5 ${testing ? 'animate-spin' : ''}`} aria-hidden="true" />}
-          onClick={() => void handleTestConnection()}
-          disabled={testing}
-        >
-          {testing ? 'Checking…' : 'Test Firestore'}
-        </Button>
+        <div className="flex shrink-0 flex-wrap items-center gap-2 lg:flex-nowrap">
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={<RefreshCw className={`h-3.5 w-3.5 ${testing ? 'animate-spin' : ''}`} aria-hidden="true" />}
+            onClick={() => void handleTestConnection()}
+            disabled={testing}
+          >
+            {testing ? 'Checking…' : 'Test Firestore'}
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={<Database className={`h-3.5 w-3.5 ${probing ? 'animate-pulse' : ''}`} aria-hidden="true" />}
+            onClick={() => void handleRunStagingProbe()}
+            disabled={probing}
+          >
+            {probing ? 'Reading…' : 'Verify Collections'}
+          </Button>
+          {dataset && (
+            <Button
+              variant="primary"
+              size="sm"
+              icon={<UploadCloud className={`h-3.5 w-3.5 ${seeding ? 'animate-pulse' : ''}`} aria-hidden="true" />}
+              onClick={() => setConfirmSeedOpen(true)}
+              disabled={seeding || !firebaseVerified}
+              title={
+                firebaseVerified
+                  ? 'Write up to 10 sample departments, 10 employees, and default settings into Firestore'
+                  : 'Sign in with verified Super Admin Gmail first'
+              }
+            >
+              {seeding ? 'Seeding…' : 'Seed Staging Data'}
+            </Button>
+          )}
+        </div>
       </div>
 
       <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -131,6 +219,41 @@ export function FirebaseMigrationStatusCard() {
         </div>
       )}
 
+      {probeResult && (
+        <div
+          role={probeResult.ok ? 'status' : 'alert'}
+          className={`mt-3 rounded-lg border px-3.5 py-2.5 text-xs ${
+            probeResult.ok
+              ? 'border-dusad-green-700/30 bg-dusad-green-100/60 text-dusad-green-900'
+              : 'border-dusad-warm-500/40 bg-brand-orange-soft text-[#7A3B08]'
+          }`}
+        >
+          <p className="font-semibold">{probeResult.message}</p>
+          {probeResult.ok && (
+            <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-5">
+              <span>Departments: <strong>{probeResult.counts.departments}</strong></span>
+              <span>Employees: <strong>{probeResult.counts.employees}</strong></span>
+              <span>Tasks: <strong>{probeResult.counts.tasks}</strong></span>
+              <span>Activity Logs: <strong>{probeResult.counts.activityLogs}</strong></span>
+              <span>Settings: <strong>{probeResult.counts.settingsExists ? 'Ready' : 'Not seeded'}</strong></span>
+            </div>
+          )}
+        </div>
+      )}
+
+      {seedNotice && (
+        <div
+          role={seedNotice.ok ? 'status' : 'alert'}
+          className={`mt-3 rounded-lg border px-3.5 py-2.5 text-xs ${
+            seedNotice.ok
+              ? 'border-dusad-green-700/30 bg-dusad-green-100/70 text-dusad-green-800'
+              : 'border-status-danger/30 bg-status-danger/8 text-status-danger'
+          }`}
+        >
+          {seedNotice.message}
+        </div>
+      )}
+
       <ul className="mt-4 divide-y divide-sage-500/35 rounded-lg border border-sage-500/45 bg-white/70">
         {checklist.map((item) => (
           <li key={item.label} className="flex items-start gap-2.5 px-3.5 py-2.5 text-xs">
@@ -146,6 +269,15 @@ export function FirebaseMigrationStatusCard() {
           </li>
         ))}
       </ul>
+
+      <ConfirmDialog
+        open={confirmSeedOpen}
+        title="Seed Staging Data to Cloud Firestore?"
+        description="This safely writes up to 10 sample departments, 10 employees (without passwords), and default system settings into Cloud Firestore so you can verify live reads and security rules."
+        confirmLabel="Seed Staging Data"
+        onConfirm={() => void handleConfirmSeed()}
+        onClose={() => setConfirmSeedOpen(false)}
+      />
     </Surface>
   );
 }

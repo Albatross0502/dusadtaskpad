@@ -222,7 +222,7 @@
         "name": { "type": "string", "minLength": 1, "maxLength": 255 },
         "mimeType": { "type": "string", "minLength": 1, "maxLength": 120 },
         "sizeBytes": { "type": "number" },
-        "storageProvider": { "type": "string", "enum": ["google_drive", "supabase_legacy"] },
+        "storageProvider": { "type": "string", "enum": ["google_drive", "local_browser"] },
         "driveFileId": { "type": "string", "maxLength": 200 },
         "driveFolderPath": { "type": "string", "maxLength": 400 },
         "uploadedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },

@@ -151,7 +151,7 @@ export function SystemDataStatusView({
 
       <SystemSubNav activeRouteId="system-data" onNavigate={onNavigate} />
 
-      <FirebaseMigrationStatusCard />
+      <FirebaseMigrationStatusCard dataset={dataset} />
       <GoogleDriveStatusCard />
 
       {/* KPI Strip */}

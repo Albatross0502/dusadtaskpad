@@ -176,6 +176,9 @@ export interface EmployeeRecord {
   mustChangePassword?: boolean;
   lastLoginAt?: string;
   passwordChangedAt?: string;
+  /** Opaque non-secret authentication reference identifier. */
+  authRef?: string;
+  createdAt?: string;
   archived?: boolean;
   archivedAt?: string;
   archivedById?: string;
@@ -253,7 +256,7 @@ export interface TaskAttachmentRecord extends TaskAttachmentMeta {
   uploadedByName: string;
   uploadedAt: string;
   dataUrl?: string; // Present for small files cached safely in LocalStorage
-  storageKind?: 'localstorage' | 'indexeddb' | 'metadata' | 'supabase' | 'google_drive';
+  storageKind?: 'localstorage' | 'indexeddb' | 'metadata' | 'google_drive';
   storageBucket?: string;
   storagePath?: string;
   driveFileId?: string;
@@ -382,7 +385,7 @@ export interface TaskTemplateRecord {
 export interface TaskCommentAttachmentRef {
   attachmentId: string;
   name: string;
-  storageKind?: 'localstorage' | 'indexeddb' | 'metadata' | 'supabase' | 'google_drive';
+  storageKind?: 'localstorage' | 'indexeddb' | 'metadata' | 'google_drive';
 }
 
 export interface TaskCommentRecord {

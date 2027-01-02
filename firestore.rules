@@ -247,7 +247,7 @@ service cloud.firestore {
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 255
         && data.mimeType is string && data.mimeType.size() >= 1 && data.mimeType.size() <= 120
         && data.sizeBytes is number && data.sizeBytes >= 0 && data.sizeBytes <= 26214400
-        && data.storageProvider in ['google_drive', 'supabase_legacy']
+        && data.storageProvider in ['google_drive', 'local_browser']
         && isOptString(data, 'driveFileId', 200)
         && isOptString(data, 'driveFolderPath', 400)
         && data.uploadedByUid is string && data.uploadedByUid.size() >= 1 && data.uploadedByUid.size() <= 128

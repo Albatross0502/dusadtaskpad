@@ -21,7 +21,7 @@ import {
   Users,
 } from 'lucide-react';
 import { useLanguage } from '../../contexts/LanguageContext';
-import { fetchStorageStatus } from '../../lib/supabase/storage';
+import { fetchStorageStatus } from '../../lib/storage/attachmentStorage';
 import type { DemoDataset } from '../../types/domain';
 import { classifyActivityOutcome } from '../../utils/activity';
 import {
@@ -101,10 +101,9 @@ export function AdminDashboard({
   const alerts = useMemo(
     () =>
       buildAdminSystemAlerts(metrics, {
-        supabaseConfigured: true, // Supabase removed from website; Firebase Auth + Firestore active
         localStorageAvailable: storage.available,
         driveConnected,
-      }).filter((a) => a.code !== 'supabase_not_configured'),
+      }),
     [metrics, storage.available, driveConnected]
   );
 
@@ -155,8 +154,6 @@ export function AdminDashboard({
         return t('dashboard.admin.alertRestrictedDepts', { count: alert.count ?? 0 });
       case 'storage_unavailable':
         return t('dashboard.admin.alertStorageUnavailable');
-      case 'supabase_not_configured':
-        return '';
       case 'drive_not_connected':
         return t('dashboard.admin.alertDriveNotConnected');
     }

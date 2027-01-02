@@ -13,14 +13,13 @@ import {
   fetchStorageStatus,
   type DriveHealthResponse,
   type StorageStatusResponse,
-} from '../../lib/supabase/storage';
+} from '../../lib/storage/attachmentStorage';
 import { formatBytes } from '../../utils/system';
 import { Button } from '../ui/Button';
 import { Surface } from '../ui/StateDisplay';
 
 const PROVIDER_LABELS: Record<StorageStatusResponse['activeProvider'], string> = {
   google_drive: 'Google Drive (Active)',
-  supabase: 'Cloud Storage (Fallback)',
   local_preview: 'Browser-Local Preview',
 };
 
@@ -66,11 +65,7 @@ export function GoogleDriveStatusCard() {
       <span
         aria-hidden="true"
         className={`absolute inset-x-0 top-0 h-[3px] ${
-          configured && status?.supabaseConfigured
-            ? 'bg-brand-green'
-            : configured
-              ? 'bg-dusad-warm-500'
-              : 'bg-sage-500'
+          configured ? 'bg-brand-green' : 'bg-sage-500'
         }`}
       />
 
@@ -136,9 +131,7 @@ export function GoogleDriveStatusCard() {
           <p className="mt-0.5 text-[10px] text-sage-700">
             {activeProvider === 'google_drive'
               ? 'Drive binaries + Firestore metadata'
-              : activeProvider === 'supabase'
-                ? 'Private cloud storage bucket'
-                : 'Local browser preview only'}
+              : 'Local browser preview only'}
           </p>
         </div>
 

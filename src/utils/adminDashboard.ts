@@ -13,7 +13,6 @@ export type AdminAlertCode =
   | 'inactive_employees'
   | 'restricted_departments'
   | 'storage_unavailable'
-  | 'supabase_not_configured'
   | 'drive_not_connected';
 
 export interface AdminSystemAlert {
@@ -54,7 +53,6 @@ export interface AdminDepartmentLauncherRow {
 }
 
 export interface AdminAlertEnvironment {
-  supabaseConfigured: boolean;
   localStorageAvailable: boolean;
   driveConnected?: boolean;
 }
@@ -154,15 +152,6 @@ export function buildAdminSystemAlerts(
       severity: 'warning',
       count: metrics.lockedEmployees,
       routeId: 'admin-users',
-    });
-  }
-
-  if (!env.supabaseConfigured) {
-    alerts.push({
-      id: 'alert-supabase-not-configured',
-      code: 'supabase_not_configured',
-      severity: 'warning',
-      routeId: 'system-data',
     });
   }
 
